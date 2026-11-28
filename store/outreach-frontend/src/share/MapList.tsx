@@ -21,7 +21,8 @@ import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import type { Group } from './grouping';
-import { FITS, formatBytes, parentFolder, prompts, shownPath, TYPE_LABELS } from './review';
+import { alerts as buildAlerts, type Alert as AlertItem, type Alerts } from './alerts';
+import { formatBytes, parentFolder, shownPath, TYPE_LABELS } from './review';
 import { MAP_TYPES, type MapType, type ShareUpload, type ShareView } from './types';
 
 /** For a map left in Unassigned: the paper may not table it, so the author can say what it is. */
@@ -74,7 +75,7 @@ interface Shared {
     folder: string;
     disabled: boolean;
     loadingId: string | null;
-    notes: ReturnType<typeof prompts>;
+    alerts: Alerts;
     onMenu: (event: MouseEvent<HTMLElement>, upload: ShareUpload, group: Group | null, from: string | null) => void;
     onKind: (id: string, type: MapType) => void;
     onRemoveFile: (id: string) => void;
@@ -109,7 +110,7 @@ function MapRow({
         folder,
         disabled,
         loadingId,
-        notes,
+        alerts,
         onMenu,
         onKind,
         onRemoveFile,
@@ -125,13 +126,14 @@ function MapRow({
     const action = group === null ? 'detach' : from === null ? 'delete' : 'unassign';
     const path = shownPath(upload, folder);
     const inside = parentFolder(upload);
-    const fit = from && group ? upload.fits[from] : null;
-    const about = notes.filter(
-        (note) =>
-            note.uploadId === upload.id &&
-            (note.analysisKey === undefined || note.analysisKey === from) &&
-            !(from === null && note.unplaced),
+    // Fit alerts are about one analysis, so only the one this row sits on shows.
+    const about = (alerts.map[upload.id] ?? []).filter(
+        (alert) => alert.analysisKey === undefined || alert.analysisKey === from,
     );
+    // One alert is open at a time. Every one starts closed, but an unreadable file stays open.
+    const [picked, setPicked] = useState<string | null | undefined>(undefined);
+    const shown: AlertItem | undefined =
+        picked === undefined ? about.find((alert) => alert.color === 'error') : about.find((alert) => alert.id === picked);
     const suggested = group && from && upload.assigned_by === 'suggestion';
     // A map with no group is an effect or variance map, drawn inside its t/z map's card.
     const nested = group === null;
@@ -303,18 +305,25 @@ function MapRow({
                             </Link>
                         </Box>
                     ))}
-                {((fit && upload.kind !== 'variance') || suggested) && (
+                {(about.length > 0 || suggested) && (
                     <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
-                        {fit && upload.kind !== 'variance' && (
-                            <Chip size="small" color={FITS[fit.outcome].tone} label={FITS[fit.outcome].label} />
-                        )}
+                        {about.map((alert) => (
+                            <Chip
+                                key={alert.id}
+                                size="small"
+                                color={alert.color}
+                                label={alert.label}
+                                variant={shown?.id === alert.id ? 'filled' : 'outlined'}
+                                aria-expanded={shown?.id === alert.id}
+                                onClick={() => setPicked(shown?.id === alert.id ? null : alert.id)}
+                            />
+                        ))}
                         {suggested && <Chip size="small" variant="outlined" label="suggested" />}
                     </Stack>
                 )}
-                {about.map((note) => (
+                {shown && (
                     <Alert
-                        key={note.text}
-                        severity={note.tone}
+                        severity={shown.color}
                         sx={{
                             py: 0,
                             px: 1,
@@ -324,9 +333,9 @@ function MapRow({
                             '& .MuiAlert-message': { py: 0.75 },
                         }}
                     >
-                        {note.body ?? note.text}
+                        {shown.description}
                     </Alert>
-                ))}
+                )}
                 {children && (
                     <Stack spacing={1} sx={{ mt: 1 }}>
                         {children}
@@ -379,7 +388,7 @@ export function MapList({
         folder,
         disabled,
         loadingId,
-        notes: prompts(view),
+        alerts: buildAlerts(view),
         onMenu,
         onKind,
         onRemoveFile,

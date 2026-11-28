@@ -1,8 +1,7 @@
 import { Box, Chip, Divider, ListItemText, Menu, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { useState, type ReactNode } from 'react';
 import { filterAnalyses } from './grouping';
-import { FITS } from './review';
-import type { Fit } from './types';
+import type { Alert } from './alerts';
 
 interface Choice {
     key: string;
@@ -35,7 +34,7 @@ function MenuBody({
     analyses: Choice[];
     current: string | null;
     currentMap: string | null;
-    fits: Record<string, Fit | null>;
+    fits: Record<string, Alert | undefined>;
     unplaced: MapChoice[];
     title: string;
     onSelect: (key: string) => void;
@@ -123,8 +122,8 @@ function MenuBody({
                                         <Chip
                                             size="small"
                                             variant="outlined"
-                                            color={FITS[fits[analysis.key]!.outcome].tone}
-                                            label={FITS[fits[analysis.key]!.outcome].label}
+                                            color={fits[analysis.key]!.color}
+                                            label={fits[analysis.key]!.label}
                                             sx={{ height: 18, fontSize: 11, '& .MuiChip-label': { px: 0.75 } }}
                                         />
                                     )}
@@ -178,7 +177,7 @@ export function AnalysisMenu({
     unplaced?: MapChoice[];
     title?: string;
     /** How well the map fits each analysis (key to fit), shown beside it. */
-    fits?: Record<string, Fit | null>;
+    fits?: Record<string, Alert | undefined>;
     /** False to hide the list (nothing to choose). */
     movable?: boolean;
     /** What else the author can do to this map, under the analyses. */

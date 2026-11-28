@@ -2,6 +2,7 @@ import { Alert, Button, Link, Stack, Typography } from '@mui/material';
 import { useState, type MouseEvent } from 'react';
 import { AnalysisPanel } from './AnalysisPanel';
 import { AnalysisMenu } from './AnalysisMenu';
+import { alerts } from './alerts';
 import type { ShareApi } from './api';
 import { BoardColumn } from './BoardColumn';
 import { board, moves, type Group } from './grouping';
@@ -171,7 +172,7 @@ export function GroupingBoard({
                               }))
                         : []
                 }
-                fits={menu?.upload.kind === 'variance' ? undefined : menu?.upload.fits}
+                fits={menu ? alerts(view).analysisOption[menu.upload.id] : undefined}
                 onSelect={(to) => {
                     if (!menu) return;
                     if (menu.group) assign(menu.group, to, menu.from);

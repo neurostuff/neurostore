@@ -24,7 +24,8 @@ import { SubmitSummary } from './SubmitSummary';
 import { UploadedFolders } from './UploadedFolders';
 import { GroupingBoard } from './GroupingBoard';
 import { defaultSoftware, INSTRUCTIONS } from './instructions';
-import { commonFolder, ordered, planUpload, prompts, shownPath, TYPE_LABELS, usableFiles, type Tone } from './review';
+import { alerts } from './alerts';
+import { commonFolder, ordered, planUpload, shownPath, TYPE_LABELS, usableFiles, type Tone } from './review';
 import { HelpDialog, IssueDialog, ReplyDialog } from './ShareDialogs';
 import { droppedEntries, filesUnder, withPaths } from './files';
 import type { ShareView } from './types';
@@ -209,9 +210,11 @@ export function SharePage({ api, initial }: { api: ShareApi; initial: ShareView 
     const uploading = queue.some((item) => !item.error);
     // What is still open before submitting: analyses with no file (shown nowhere else)
     // and how many files above carry a note.
-    const reminders = prompts(view);
-    const unfiled = reminders.filter((prompt) => !prompt.uploadId);
-    const flagged = new Set(reminders.filter((prompt) => prompt.uploadId).map((prompt) => prompt.uploadId)).size;
+    const { map: mapAlerts, submit: reminders } = alerts(view);
+    // A good or merely informative fit is no note; anything else on a map row is.
+    const flagged = Object.values(mapAlerts).filter((found) =>
+        found.some((alert) => alert.color === 'warning' || alert.color === 'error' || !alert.id.includes(':fit:')),
+    ).length;
     const shared = commonFolder(view.uploads.map((upload) => upload.path));
     const { paper } = view;
 
@@ -423,13 +426,9 @@ export function SharePage({ api, initial }: { api: ShareApi; initial: ShareView 
                                                 . This is nonblocking - you can submit anyway.
                                             </Alert>
                                         )}
-                                        {unfiled.map((prompt) => (
-                                            <Alert
-                                                key={`${prompt.uploadId}:${prompt.analysisKey}:${prompt.text}`}
-                                                severity={prompt.tone}
-                                                sx={{ py: 0 }}
-                                            >
-                                                {prompt.body ?? prompt.text}
+                                        {reminders.map((reminder) => (
+                                            <Alert key={reminder.id} severity={reminder.color} sx={{ py: 0 }}>
+                                                <strong>{reminder.label}</strong> {reminder.description}
                                             </Alert>
                                         ))}
                                     </Stack>

@@ -331,3 +331,41 @@ test('a map shows the folder it is in above its type, file name and size', () =>
     expect(row.getByText('2 KB')).toBeInTheDocument();
     expect(row.getByRole('combobox', { name: /Kind of map for/ })).toBeInTheDocument();
 });
+
+describe('alerts on a map row', () => {
+    const noMatch = "We couldn't find the peaks of “Faces > Houses” in this file. Is it the right file?";
+    const thresholded = 'This map looks thresholded. If you have the unthresholded one, please upload that instead.';
+    const renderFlagged = () =>
+        renderBoard(
+            view([
+                upload('1', ['a'], {
+                    thresholded: true,
+                    fits: { a: { outcome: 'no_match', score: 0.2, reason: null } },
+                }),
+            ]),
+        );
+
+    test('every alert starts closed, as a chip', () => {
+        renderFlagged();
+        expect(screen.getByRole('button', { name: 'Peaks not found' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Thresholded' })).toBeInTheDocument();
+        expect(screen.queryByText(noMatch)).not.toBeInTheDocument();
+        expect(screen.queryByText(thresholded)).not.toBeInTheDocument();
+    });
+
+    test('clicking a chip opens its description, and clicking it again closes it', async () => {
+        renderFlagged();
+        await userEvent.click(screen.getByRole('button', { name: 'Peaks not found' }));
+        expect(screen.getByText(noMatch)).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Peaks not found' }));
+        expect(screen.queryByText(noMatch)).not.toBeInTheDocument();
+    });
+
+    test('a row shows one open alert: clicking another chip replaces it', async () => {
+        renderFlagged();
+        await userEvent.click(screen.getByRole('button', { name: 'Peaks not found' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Thresholded' }));
+        expect(screen.getByText(thresholded)).toBeInTheDocument();
+        expect(screen.queryByText(noMatch)).not.toBeInTheDocument();
+    });
+});
