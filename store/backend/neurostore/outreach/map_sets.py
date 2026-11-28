@@ -114,6 +114,11 @@ def _name_match(member, statistic):
     return member_folder == stat_folder or not (member.get("path") and statistic.get("path"))
 
 
+# Which statistic map a set prefers when a t and a z map of one contrast sit side by side
+# (FSL writes both): z first, then t, then anything else (an F map).
+_PREFERRED = {"z": 0, "t": 1}
+
+
 def pair(maps, correlation):
     """{member id: {"partner_id", "r", "by", "reversed"}} for each effect or variance map.
 
@@ -121,7 +126,8 @@ def pair(maps, correlation):
     maps' fingerprint correlation or None. An effect map pairs with a statistic map whose
     name matches and whose values correlate (or cannot be compared), or, with no name to
     go by, with the one statistic map it clearly correlates with. A variance map pairs by
-    name only: its values do not track the statistic's. A pairing at or below
+    name only: its values do not track the statistic's. With several statistic maps of the
+    name it takes the preferred kind (z before t), unless two of that kind tie. A pairing at or below
     -SAME_CONTRAST is kept but marked reversed, for the author to look at.
     """
     statistics = [m for m in maps if KIND.get(m["map_type"]) == STATISTIC]
@@ -132,10 +138,13 @@ def pair(maps, correlation):
             continue
         named = [s for s in statistics if _name_match(member, s)]
         if kind == VARIANCE:
-            if len(named) == 1:
-                pairs[member["id"]] = {
-                    "partner_id": named[0]["id"], "r": None, "by": "name", "reversed": False
-                }
+            if named:
+                best = min(_PREFERRED.get(s["map_type"], 2) for s in named)
+                top = [s for s in named if _PREFERRED.get(s["map_type"], 2) == best]
+                if len(top) == 1:
+                    pairs[member["id"]] = {
+                        "partner_id": top[0]["id"], "r": None, "by": "name", "reversed": False
+                    }
             continue
         scored = [(s, correlation(member["id"], s["id"])) for s in statistics]
         found = None
@@ -145,7 +154,7 @@ def pair(maps, correlation):
             # FSL writes a t and a z map of each contrast side by side: take the one
             # that correlates best, and z before t when they tie.
             statistic, r = min(agreeing, key=lambda sr: (
-                sr[1] is None, -abs(sr[1] or 0), {"z": 0, "t": 1}.get(sr[0]["map_type"], 2)))
+                sr[1] is None, -abs(sr[1] or 0), _PREFERRED.get(sr[0]["map_type"], 2)))
             found = (statistic, r, "name" if r is None else "name+correlation")
         elif not named:
             strong = [(s, r) for s, r in scored if r is not None and abs(r) >= SAME_CONTRAST]

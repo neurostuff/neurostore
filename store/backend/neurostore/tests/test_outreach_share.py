@@ -188,12 +188,10 @@ async def test_the_author_s_assignment_stands_and_files_can_be_removed(author, s
 
     assigned = await author.patch(f"/api/share/uploads/{upload_id}",
                                   json={"analysis_keys": [houses], "map_type": "t"})
-    rematched = await author.post("/api/share/match")
     removed = await author.post(f"/api/share/uploads/{upload_id}/remove")
 
     assert assigned.json()["uploads"][0]["analysis_keys"] == [houses]
     assert assigned.json()["uploads"][0]["assigned_by"] == "author"
-    assert rematched.json()["uploads"][0]["analysis_keys"] == [houses]  # not overridden
     assert removed.json()["uploads"] == []
     row = db.session.get(OutreachUpload, upload_id)
     assert row.deleted_by == "author" and row.path is None
@@ -312,6 +310,56 @@ async def test_sending_the_same_analyses_again_is_never_refused(author, session,
 
     assert confirmed.status_code == 200
     assert confirmed.json()["uploads"][0]["assigned_by"] == "author"
+
+
+async def _upload_view(author, tmp, name, peaks):
+    return (await _upload(author, name, _nifti(tmp, name, synthetic_map(peaks)))).json()
+
+
+def _by_name(view):
+    return {u["filename"]: u for u in view["uploads"]}
+
+
+async def test_placing_a_map_does_not_change_another_map_s_suggestion(author, session, share_settings):
+    draft, token = _sent_draft()
+    tmp = share_settings
+    await author.post("/api/share/session", json={"token": token})
+    await _upload_view(author, tmp, "a.nii.gz", PEAKS_A)
+    both = _by_name(await _upload_view(author, tmp, "b.nii.gz", PEAKS_B))
+    faces = _key(draft, FACES)
+    assert both["a.nii.gz"]["analysis_keys"] == [faces]  # suggested on upload
+
+    # The author puts the other map on that same analysis.
+    placed = await author.patch(f"/api/share/uploads/{both['b.nii.gz']['id']}",
+                                json={"analysis_keys": [faces]})
+
+    after = _by_name(placed.json())
+    assert after["b.nii.gz"]["analysis_keys"] == [faces]
+    assert after["a.nii.gz"]["analysis_keys"] == [faces]  # not bumped by the author's choice
+
+
+async def test_removing_a_map_does_not_hand_its_analysis_to_another(author, session, share_settings):
+    draft, token = _sent_draft()
+    tmp = share_settings
+    await author.post("/api/share/session", json={"token": token})
+    faces = _key(draft, FACES)
+    first = _by_name(await _upload_view(author, tmp, "b.nii.gz", PEAKS_B))
+    await author.patch(f"/api/share/uploads/{first['b.nii.gz']['id']}", json={"analysis_keys": [faces]})
+    second = _by_name(await _upload_view(author, tmp, "a.nii.gz", PEAKS_A))
+    assert second["a.nii.gz"]["analysis_keys"] == []  # the author's map holds that analysis
+
+    removed = await author.post(f"/api/share/uploads/{first['b.nii.gz']['id']}/remove")
+
+    assert _by_name(removed.json())["a.nii.gz"]["analysis_keys"] == []  # nothing is recomputed
+
+
+async def test_there_is_no_route_to_rematch_the_draft(author, session, share_settings):
+    _, token = _sent_draft()
+    await author.post("/api/share/session", json={"token": token})
+
+    response = await author.post("/api/share/match")
+
+    assert response.status_code in (404, 405)
 
 
 async def test_authors_can_say_an_analysis_is_wrong_or_ask_for_help(author, session,
@@ -510,6 +558,32 @@ def test_effect_maps_pair_with_the_statistic_map_beside_them_that_they_track():
     assert pairs["cope2.feat/stats/cope1.nii.gz"]["partner_id"] == "cope2.feat/stats/zstat1.nii.gz"
     assert pairs["cope1.feat/stats/cope1.nii.gz"]["by"] == "name+correlation"
     assert pairs["cope1.feat/stats/varcope1.nii.gz"]["by"] == "name"  # variance: names only
+
+
+def test_a_variance_map_goes_with_the_z_map_when_a_t_map_matches_its_name_too():
+    maps = _maps(
+        ("cope1.feat/stats/tstat1.nii.gz", "t"),
+        ("cope1.feat/stats/zstat1.nii.gz", "z"),
+        ("cope1.feat/stats/varcope1.nii.gz", "variance"),
+    )
+    found = map_sets.pair(maps, lambda a, b: None)["cope1.feat/stats/varcope1.nii.gz"]
+    assert (found["partner_id"], found["by"]) == ("cope1.feat/stats/zstat1.nii.gz", "name")
+
+
+def test_a_variance_map_prefers_a_t_map_to_an_f_map():
+    maps = _maps(
+        ("cope1.feat/stats/fstat1.nii.gz", "f"),
+        ("cope1.feat/stats/tstat1.nii.gz", "t"),
+        ("cope1.feat/stats/varcope1.nii.gz", "variance"),
+    )
+    found = map_sets.pair(maps, lambda a, b: None)["cope1.feat/stats/varcope1.nii.gz"]
+    assert found["partner_id"] == "cope1.feat/stats/tstat1.nii.gz"
+
+
+def test_a_variance_map_with_two_equally_good_statistic_maps_stays_unpaired():
+    maps = [{"id": id_, "filename": name, "path": None, "map_type": kind} for id_, name, kind in (
+        ("1", "zstat1.nii.gz", "z"), ("2", "zstat1.nii.gz", "z"), ("3", "varcope1.nii.gz", "variance"))]
+    assert map_sets.pair(maps, lambda a, b: None) == {}
 
 
 def test_a_name_s_beta_and_t_suffixes_make_a_set():

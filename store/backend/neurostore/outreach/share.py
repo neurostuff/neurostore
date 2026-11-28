@@ -10,8 +10,8 @@ page records "opened" only when someone clicks to start, and files arrive one re
 each. A preview link (an admin's look at the page) records and keeps nothing.
 
 Files are saved as they arrive, checked, and scored against the draft's analyses by
-``neurostore.outreach.matching``; ``/match`` then suggests which file goes with which
-analysis. The author confirms or changes that, may say an analysis is wrong, and
+``neurostore.outreach.matching``, which suggests which file goes with which analysis (on
+upload, and again when the author retypes a map). The author confirms or changes that, may say an analysis is wrong, and
 submits. Nothing reaches NeuroVault until an admin approves the submission.
 """
 
@@ -594,7 +594,11 @@ def _assign(link, draft, body, request):
         if details.get("assigned_by") == "set":
             details["assigned_by"] = None
     row.check_details = details
-    suggest(draft)
+    # Only a retype can change what goes with what, or what fits where: new pairings may
+    # appear and other suggestions are recomputed. Any other edit stands as the author made
+    # it, and nothing else moves because of it.
+    if "map_type" in body:
+        suggest(draft)
     _act(link, draft, "file_assigned", {
         "upload_id": row.id, "analysis_keys": _keys(row),
         "map_type": row.map_type, "partner_id": (row.check_details or {}).get("partner_id"),
@@ -609,12 +613,6 @@ def _remove(link, draft, _body, request):
         Path(row.path).unlink(missing_ok=True)
         row.path = None
     _act(link, draft, "file_removed", {"upload_id": row.id, "filename": row.filename})
-    suggest(draft)
-
-
-def _rematch(link, draft, _body, _request):
-    _writable(link, draft)
-    suggest(draft)
 
 
 def _issue(link, draft, body, _request):
@@ -719,7 +717,6 @@ def share_app():
             Route("/uploads", upload, methods=["POST"]),
             Route("/uploads/{upload_id}", _route(_assign, body=True), methods=["PATCH"]),
             Route("/uploads/{upload_id}/remove", _route(_remove), methods=["POST"]),
-            Route("/match", _route(_rematch), methods=["POST"]),
             Route("/issues", _route(_issue, body=True), methods=["POST"]),
             Route("/reply", _route(_reply, body=True), methods=["POST"]),
             Route("/metadata", _route(_metadata, body=True), methods=["PATCH"]),
