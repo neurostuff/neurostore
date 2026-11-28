@@ -18,7 +18,7 @@ export interface Prompt {
     text: string;
     /** What to show instead of ``text`` when it needs more than plain text. */
     body?: ReactNode;
-    /** Only says the map has no analysis yet, which the pool already shows. */
+    /** Only says the map has no analysis yet, which Unassigned already shows. */
     unplaced?: boolean;
 }
 

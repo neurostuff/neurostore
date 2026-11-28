@@ -5,7 +5,7 @@ import { MapList } from './MapList';
 import { ISSUE_REASONS, type IssueReason, type ShareAnalysis, type ShareView } from './types';
 
 /** One analysis from the paper and the maps placed on it. */
-export function AnalysisLane({
+export function AnalysisPanel({
     analysis,
     groups,
     issues,

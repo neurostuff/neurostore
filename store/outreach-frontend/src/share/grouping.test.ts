@@ -56,79 +56,79 @@ const view = (uploads: ShareUpload[]): ShareView => ({
 const ids = (groups: { lead: ShareUpload; members: ShareUpload[] }[]) =>
     groups.map((group) => [group.lead.id, ...group.members.map((member) => member.id)]);
 
-test('a map with a saved guess sits in that analysis, one with none in the pool', () => {
-    const { pool, lanes } = board(view([upload('1', ['a']), upload('2', [])]));
-    expect(ids(pool)).toEqual([['2']]);
-    expect(ids(lanes.get('a')!)).toEqual([['1']]);
+test('a map with a saved guess sits in that analysis, one with none in Unassigned', () => {
+    const { unassigned, analyses } = board(view([upload('1', ['a']), upload('2', [])]));
+    expect(ids(unassigned)).toEqual([['2']]);
+    expect(ids(analyses.get('a')!)).toEqual([['1']]);
 });
 
-test('every analysis has a lane, empty when nothing is on it', () => {
-    const { lanes } = board(view([upload('1', ['a'])]));
-    expect([...lanes.keys()]).toEqual(['a', 'b', 'c']);
-    expect(lanes.get('b')).toEqual([]);
+test('every analysis has an entry, empty when nothing is on it', () => {
+    const { analyses } = board(view([upload('1', ['a'])]));
+    expect([...analyses.keys()]).toEqual(['a', 'b', 'c']);
+    expect(analyses.get('b')).toEqual([]);
 });
 
 test('the board does not second-guess a saved guess by its fit', () => {
     const weak = upload('1', ['a'], { fits: { a: { outcome: 'no_match', score: 0.1, reason: null } } });
-    expect(ids(board(view([weak])).lanes.get('a')!)).toEqual([['1']]);
+    expect(ids(board(view([weak])).analyses.get('a')!)).toEqual([['1']]);
 });
 
-test("an author's own choice places a map the same way, including back in the pool", () => {
+test("an author's own choice places a map the same way, including back in Unassigned", () => {
     const placed = upload('1', ['b'], { assigned_by: 'author' });
     const returned = upload('2', [], { assigned_by: 'author' });
-    const { pool, lanes } = board(view([placed, returned]));
-    expect(ids(lanes.get('b')!)).toEqual([['1']]);
-    expect(ids(pool)).toEqual([['2']]);
+    const { unassigned, analyses } = board(view([placed, returned]));
+    expect(ids(analyses.get('b')!)).toEqual([['1']]);
+    expect(ids(unassigned)).toEqual([['2']]);
 });
 
 test('effect and variance maps travel with their t/z map', () => {
     const lead = upload('1', ['a']);
-    const { lanes } = board(view([lead, effectOf('2', '1', ['a']), effectOf('3', '1', ['a'], { kind: 'variance' })]));
-    expect(ids(lanes.get('a')!)).toEqual([['1', '2', '3']]);
+    const { analyses } = board(view([lead, effectOf('2', '1', ['a']), effectOf('3', '1', ['a'], { kind: 'variance' })]));
+    expect(ids(analyses.get('a')!)).toEqual([['1', '2', '3']]);
 });
 
-test('a set whose t/z map has no analysis waits in the pool together', () => {
-    const { pool } = board(view([upload('1', []), effectOf('2', '1', [])]));
-    expect(ids(pool)).toEqual([['1', '2']]);
+test('a set whose t/z map has no analysis waits in Unassigned together', () => {
+    const { unassigned } = board(view([upload('1', []), effectOf('2', '1', [])]));
+    expect(ids(unassigned)).toEqual([['1', '2']]);
 });
 
 test('an effect map uploaded alone is a group of its own', () => {
-    const { pool } = board(view([upload('1', [], { kind: 'effect', map_type: 'effect' })]));
-    expect(ids(pool)).toEqual([['1']]);
+    const { unassigned } = board(view([upload('1', [], { kind: 'effect', map_type: 'effect' })]));
+    expect(ids(unassigned)).toEqual([['1']]);
 });
 
 test('an effect map whose partner was removed leads its own group', () => {
-    const { lanes } = board(view([effectOf('2', 'gone', ['b'])]));
-    expect(ids(lanes.get('b')!)).toEqual([['2']]);
+    const { analyses } = board(view([effectOf('2', 'gone', ['b'])]));
+    expect(ids(analyses.get('b')!)).toEqual([['2']]);
 });
 
 test('an effect map the author placed apart from its t/z map is placed on its own', () => {
     const lead = upload('1', ['a']);
     const apart = effectOf('2', '1', ['b'], { assigned_by: 'author' });
-    const { lanes } = board(view([lead, apart]));
-    expect(ids(lanes.get('a')!)).toEqual([['1']]);
-    expect(ids(lanes.get('b')!)).toEqual([['2']]);
+    const { analyses } = board(view([lead, apart]));
+    expect(ids(analyses.get('a')!)).toEqual([['1']]);
+    expect(ids(analyses.get('b')!)).toEqual([['2']]);
 });
 
-test('a map on two analyses shows in both lanes', () => {
-    const { lanes } = board(view([upload('1', ['a', 'b'])]));
-    expect(ids(lanes.get('a')!)).toEqual([['1']]);
-    expect(ids(lanes.get('b')!)).toEqual([['1']]);
+test('a map on two analyses shows in both analyses', () => {
+    const { analyses } = board(view([upload('1', ['a', 'b'])]));
+    expect(ids(analyses.get('a')!)).toEqual([['1']]);
+    expect(ids(analyses.get('b')!)).toEqual([['1']]);
 });
 
 test('files that could not be used are left off the board', () => {
     const bad = upload('1', [], { check_status: 'problem', problem: 'Not a NIfTI file.' });
-    const { pool, lanes } = board(view([bad]));
-    expect(pool).toEqual([]);
-    expect(lanes.get('a')).toEqual([]);
+    const { unassigned, analyses } = board(view([bad]));
+    expect(unassigned).toEqual([]);
+    expect(analyses.get('a')).toEqual([]);
 });
 
 test('groups keep the order the files came in', () => {
-    const { pool } = board(view([upload('2', []), upload('1', []), upload('3', [])]));
-    expect(ids(pool)).toEqual([['2'], ['1'], ['3']]);
+    const { unassigned } = board(view([upload('2', []), upload('1', []), upload('3', [])]));
+    expect(ids(unassigned)).toEqual([['2'], ['1'], ['3']]);
 });
 
-test('moving a map out of the pool puts it on the chosen analysis alone', () => {
+test('moving a map out of Unassigned puts it on the chosen analysis alone', () => {
     expect(moveKeys([], 'b', null)).toEqual(['b']);
 });
 
@@ -142,7 +142,7 @@ test('moving onto an analysis it is already on changes nothing else', () => {
     expect(moveKeys(['a'], 'a', 'a')).toEqual(['a']);
 });
 
-test('removing from an analysis, or moving to the pool, drops only that analysis', () => {
+test('removing from an analysis, or moving to Unassigned, drops only that analysis', () => {
     expect(moveKeys(['a', 'b'], null, 'a')).toEqual(['b']);
     expect(moveKeys(['a'], null, 'a')).toEqual([]);
 });

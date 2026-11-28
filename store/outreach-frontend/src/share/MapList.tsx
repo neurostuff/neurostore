@@ -24,7 +24,7 @@ import type { Group } from './grouping';
 import { FITS, formatBytes, parentFolder, prompts, shownPath, TYPE_LABELS } from './review';
 import { MAP_TYPES, type MapType, type ShareUpload, type ShareView } from './types';
 
-/** For a map left in the pool: the paper may not table it, so the author can say what it is. */
+/** For a map left in Unassigned: the paper may not table it, so the author can say what it is. */
 function LabelField({
     upload,
     disabled,
@@ -80,7 +80,7 @@ interface Shared {
     onRemoveFile: (id: string) => void;
     /** Take a group off the analysis it is on. */
     onUnassign: (group: Group, from: string) => void;
-    /** Take an effect or variance map off its t/z map, back to the pool. */
+    /** Take an effect or variance map off its t/z map, back to Unassigned. */
     onDetach: (upload: ShareUpload) => void;
     onLabel: (id: string, label: string) => void;
     /** Maps whose description field the author asked for. */
@@ -120,8 +120,8 @@ function MapRow({
         onDescribe,
     } = shared;
     // What the last button does. A map on an analysis comes off it, and an effect or variance map
-    // inside any card, on an analysis or in the pool, comes off its t/z map. Only a t/z or lone
-    // map in the pool is deleted.
+    // inside any card, on an analysis or in Unassigned, comes off its t/z map. Only a t/z or lone
+    // map in Unassigned is deleted.
     const action = group === null ? 'detach' : from === null ? 'delete' : 'unassign';
     const path = shownPath(upload, folder);
     const inside = parentFolder(upload);
@@ -337,7 +337,7 @@ function MapRow({
     );
 }
 
-/** The groups on one analysis (``from``), or in the pool (null). Each is a t/z map with
+/** The groups on one analysis (``from``), or in Unassigned (null). Each is a t/z map with
  * its effect and variance maps inside its card; only the t/z map is moved, and the
  * others go with it. */
 export function MapList({

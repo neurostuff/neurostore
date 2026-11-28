@@ -69,24 +69,24 @@ function renderBoard(v: ShareView, over: Partial<Parameters<typeof GroupingBoard
     return handlers;
 }
 
-const lane = (name: string) => within(screen.getByText(name).closest('.MuiAccordion-root') as HTMLElement);
+const panel = (name: string) => within(screen.getByText(name).closest('.MuiAccordion-root') as HTMLElement);
 
 test('a map with a saved guess is on its analysis, one without waits under "Unassigned maps"', () => {
     renderBoard(view([upload('1', ['a']), upload('2', [])]));
-    expect(lane('Faces > Houses').getByText('1.nii.gz')).toBeInTheDocument();
+    expect(panel('Faces > Houses').getByText('1.nii.gz')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Unassigned maps' })).toBeInTheDocument();
     expect(screen.getByText('2.nii.gz')).toBeInTheDocument();
-    expect(lane('Houses > Faces').getByText('0 maps')).toBeInTheDocument();
-    expect(lane('Faces > Houses').getByText('1 map')).toBeInTheDocument();
+    expect(panel('Houses > Faces').getByText('0 maps')).toBeInTheDocument();
+    expect(panel('Faces > Houses').getByText('1 map')).toBeInTheDocument();
 });
 
 test('a suggested map says so, and one the author placed does not', () => {
     renderBoard(view([upload('1', ['a']), upload('2', ['b'], { assigned_by: 'author' })]));
-    expect(lane('Faces > Houses').getByText('suggested')).toBeInTheDocument();
-    expect(lane('Houses > Faces').queryByText('suggested')).not.toBeInTheDocument();
+    expect(panel('Faces > Houses').getByText('suggested')).toBeInTheDocument();
+    expect(panel('Houses > Faces').queryByText('suggested')).not.toBeInTheDocument();
 });
 
-test('moving a map out of the pool sends it to the chosen analysis', async () => {
+test('moving a map out of Unassigned sends it to the chosen analysis', async () => {
     const { onAssign } = renderBoard(view([upload('2', [])]));
     await userEvent.click(screen.getByRole('button', { name: 'Options for 2.nii.gz' }));
     await userEvent.click(screen.getByRole('menuitem', { name: /Houses > Faces/ }));
@@ -113,7 +113,7 @@ test('the Unassign button on a map takes it off its analysis, recording the choi
     expect(onAssign).toHaveBeenCalledWith([{ id: '1', keys: [] }]);
 });
 
-test('the move menu only assigns: it has no Unassign, on an analysis or in the pool', async () => {
+test('the move menu only assigns: it has no Unassign, on an analysis or in Unassigned', async () => {
     for (const keys of [['a'], []]) {
         renderBoard(view([upload('1', keys)]));
         await userEvent.click(screen.getByRole('button', { name: 'Options for 1.nii.gz' }));
@@ -123,7 +123,7 @@ test('the move menu only assigns: it has no Unassign, on an analysis or in the p
     }
 });
 
-test('a map attached to a t/z map in the pool can be unattached, not only deleted', async () => {
+test('a map attached to a t/z map in Unassigned can be unattached, not only deleted', async () => {
     const effect = upload('2', [], { kind: 'effect', map_type: 'effect', partner_id: '1', assigned_by: 'author' });
     const { onChange, onRemoveFile } = renderBoard(view([upload('1', []), effect]));
     expect(screen.queryByRole('button', { name: 'Remove 2.nii.gz' })).not.toBeInTheDocument();
@@ -132,7 +132,7 @@ test('a map attached to a t/z map in the pool can be unattached, not only delete
     expect(onRemoveFile).not.toHaveBeenCalled();
 });
 
-test('an assigned map has Unassign where a map in the pool has the trash button', () => {
+test('an assigned map has Unassign where a map in Unassigned has the trash button', () => {
     renderBoard(view([upload('1', ['a']), upload('2', [])]));
     expect(screen.getByRole('button', { name: 'Unassign 1.nii.gz' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remove 1.nii.gz' })).not.toBeInTheDocument();
@@ -177,7 +177,7 @@ test("an effect map sits inside its t/z map's card", () => {
         assigned_by: 'set',
     });
     renderBoard(view([upload('1', ['a']), effect]));
-    expect(lane('Faces > Houses').getByText('2.nii.gz')).toBeInTheDocument();
+    expect(panel('Faces > Houses').getByText('2.nii.gz')).toBeInTheDocument();
     const parentCard = screen.getByText('1.nii.gz').closest('.MuiPaper-root') as HTMLElement;
     expect(parentCard).toContainElement(screen.getByText('2.nii.gz'));
 });
@@ -271,7 +271,7 @@ test('the map type is set from a dropdown on the map', async () => {
     expect(onChange).toHaveBeenCalledWith('1', { map_type: 't' });
 });
 
-test('a map in the pool is removed with the trash button on its row', async () => {
+test('a map in Unassigned is removed with the trash button on its row', async () => {
     const { onRemoveFile } = renderBoard(view([upload('1', [])]));
     await userEvent.click(screen.getByRole('button', { name: 'Remove 1.nii.gz' }));
     expect(onRemoveFile).toHaveBeenCalledWith('1');
@@ -292,7 +292,7 @@ test('the description field is hidden until the author says the paper does not t
     expect(onChange).toHaveBeenCalledWith('2', { label: 'Faces only' });
 });
 
-test('a map with a description shows its field, and only maps in the pool have the link', async () => {
+test('a map with a description shows its field, and only maps in Unassigned have the link', async () => {
     renderBoard(view([upload('1', ['a']), upload('2', [], { label: 'Faces only' }), upload('3', [])]));
     expect(screen.getAllByRole('textbox', { name: /What is this map\?/ })).toHaveLength(1);
     expect(
@@ -326,7 +326,7 @@ test('a map shows the folder it is in above its type, file name and size', () =>
             }),
         ])
     );
-    const row = within(lane('Faces > Houses').getByText('z.nii.gz').closest('.MuiPaper-root') as HTMLElement);
+    const row = within(panel('Faces > Houses').getByText('z.nii.gz').closest('.MuiPaper-root') as HTMLElement);
     expect(row.getByText('stats')).toBeInTheDocument();
     expect(row.getByText('2 KB')).toBeInTheDocument();
     expect(row.getByRole('combobox', { name: /Kind of map for/ })).toBeInTheDocument();

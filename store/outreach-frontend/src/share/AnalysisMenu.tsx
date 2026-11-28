@@ -150,7 +150,7 @@ function MenuBody({
 
 /** The menu behind a map's three dots: a searchable list of the paper's analyses to move
  * it to, then whatever else can be done to it. ``current`` is the analysis it is on now
- * (null from the pool). Taking a map off its analysis is not done here. */
+ * (null from Unassigned). Taking a map off its analysis is not done here. */
 export function AnalysisMenu({
     anchorEl,
     onClose,

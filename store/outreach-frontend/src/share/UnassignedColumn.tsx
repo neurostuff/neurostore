@@ -24,7 +24,7 @@ export function UnassignedColumn({
                     <Typography variant="caption" color="text.secondary">
                         We weren't sure about these. Move each to the relevant analysis or ignore them if they do not belong.
                     </Typography>
-                    {/* A long pool scrolls inside the column instead of stretching the page: to the
+                    {/* A long Unassigned list scrolls inside the column instead of stretching the page: to the
                         column's height side by side, to the screen's height when stacked. */}
                     <Box
                         sx={{

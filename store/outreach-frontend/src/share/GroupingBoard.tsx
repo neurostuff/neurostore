@@ -1,6 +1,6 @@
 import { Alert, Button, Link, Stack, Typography } from '@mui/material';
 import { useState, type MouseEvent } from 'react';
-import { AnalysisLane } from './AnalysisLane';
+import { AnalysisPanel } from './AnalysisPanel';
 import { AnalysisMenu } from './AnalysisMenu';
 import type { ShareApi } from './api';
 import { BoardColumn } from './BoardColumn';
@@ -12,7 +12,7 @@ import { UnassignedColumn } from './UnassignedColumn';
 type Change = Parameters<ShareApi['assign']>[1];
 
 /** Step 2: the author's maps sorted onto the paper's analyses. A map the server was
- * sure of is already on its analysis; the rest wait in a pool for the author to move.
+ * sure of is already on its analysis; the rest wait in Unassigned for the author to move.
  * Nothing here decides where a map goes: it shows what the server saved and sends the
  * author's moves back. */
 export function GroupingBoard({
@@ -47,7 +47,7 @@ export function GroupingBoard({
     // Maps the author said the paper does not table, so their description field shows.
     const [describing, setDescribing] = useState<Set<string>>(new Set());
     const [acting, setActing] = useState<string | null>(null);
-    const { pool, lanes } = board(view);
+    const { unassigned, analyses } = board(view);
     const problems = view.uploads.filter((upload) => upload.check_status === 'problem');
     const statistics = view.uploads.filter(
         (upload) =>
@@ -107,7 +107,7 @@ export function GroupingBoard({
             ))}
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems="flex-start">
                 <UnassignedColumn
-                    groups={pool}
+                    groups={unassigned}
                     empty={view.uploads.length === 0 ? 'No files yet.' : 'Every map is on an analysis.'}
                     {...list}
                 />
@@ -131,10 +131,10 @@ export function GroupingBoard({
                         </Typography>
                     )}
                     {view.analyses.map((analysis) => (
-                        <AnalysisLane
+                        <AnalysisPanel
                             key={analysis.key}
                             analysis={analysis}
-                            groups={lanes.get(analysis.key) ?? []}
+                            groups={analyses.get(analysis.key) ?? []}
                             issues={view.issues.filter((issue) => issue.analysis_key === analysis.key)}
                             preview={view.preview}
                             onIssue={() => onIssue(analysis.key)}
@@ -164,7 +164,7 @@ export function GroupingBoard({
                 unplaced={
                     asMember
                         ? candidates
-                              .filter((other) => !other.analysis_keys.some((key) => lanes.has(key)))
+                              .filter((other) => !other.analysis_keys.some((key) => analyses.has(key)))
                               .map((other) => ({
                                   id: other.id,
                                   name: shownPath(other, folder),

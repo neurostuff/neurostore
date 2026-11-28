@@ -9,14 +9,14 @@ export interface Group {
 
 export interface Board {
     /** Groups with no analysis yet. */
-    pool: Group[];
+    unassigned: Group[];
     /** Every analysis, in the paper's order, with the groups on it. */
-    lanes: Map<string, Group[]>;
+    analyses: Map<string, Group[]>;
 }
 
 const sameKeys = (a: string[], b: string[]) => a.length === b.length && a.every((key) => b.includes(key));
 
-/** Where each usable file sits: on the analyses the server saved for it, else in the pool.
+/** Where each usable file sits: on the analyses the server saved for it, else in Unassigned.
  * The page has no confidence rule of its own; a saved guess is the server's call, and
  * warnings and fit chips never move a map. Files that could not be read are left off, as
  * they cannot go on an analysis (the page lists them with their error instead). */
@@ -38,19 +38,19 @@ export function board(view: ShareView): Board {
         if (lead) byLead.get(lead.id)?.members.push(upload);
     }
 
-    const lanes = new Map<string, Group[]>(view.analyses.map((analysis) => [analysis.key, []]));
-    const pool: Group[] = [];
+    const analyses = new Map<string, Group[]>(view.analyses.map((analysis) => [analysis.key, []]));
+    const unassigned: Group[] = [];
     for (const group of groups) {
-        const keys = group.lead.analysis_keys.filter((key) => lanes.has(key));
-        if (keys.length === 0) pool.push(group);
-        for (const key of keys) lanes.get(key)!.push(group);
+        const keys = group.lead.analysis_keys.filter((key) => analyses.has(key));
+        if (keys.length === 0) unassigned.push(group);
+        for (const key of keys) analyses.get(key)!.push(group);
     }
-    return { pool, lanes };
+    return { unassigned, analyses };
 }
 
 /** The analyses to send for a group's t/z map after the author moves it. ``from`` is the
- * analysis they moved it off (null from the pool), ``to`` where it goes (null for the
- * pool, which also covers "remove from analysis"). A map on several analyses keeps the
+ * analysis they moved it off (null from Unassigned), ``to`` where it goes (null for the
+ * Unassigned, which also covers "remove from analysis"). A map on several analyses keeps the
  * others. An empty list is sent as is: it records the author's choice, so the server
  * does not guess again. */
 export function moveKeys(keys: string[], to: string | null, from: string | null): string[] {
@@ -76,13 +76,13 @@ export function filterAnalyses<T extends { name: string }>(analyses: T[], query:
  * a description. An effect or variance map counts with its t/z map. Files that could not
  * be read are not counted, as they cannot be dealt with here. */
 export function progress(view: ShareView): { done: number; total: number } {
-    const { pool, lanes } = board(view);
+    const { unassigned, analyses } = board(view);
     const size = (group: Group) => 1 + group.members.length;
     const placed = new Map<string, Group>();
-    for (const groups of lanes.values()) for (const group of groups) placed.set(group.lead.id, group);
-    const described = pool.filter((group) => (group.lead.label ?? '').trim() !== '');
+    for (const groups of analyses.values()) for (const group of groups) placed.set(group.lead.id, group);
+    const described = unassigned.filter((group) => (group.lead.label ?? '').trim() !== '');
     const sum = (groups: Group[]) => groups.reduce((total, group) => total + size(group), 0);
-    return { done: sum([...placed.values()]) + sum(described), total: sum([...placed.values()]) + sum(pool) };
+    return { done: sum([...placed.values()]) + sum(described), total: sum([...placed.values()]) + sum(unassigned) };
 }
 
 /** What the submit step sums up: the maps that came up, how many are still on no analysis
