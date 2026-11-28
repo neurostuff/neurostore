@@ -42,6 +42,8 @@ export function GroupingBoard({
         el: HTMLElement;
         group: Group;
         from: string | null;
+        /** One map, whose analyses are ticked and applied; else a grouping, moved with one click. */
+        single: boolean;
     } | null>(null);
     const [acting, setActing] = useState<string | null>(null);
     const { unassigned, analyses } = board(view);
@@ -62,8 +64,8 @@ export function GroupingBoard({
         folder,
         disabled: disabled || busy,
         loadingId: busy ? acting : null,
-        onMenu: (event: MouseEvent<HTMLElement>, group: Group, from: string | null) =>
-            setMenu({ el: event.currentTarget, group, from }),
+        onMenu: (event: MouseEvent<HTMLElement>, group: Group, from: string | null, single: boolean) =>
+            setMenu({ el: event.currentTarget, group, from, single }),
         onKind: (id: string, map_type: MapType) => onChange(id, { map_type }),
         onUnassign: (group: Group, from: string) => assign(group, null, from),
         onConfirm: (group: Group) => answer(group, confirm(group)),
@@ -137,6 +139,15 @@ export function GroupingBoard({
                 }))}
                 current={menu?.from ?? null}
                 fits={menu ? alerts(view).analysisOption[menu.group.lead.id] : undefined}
+                selected={menu?.single ? menu.group.lead.analysis_keys.filter((key) => analyses.has(key)) : undefined}
+                onApply={
+                    menu?.single
+                        ? (keys) => {
+                              answer(menu.group, [{ id: menu.group.lead.id, keys }]);
+                              setMenu(null);
+                          }
+                        : undefined
+                }
                 onSelect={(to) => {
                     if (!menu) return;
                     assign(menu.group, to, menu.from);

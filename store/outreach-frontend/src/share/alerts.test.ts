@@ -217,3 +217,18 @@ describe('submit reminders', () => {
         expect(alerts(view([upload('1', [])])).map['1']).toEqual([]);
     });
 });
+
+describe('which side of the map a fit alert is about', () => {
+    const sideOf = (outcome: Fit['outcome']) =>
+        alerts(view([upload('1', ['a'], { a: fit(outcome) })])).map['1'][0].side;
+
+    test('a match or a flip is its positive side, a reversed sign its negative side', () => {
+        expect(sideOf('match')).toBe('positive');
+        expect(sideOf('lr_flip')).toBe('positive');
+        expect(sideOf('reversed_sign')).toBe('negative');
+    });
+    test('finding nothing, or not being able to check, is no side', () => {
+        expect(sideOf('no_match')).toBeUndefined();
+        expect(sideOf('cannot_assess')).toBeUndefined();
+    });
+});

@@ -1,4 +1,6 @@
-import { Box, Chip, Divider, ListItemText, Menu, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import { Box, Button, Chip, Divider, ListItemText, Menu, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import CheckBoxIcon from '@mui/icons-material/CheckBox';
+import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank';
 import { useState, type ReactNode } from 'react';
 import { filterAnalyses } from './grouping';
 import type { Alert } from './alerts';
@@ -11,25 +13,45 @@ interface Choice {
     count?: number;
 }
 
-/** The inside of the menu. Menu only mounts it while open, so the search starts empty
- * each time without any resetting. */
+const sameKeys = (a: string[], b: string[]) => a.length === b.length && a.every((key) => b.includes(key));
+
+/** The inside of the menu. Menu only mounts it while open, so the search starts empty, and
+ * the ticks start on where the map is now, each time without any resetting.
+ *
+ * With ``selected`` the analyses are checkboxes and nothing is sent until Apply: a map can be on
+ * two analyses when they are its opposite sides, so the author ticks them and applies the
+ * set. Without it a click moves everything to the one analysis chosen. */
 function MenuBody({
     analyses,
     current,
+    selected,
     fits,
     title,
     onSelect,
+    onApply,
     onClose,
 }: {
     analyses: Choice[];
     current: string | null;
+    selected?: string[];
     fits: Record<string, Alert | undefined>;
     title: string;
     onSelect: (key: string) => void;
+    onApply?: (keys: string[]) => void;
     onClose: () => void;
 }) {
     const [query, setQuery] = useState('');
+    const [picked, setPicked] = useState<string[]>(selected ?? []);
+    const multiple = onApply !== undefined;
     const shown = filterAnalyses(analyses, query);
+    const ordered = analyses.map((analysis) => analysis.key).filter((key) => picked.includes(key));
+    const sides = new Set(ordered.map((key) => fits[key]?.side));
+    // Two analyses are only allowed as opposite sides of the map: one it matches and one on its
+    // negative values.
+    const badPair = ordered.length === 2 && !(sides.has('positive') && sides.has('negative'));
+    const canApply = multiple && ordered.length > 0 && !badPair && !sameKeys(ordered, selected ?? []);
+    const toggle = (key: string) =>
+        setPicked(picked.includes(key) ? picked.filter((other) => other !== key) : [...picked, key]);
     return (
         <Box>
             <Box
@@ -66,11 +88,28 @@ function MenuBody({
                 {shown.map((analysis) => (
                     <Box key={analysis.key}>
                         <MenuItem
-                            selected={analysis.key === current}
-                            // Choosing where it already is just closes the menu.
-                            onClick={() => (analysis.key === current ? onClose() : onSelect(analysis.key))}
+                            {...(multiple
+                                ? {
+                                      role: 'menuitemcheckbox',
+                                      'aria-checked': picked.includes(analysis.key),
+                                      selected: picked.includes(analysis.key),
+                                      // Two is the most; the rest wait until one is unticked.
+                                      disabled: picked.length >= 2 && !picked.includes(analysis.key),
+                                      onClick: () => toggle(analysis.key),
+                                  }
+                                : {
+                                      selected: analysis.key === current,
+                                      // Choosing where it already is just closes the menu.
+                                      onClick: () => (analysis.key === current ? onClose() : onSelect(analysis.key)),
+                                  })}
                             sx={{ whiteSpace: 'normal', py: 0.5, px: 2, minHeight: 0 }}
                         >
+                            {multiple &&
+                                (picked.includes(analysis.key) ? (
+                                    <CheckBoxIcon fontSize="small" color="primary" sx={{ mr: 1 }} />
+                                ) : (
+                                    <CheckBoxOutlineBlankIcon fontSize="small" sx={{ mr: 1, color: 'text.secondary' }} />
+                                ))}
                             <Stack spacing={0.125} alignItems="flex-start" sx={{ width: '100%' }}>
                                 <Typography
                                     variant="body2"
@@ -105,6 +144,28 @@ function MenuBody({
                     </Box>
                 ))}
             </Box>
+            {multiple && (
+                <>
+                    <Divider />
+                    <Stack spacing={0.5} sx={{ px: 2, py: 1 }}>
+                        {badPair && (
+                            <Typography variant="caption" color="error">
+                                Two analyses must be opposite sides of the map: one it matches, and one it matches on its
+                                negative values.
+                            </Typography>
+                        )}
+                        <Button
+                            size="small"
+                            variant="contained"
+                            disabled={!canApply}
+                            onClick={() => onApply?.(ordered)}
+                            sx={{ alignSelf: 'flex-end' }}
+                        >
+                            Apply
+                        </Button>
+                    </Stack>
+                </>
+            )}
         </Box>
     );
 }
@@ -117,7 +178,9 @@ export function AnalysisMenu({
     onClose,
     analyses,
     current,
+    selected,
     onSelect,
+    onApply,
     title = 'Assign to analysis',
     fits = {},
     movable = true,
@@ -127,7 +190,11 @@ export function AnalysisMenu({
     onClose: () => void;
     analyses: Choice[];
     current: string | null;
+    /** The analyses the map is on now: with it (and ``onApply``) they are ticked and edited. */
+    selected?: string[];
     onSelect: (key: string) => void;
+    /** The analyses ticked when the author presses Apply. */
+    onApply?: (keys: string[]) => void;
     title?: string;
     /** The fit alert for each analysis (by key), shown beside it. */
     fits?: Record<string, Alert | undefined>;
@@ -147,9 +214,11 @@ export function AnalysisMenu({
                 <MenuBody
                     analyses={analyses}
                     current={current}
+                    selected={selected}
                     fits={fits}
                     title={title}
                     onSelect={onSelect}
+                    onApply={onApply}
                     onClose={onClose}
                 />
             )}

@@ -13,6 +13,9 @@ export interface Alert {
     analysisKey?: string;
     /** The map it is about, on a submit reminder that is about one. */
     uploadId?: string;
+    /** On a fit alert: which side of the map's sign the analysis sits on, when it sits on one. A
+     * map can be on two analyses only when they are its opposite sides. */
+    side?: 'positive' | 'negative';
 }
 
 export interface Alerts {
@@ -40,6 +43,7 @@ function fitAlert(
             return {
                 ...base,
                 label: "Peaks match",
+                side: "positive",
                 color: "success",
                 description: `The peaks of ${quotedName} line up with this map.`,
             };
@@ -47,6 +51,7 @@ function fitAlert(
             return {
                 ...base,
                 label: "Matches negative values",
+                side: "negative",
                 color: alsoMatchesStraight ? "success" : "info",
                 description: `The peaks of ${quotedName} match the negative values of this map.`,
             };
@@ -54,6 +59,7 @@ function fitAlert(
             return {
                 ...base,
                 label: "Left/right swapped",
+                side: "positive",
                 color: "warning",
                 description: `Left and right look swapped compared with ${quotedName}.`,
             };

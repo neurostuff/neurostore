@@ -82,21 +82,26 @@ test('a map with a saved guess is on its analysis, one without waits under "Unas
 test('moving a map out of Unassigned sends it to the chosen analysis', async () => {
     const { onAssign } = renderBoard(view([upload('2', [])]));
     await userEvent.click(screen.getByRole('button', { name: 'Options for 2.nii.gz' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: /Houses > Faces/ }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Houses > Faces/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(onAssign).toHaveBeenCalledWith([{ id: '2', keys: ['b'] }]);
 });
 
 test('moving a suggested map to another analysis replaces the suggestion', async () => {
     const { onAssign } = renderBoard(view([upload('1', ['a'])]));
     await userEvent.click(screen.getByRole('button', { name: 'Options for 1.nii.gz' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: /Houses > Faces/ }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Faces > Houses/ }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Houses > Faces/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(onAssign).toHaveBeenCalledWith([{ id: '1', keys: ['b'] }]);
 });
 
-test('choosing the analysis a map is already on changes nothing', async () => {
+test('ticking and unticking the analysis a map is on changes nothing, and Apply stays off', async () => {
     const { onAssign } = renderBoard(view([upload('1', ['a'])]));
     await userEvent.click(screen.getByRole('button', { name: 'Options for 1.nii.gz' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: /Faces > Houses/ }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Faces > Houses/ }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Faces > Houses/ }));
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
     expect(onAssign).not.toHaveBeenCalled();
 });
 
@@ -136,8 +141,8 @@ test('the move menu searches analyses by name', async () => {
     renderBoard(view([upload('2', [])]));
     await userEvent.click(screen.getByRole('button', { name: 'Options for 2.nii.gz' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Filter analyses' }), 'houses >');
-    expect(screen.getByRole('menuitem', { name: /Houses > Faces/ })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /Faces > Houses/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: /Houses > Faces/ })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitemcheckbox', { name: /Faces > Houses/ })).not.toBeInTheDocument();
     await userEvent.clear(screen.getByRole('textbox', { name: 'Filter analyses' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Filter analyses' }), 'nothing like it');
     expect(screen.getByText('No matching analyses')).toBeInTheDocument();
@@ -148,7 +153,7 @@ test('an effect map is offered the analyses only, with nothing to attach it to',
     renderBoard(view([upload('1', ['a']), effect]));
     await userEvent.click(screen.getByRole('button', { name: 'Options for 2.nii.gz' }));
     const menu = within(screen.getByRole('menu'));
-    expect(menu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+    expect(menu.getAllByRole('menuitemcheckbox').map((item) => item.textContent)).toEqual([
         expect.stringMatching(/Faces > Houses/),
         expect.stringMatching(/Houses > Faces/),
     ]);
@@ -158,7 +163,8 @@ test('an effect map put on an analysis stays on its own there', async () => {
     const effect = upload('2', [], { kind: 'effect', map_type: 'effect' });
     const { onAssign, onChange } = renderBoard(view([upload('1', ['a']), effect]));
     await userEvent.click(screen.getByRole('button', { name: 'Options for 2.nii.gz' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: /Houses > Faces/ }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Houses > Faces/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(onAssign).toHaveBeenCalledWith([{ id: '2', keys: ['b'] }]);
     expect(onChange).not.toHaveBeenCalled();
 });
@@ -205,8 +211,8 @@ test('the move menu shows how well the map fits each analysis', async () => {
     };
     renderBoard(view([upload('1', [], { fits })]));
     await userEvent.click(screen.getByRole('button', { name: 'Options for 1.nii.gz' }));
-    expect(screen.getByRole('menuitem', { name: /Faces > Houses.*Peaks not found/ })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /Houses > Faces.*Peaks match/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: /Faces > Houses.*Peaks not found/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: /Houses > Faces.*Peaks match/ })).toBeInTheDocument();
     expect(screen.getAllByText('5 coordinates').length).toBeGreaterThanOrEqual(2);
 });
 
@@ -377,7 +383,8 @@ describe('automatic groupings', () => {
         test('the arrow on a row in Unassigned moves that one map, not its grouping', async () => {
             const { onAssign } = renderBoard(view(pair([])));
             await userEvent.click(screen.getByRole('button', { name: 'Options for 2.nii.gz' }));
-            await userEvent.click(screen.getByRole('menuitem', { name: /Houses > Faces/ }));
+            await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Houses > Faces/ }));
+            await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
             expect(onAssign).toHaveBeenCalledWith([{ id: '2', keys: ['b'] }]);
         });
 
@@ -404,7 +411,9 @@ describe('automatic groupings', () => {
         test('a row in an analysis moves only that map', async () => {
             const { onAssign } = renderBoard(view(pair(['a'])));
             await userEvent.click(screen.getByRole('button', { name: 'Options for 2.nii.gz' }));
-            await userEvent.click(screen.getByRole('menuitem', { name: /Houses > Faces/ }));
+            await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Faces > Houses/ }));
+            await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Houses > Faces/ }));
+            await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
             expect(onAssign).toHaveBeenCalledWith([{ id: '2', keys: ['b'] }]);
         });
 
@@ -440,5 +449,120 @@ describe('a map row\'s border says whose placement it is', () => {
     test('a map in Unassigned has a solid border', () => {
         renderBoard(view([upload('1', [])]));
         expect(rowOf('1.nii.gz')).toHaveStyle({ borderStyle: 'solid' });
+    });
+});
+
+describe('the move menu for one map: tick analyses, then Apply', () => {
+    const straight: ShareUpload['fits'] = {
+        a: { outcome: 'match', score: 0.9, reason: null },
+        b: { outcome: 'reversed_sign', score: 0.9, reason: null },
+    };
+    const open = async (id = '1') =>
+        userEvent.click(screen.getByRole('button', { name: `Options for ${id}.nii.gz` }));
+    const apply = () => screen.getByRole('button', { name: 'Apply' });
+
+    test('shows each analysis as a checkbox, ticked where the map is now', async () => {
+        renderBoard(view([upload('1', ['a'], { fits: straight })]));
+        await open();
+        expect(screen.getByRole('menuitemcheckbox', { name: /Faces > Houses/ })).toBeChecked();
+        expect(screen.getByRole('menuitemcheckbox', { name: /Houses > Faces/ })).not.toBeChecked();
+    });
+
+    test('nothing is sent until Apply, and Apply waits for a change', async () => {
+        const { onAssign } = renderBoard(view([upload('1', ['a'], { fits: straight })]));
+        await open();
+        expect(apply()).toBeDisabled();
+        await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Houses > Faces/ }));
+        expect(onAssign).not.toHaveBeenCalled();
+        expect(apply()).toBeEnabled();
+    });
+
+    test('ticking a second analysis the map holds on its opposite side puts it on both', async () => {
+        const { onAssign } = renderBoard(view([upload('1', ['a'], { fits: straight })]));
+        await open();
+        await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Houses > Faces/ }));
+        await userEvent.click(apply());
+        expect(onAssign).toHaveBeenCalledWith([{ id: '1', keys: ['a', 'b'] }]);
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+
+    test('a move is untick the old analysis, tick the new one, Apply', async () => {
+        const { onAssign } = renderBoard(view([upload('1', ['a'], { fits: straight })]));
+        await open();
+        await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Faces > Houses/ }));
+        await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Houses > Faces/ }));
+        await userEvent.click(apply());
+        expect(onAssign).toHaveBeenCalledWith([{ id: '1', keys: ['b'] }]);
+    });
+
+    test('a map in Unassigned has nothing ticked, and Apply waits for one', async () => {
+        const { onAssign } = renderBoard(view([upload('1', [], { fits: straight })]));
+        await open();
+        expect(screen.getAllByRole('menuitemcheckbox').every((box) => box.getAttribute('aria-checked') === 'false')).toBe(true);
+        expect(apply()).toBeDisabled();
+        await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Houses > Faces/ }));
+        await userEvent.click(apply());
+        expect(onAssign).toHaveBeenCalledWith([{ id: '1', keys: ['b'] }]);
+    });
+
+    test('two analyses that are not opposite sides cannot be applied, and it says why', async () => {
+        const both: ShareUpload['fits'] = {
+            a: { outcome: 'match', score: 0.9, reason: null },
+            b: { outcome: 'match', score: 0.9, reason: null },
+        };
+        renderBoard(view([upload('1', ['a'], { fits: both })]));
+        await open();
+        await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Houses > Faces/ }));
+        expect(apply()).toBeDisabled();
+        expect(screen.getByText(/opposite sides/)).toBeInTheDocument();
+    });
+
+    test('a third analysis cannot be ticked once two are', async () => {
+        const v = view([upload('1', ['a', 'b'], { fits: straight })]);
+        v.analyses.push({ key: 'c', name: 'Both', description: null, points: 5 });
+        renderBoard(v);
+        await userEvent.click(screen.getAllByRole('button', { name: 'Options for 1.nii.gz' })[0]);
+        expect(screen.getByRole('menuitemcheckbox', { name: /Both/ })).toHaveAttribute('aria-disabled', 'true');
+    });
+
+    test('the grouping header still moves its maps with one click', async () => {
+        const effect = upload('2', [], { kind: 'effect', map_type: 'effect', partner_id: '1' });
+        const { onAssign } = renderBoard(view([upload('1', []), effect]));
+        await userEvent.click(screen.getByRole('button', { name: 'Assign this grouping' }));
+        await userEvent.click(screen.getByRole('menuitem', { name: /Houses > Faces/ }));
+        expect(onAssign).toHaveBeenCalledWith([
+            { id: '1', keys: ['b'] },
+            { id: '2', keys: ['b'] },
+        ]);
+    });
+});
+
+describe('a map on two analyses', () => {
+    const both = () =>
+        upload('1', ['a', 'b'], {
+            fits: {
+                a: { outcome: 'match', score: 0.9, reason: null },
+                b: { outcome: 'reversed_sign', score: 0.9, reason: null },
+            },
+        });
+
+    test('shows in both analyses, each with a link icon saying where else it is', async () => {
+        renderBoard(view([both()]));
+        expect(panel('Faces > Houses').getByText('1.nii.gz')).toBeInTheDocument();
+        expect(panel('Houses > Faces').getByText('1.nii.gz')).toBeInTheDocument();
+        await userEvent.hover(panel('Faces > Houses').getByLabelText('Also on “Houses > Faces”'));
+        expect(await screen.findByRole('tooltip')).toHaveTextContent('Also on “Houses > Faces”');
+        expect(panel('Houses > Faces').getByLabelText('Also on “Faces > Houses”')).toBeInTheDocument();
+    });
+
+    test('raises no warning for it: the opposite side is a success', () => {
+        renderBoard(view([both()]));
+        expect(panel('Houses > Faces').getByRole('button', { name: 'Matches negative values' })).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    test('a map on one analysis has no such icon', () => {
+        renderBoard(view([upload('1', ['a'])]));
+        expect(screen.queryByLabelText(/Also on/)).not.toBeInTheDocument();
     });
 });

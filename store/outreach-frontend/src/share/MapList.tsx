@@ -16,6 +16,7 @@ import FolderIcon from '@mui/icons-material/Folder';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import LinkIcon from '@mui/icons-material/Link';
 import KeyboardDoubleArrowRightIcon from '@mui/icons-material/KeyboardDoubleArrowRight';
 import SwapVertIcon from '@mui/icons-material/SwapVert';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
@@ -42,7 +43,7 @@ interface Shared {
     loadingId: string | null;
     alerts: Alerts;
     /** Open the move menu for these maps: one map, or a whole group. */
-    onMenu: (event: MouseEvent<HTMLElement>, group: Group, from: string | null) => void;
+    onMenu: (event: MouseEvent<HTMLElement>, group: Group, from: string | null, single: boolean) => void;
     onKind: (id: string, type: MapType) => void;
     /** Take these maps off the analysis they are on. */
     onUnassign: (group: Group, from: string) => void;
@@ -67,6 +68,7 @@ function MapRow({
         disabled,
         loadingId,
         alerts,
+        view,
         onMenu,
         onKind,
         onUnassign,
@@ -87,6 +89,12 @@ function MapRow({
     const [picked, setPicked] = useState<string | null | undefined>(undefined);
     const shown: AlertItem | undefined =
         picked === undefined ? about.find((alert) => alert.color === 'error') : about.find((alert) => alert.id === picked);
+    const elsewhere = from === null
+        ? ''
+        : upload.analysis_keys
+              .filter((key) => key !== from)
+              .map((key) => `“${view.analyses.find((analysis) => analysis.key === key)?.name ?? key}”`)
+              .join(', ');
     const answerable = lone && from !== null && isSuggestion(upload);
     const dashed = from !== null && isSuggestion(upload);
     return (
@@ -147,9 +155,17 @@ function MapRow({
                         >
                             {upload.filename}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary" display="block" sx={{ lineHeight: 1.2 }}>
-                            {formatBytes(upload.size_bytes)}
-                        </Typography>
+                        <Stack direction="row" alignItems="center" spacing={0.5}>
+                            <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.2 }}>
+                                {formatBytes(upload.size_bytes)}
+                            </Typography>
+                            {elsewhere && (
+                                // The same map shows on both its analyses; this says where the other is.
+                                <Tooltip title={`Also on ${elsewhere}`}>
+                                    <LinkIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
+                                </Tooltip>
+                            )}
+                        </Stack>
                     </Box>
                     {loadingId === upload.id ? (
                         <Box sx={{ width: 34, height: 34, flexShrink: 0, display: 'grid', placeItems: 'center' }}>
@@ -163,7 +179,7 @@ function MapRow({
                                     aria-label={`Options for ${path}`}
                                     aria-haspopup="menu"
                                     disabled={disabled}
-                                    onClick={(event) => onMenu(event, single, from)}
+                                    onClick={(event) => onMenu(event, single, from, true)}
                                     sx={{ width: 34, height: 34 }}
                                 >
                                     {from === null ? <ArrowForwardIcon fontSize="small" /> : <SwapVertIcon fontSize="small" />}
@@ -302,7 +318,7 @@ function GroupingHeader({ group, shared }: { group: Group; shared: Shared }) {
                         aria-label={from === null ? 'Assign this grouping' : 'Move this grouping'}
                         aria-haspopup="menu"
                         disabled={disabled}
-                        onClick={(event) => onMenu(event, group, from)}
+                        onClick={(event) => onMenu(event, group, from, false)}
                         sx={{ width: 34, height: 34 }}
                     >
                         {from === null ? (
