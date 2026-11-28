@@ -51,11 +51,9 @@ function Sent({ view, folder }: { view: ShareView; folder: string }) {
                     const what =
                         upload.analysis_keys.length > 0
                             ? names(upload.analysis_keys)
-                            : upload.label
-                              ? `“${upload.label}”`
-                              : partner
-                                ? `with ${shownPath(partner, folder)}`
-                                : 'no analysis';
+                            : partner
+                              ? `with ${shownPath(partner, folder)}`
+                              : 'no analysis';
                     return (
                         <Typography
                             key={upload.id}

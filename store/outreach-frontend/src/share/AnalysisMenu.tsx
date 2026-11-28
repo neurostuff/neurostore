@@ -9,13 +9,6 @@ interface Choice {
     points?: number;
     /** How many maps are on it now. */
     count?: number;
-    /** The t/z maps on it that an effect or variance map can go with. */
-    maps?: MapChoice[];
-}
-
-interface MapChoice {
-    id: string;
-    name: string;
 }
 
 /** The inside of the menu. Menu only mounts it while open, so the search starts empty
@@ -23,41 +16,20 @@ interface MapChoice {
 function MenuBody({
     analyses,
     current,
-    currentMap,
     fits,
-    unplaced,
     title,
     onSelect,
-    onSelectMap,
     onClose,
 }: {
     analyses: Choice[];
     current: string | null;
-    currentMap: string | null;
     fits: Record<string, Alert | undefined>;
-    unplaced: MapChoice[];
     title: string;
     onSelect: (key: string) => void;
-    onSelectMap?: (id: string) => void;
     onClose: () => void;
 }) {
     const [query, setQuery] = useState('');
     const shown = filterAnalyses(analyses, query);
-    // A t/z map to attach to: choosing it puts the map on that map's analyses.
-    const mapItem = (map: MapChoice, under: string) => (
-        <MenuItem
-            key={`${under}/${map.id}`}
-            dense
-            selected={map.id === currentMap}
-            onClick={() => (map.id === currentMap ? onClose() : onSelectMap?.(map.id))}
-            sx={{ whiteSpace: 'normal', overflowWrap: 'anywhere', pl: 4, pr: 2, py: 0.25, minHeight: 0 }}
-        >
-            <Typography variant="body2" color="text.secondary" component="span" sx={{ mr: 1 }}>
-                attach to
-            </Typography>
-            {map.name}
-        </MenuItem>
-    );
     return (
         <Box>
             <Box
@@ -130,18 +102,8 @@ function MenuBody({
                                 </Stack>
                             </Stack>
                         </MenuItem>
-                        {onSelectMap && analysis.maps?.map((map) => mapItem(map, analysis.key))}
                     </Box>
                 ))}
-                {onSelectMap && unplaced.length > 0 && (
-                    <Box>
-                        <Divider />
-                        <Typography variant="caption" color="text.secondary" sx={{ px: 2, pt: 1, display: 'block' }}>
-                            Unassigned
-                        </Typography>
-                        {unplaced.map((map) => mapItem(map, 'unplaced'))}
-                    </Box>
-                )}
             </Box>
         </Box>
     );
@@ -155,10 +117,7 @@ export function AnalysisMenu({
     onClose,
     analyses,
     current,
-    currentMap = null,
     onSelect,
-    onSelectMap,
-    unplaced = [],
     title = 'Assign to analysis',
     fits = {},
     movable = true,
@@ -169,14 +128,8 @@ export function AnalysisMenu({
     analyses: Choice[];
     current: string | null;
     onSelect: (key: string) => void;
-    /** The t/z map the author picked (an effect or variance map only); omit for a t/z map. */
-    onSelectMap?: (id: string) => void;
-    /** The t/z map it is attached to now. */
-    currentMap?: string | null;
-    /** t/z maps on no analysis, offered after the analyses. */
-    unplaced?: MapChoice[];
     title?: string;
-    /** How well the map fits each analysis (key to fit), shown beside it. */
+    /** The fit alert for each analysis (by key), shown beside it. */
     fits?: Record<string, Alert | undefined>;
     /** False to hide the list (nothing to choose). */
     movable?: boolean;
@@ -194,12 +147,9 @@ export function AnalysisMenu({
                 <MenuBody
                     analyses={analyses}
                     current={current}
-                    currentMap={currentMap}
                     fits={fits}
-                    unplaced={unplaced}
                     title={title}
                     onSelect={onSelect}
-                    onSelectMap={onSelectMap}
                     onClose={onClose}
                 />
             )}

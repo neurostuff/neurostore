@@ -45,21 +45,9 @@ export function GroupingBoard({
         group: Group | null;
         from: string | null;
     } | null>(null);
-    // Maps the author said the paper does not table, so their description field shows.
-    const [describing, setDescribing] = useState<Set<string>>(new Set());
     const [acting, setActing] = useState<string | null>(null);
     const { unassigned, analyses } = board(view);
     const problems = view.uploads.filter((upload) => upload.check_status === 'problem');
-    const statistics = view.uploads.filter(
-        (upload) =>
-            upload.check_status === 'ok' &&
-            (upload.map_type === 't' || upload.map_type === 'z' || upload.map_type === 'f')
-    );
-
-    // An effect or variance map chooses between an analysis (on its own) and a t/z map (to go
-    // with it, on that map's analyses). A t/z map can only be moved to an analysis.
-    const asMember = menu?.upload.kind === 'effect' || menu?.upload.kind === 'variance';
-    const candidates = statistics.filter((other) => other.id !== menu?.upload.id);
 
     function assign(group: Group, to: string | null, from: string | null) {
         setActing(group.lead.id);
@@ -74,16 +62,7 @@ export function GroupingBoard({
         onMenu: (event: MouseEvent<HTMLElement>, upload: ShareUpload, group: Group | null, from: string | null) =>
             setMenu({ el: event.currentTarget, upload, group, from }),
         onKind: (id: string, map_type: MapType) => onChange(id, { map_type }),
-        onRemoveFile,
         onUnassign: (group: Group, from: string) => assign(group, null, from),
-        // Unpair and say it is on no analysis, in one request, so the server does not place it again.
-        onDetach: (upload: ShareUpload) => {
-            setActing(upload.id);
-            onChange(upload.id, { partner_id: null, analysis_keys: [] });
-        },
-        onLabel: (id: string, label: string) => onChange(id, { label }),
-        describing,
-        onDescribe: (id: string) => setDescribing(new Set(describing).add(id)),
     };
 
     return (
@@ -150,44 +129,16 @@ export function GroupingBoard({
                 analyses={view.analyses.map((analysis) => ({
                     ...analysis,
                     count: view.uploads.filter((upload) => upload.analysis_keys.includes(analysis.key)).length,
-                    maps: asMember
-                        ? candidates
-                              .filter((other) => other.analysis_keys.includes(analysis.key))
-                              .map((other) => ({
-                                  id: other.id,
-                                  name: shownPath(other, folder),
-                              }))
-                        : undefined,
                 }))}
-                title={asMember ? 'Assign to an analysis or a t/z/f map' : 'Assign to analysis'}
                 current={menu?.from ?? null}
-                currentMap={menu?.upload.partner_id ?? null}
-                unplaced={
-                    asMember
-                        ? candidates
-                              .filter((other) => !other.analysis_keys.some((key) => analyses.has(key)))
-                              .map((other) => ({
-                                  id: other.id,
-                                  name: shownPath(other, folder),
-                              }))
-                        : []
-                }
                 fits={menu ? alerts(view).analysisOption[menu.upload.id] : undefined}
                 onSelect={(to) => {
                     if (!menu) return;
                     if (menu.group) assign(menu.group, to, menu.from);
-                    // Inside a t/z map's card: unpair, and put it on the analysis in one request.
+                    // Inside a t/z map's card: leave it, and go to the analysis in one request.
                     else onChange(menu.upload.id, { partner_id: null, analysis_keys: [to] });
                     setMenu(null);
                 }}
-                onSelectMap={
-                    asMember
-                        ? (partner_id) => {
-                              onChange(menu!.upload.id, { partner_id });
-                              setMenu(null);
-                          }
-                        : undefined
-                }
             />
         </Stack>
     );

@@ -91,7 +91,7 @@ export function IssueDialog({
                 onChange={(e) => setNote(e.target.value)}
             />
             <DialogContentText variant="body2">
-                You can still upload your maps: a map for an analysis we missed can be described in its own row.
+                You can still upload your maps.
             </DialogContentText>
         </Frame>
     );

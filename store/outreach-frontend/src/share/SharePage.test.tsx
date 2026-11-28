@@ -132,7 +132,6 @@ const mapUpload = (id: string, keys: string[]) => ({
     thresholded: false,
     analysis_keys: keys,
     assigned_by: null,
-    label: null,
     map_type: 'z' as const,
     fits: {},
 });
@@ -173,7 +172,6 @@ describe('the too-many-maps warning', () => {
         thresholded: false,
         analysis_keys: [],
         assigned_by: null,
-        label: null,
         map_type: 'z' as const,
         fits: {},
     });

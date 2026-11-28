@@ -20,7 +20,6 @@ const upload = (id: string, keys: string[], over: Partial<ShareUpload> = {}): Sh
     thresholded: false,
     analysis_keys: keys,
     assigned_by: keys.length > 0 ? 'suggestion' : null,
-    label: null,
     map_type: 'z',
     fits: {},
     ...over,
@@ -123,39 +122,20 @@ test('the move menu only assigns: it has no Unassign, on an analysis or in Unass
     }
 });
 
-test('a map attached to a t/z map in Unassigned can be unattached, not only deleted', async () => {
-    const effect = upload('2', [], { kind: 'effect', map_type: 'effect', partner_id: '1', assigned_by: 'author' });
-    const { onChange, onRemoveFile } = renderBoard(view([upload('1', []), effect]));
-    expect(screen.queryByRole('button', { name: 'Remove 2.nii.gz' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Unassign 2.nii.gz from its t/z map' }));
-    expect(onChange).toHaveBeenCalledWith('2', { partner_id: null, analysis_keys: [] });
-    expect(onRemoveFile).not.toHaveBeenCalled();
-});
-
-test('an assigned map has Unassign where a map in Unassigned has the trash button', () => {
+test('a map on an analysis has Unassign, and a map in Unassigned has no remove or unassign button', () => {
     renderBoard(view([upload('1', ['a']), upload('2', [])]));
     expect(screen.getByRole('button', { name: 'Unassign 1.nii.gz' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remove 1.nii.gz' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Remove 2.nii.gz' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove 2.nii.gz' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Unassign 2.nii.gz' })).not.toBeInTheDocument();
 });
 
-test('an effect map in a card on an analysis is unassigned from its t/z map, not deleted', async () => {
-    const effect = upload('2', ['a'], {
-        kind: 'effect',
-        map_type: 'effect',
-        partner_id: '1',
-        assigned_by: 'set',
-    });
-    const { onChange } = renderBoard(view([upload('1', ['a']), effect]));
-    expect(screen.getByRole('button', { name: 'Unassign 1.nii.gz' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Remove 2.nii.gz' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Unassign 2.nii.gz from its t/z map' }));
-    // Unpaired and on no analysis, in one request, so the server does not place it again.
-    expect(onChange).toHaveBeenCalledWith('2', {
-        partner_id: null,
-        analysis_keys: [],
-    });
+test('the move menu has no attach-to-a-t/z-map items, and no describe link is shown', async () => {
+    const effect = upload('2', [], { kind: 'effect', map_type: 'effect' });
+    renderBoard(view([upload('1', ['a']), effect]));
+    await userEvent.click(screen.getByRole('button', { name: 'Options for 2.nii.gz' }));
+    expect(within(screen.getByRole('menu')).queryByText('attach to')).not.toBeInTheDocument();
+    expect(screen.queryByText("Not reported in the paper's tables")).not.toBeInTheDocument();
 });
 
 test('the move menu searches analyses by name', async () => {
@@ -182,14 +162,13 @@ test("an effect map sits inside its t/z map's card", () => {
     expect(parentCard).toContainElement(screen.getByText('2.nii.gz'));
 });
 
-test('an effect map picks an analysis or a t/z map from one list, with the maps under their analysis', async () => {
+test('an effect map is offered the analyses only, with nothing to attach it to', async () => {
     const effect = upload('2', [], { kind: 'effect', map_type: 'effect' });
     renderBoard(view([upload('1', ['a']), effect]));
     await userEvent.click(screen.getByRole('button', { name: 'Options for 2.nii.gz' }));
     const menu = within(screen.getByRole('menu'));
     expect(menu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
         expect.stringMatching(/Faces > Houses/),
-        expect.stringMatching(/attach to1\.nii\.gz/),
         expect.stringMatching(/Houses > Faces/),
     ]);
 });
@@ -201,23 +180,6 @@ test('an effect map put on an analysis stays on its own there', async () => {
     await userEvent.click(screen.getByRole('menuitem', { name: /Houses > Faces/ }));
     expect(onAssign).toHaveBeenCalledWith([{ id: '2', keys: ['b'] }]);
     expect(onChange).not.toHaveBeenCalled();
-});
-
-test('an effect map can be paired by choosing a t/z map under an analysis', async () => {
-    const effect = upload('2', [], { kind: 'effect', map_type: 'effect' });
-    const { onChange } = renderBoard(view([upload('1', ['a']), effect]));
-    await userEvent.click(screen.getByRole('button', { name: 'Options for 2.nii.gz' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: /1\.nii\.gz/ }));
-    expect(onChange).toHaveBeenCalledWith('2', { partner_id: '1' });
-});
-
-test('a t/z map on no analysis is offered after the analyses, to pair with', async () => {
-    const effect = upload('2', [], { kind: 'effect', map_type: 'effect' });
-    const { onChange } = renderBoard(view([upload('1', []), effect]));
-    await userEvent.click(screen.getByRole('button', { name: 'Options for 2.nii.gz' }));
-    expect(screen.getByText('Unassigned')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('menuitem', { name: /1\.nii\.gz/ }));
-    expect(onChange).toHaveBeenCalledWith('2', { partner_id: '1' });
 });
 
 test('a map inside a card moves to an analysis on its own, leaving its t/z map', async () => {
@@ -269,39 +231,6 @@ test('the map type is set from a dropdown on the map', async () => {
     await userEvent.click(screen.getByRole('combobox', { name: 'Kind of map for 1.nii.gz' }));
     await userEvent.click(screen.getByRole('option', { name: 't map' }));
     expect(onChange).toHaveBeenCalledWith('1', { map_type: 't' });
-});
-
-test('a map in Unassigned is removed with the trash button on its row', async () => {
-    const { onRemoveFile } = renderBoard(view([upload('1', [])]));
-    await userEvent.click(screen.getByRole('button', { name: 'Remove 1.nii.gz' }));
-    expect(onRemoveFile).toHaveBeenCalledWith('1');
-});
-
-test('the description field is hidden until the author says the paper does not table the map', async () => {
-    const { onChange } = renderBoard(view([upload('1', ['a']), upload('2', [])]));
-    expect(screen.queryByRole('textbox', { name: /What is this map\?/ })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: "Not reported in the paper's tables" }));
-    expect(
-        screen.queryByRole('button', {
-            name: "Not reported in the paper's tables",
-        })
-    ).not.toBeInTheDocument();
-    const field = screen.getByRole('textbox', { name: /What is this map\?/ });
-    await userEvent.type(field, 'Faces only');
-    await userEvent.tab();
-    expect(onChange).toHaveBeenCalledWith('2', { label: 'Faces only' });
-});
-
-test('a map with a description shows its field, and only maps in Unassigned have the link', async () => {
-    renderBoard(view([upload('1', ['a']), upload('2', [], { label: 'Faces only' }), upload('3', [])]));
-    expect(screen.getAllByRole('textbox', { name: /What is this map\?/ })).toHaveLength(1);
-    expect(
-        screen.getAllByRole('button', {
-            name: "Not reported in the paper's tables",
-        })
-    ).toHaveLength(1);
-    await userEvent.click(screen.getByRole('button', { name: 'Options for 3.nii.gz' }));
-    expect(screen.queryByRole('menuitem', { name: /Not reported/ })).not.toBeInTheDocument();
 });
 
 test('the move menu shows how well the map fits each analysis', async () => {

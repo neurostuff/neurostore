@@ -17,7 +17,6 @@ const upload = (id: string, keys: string[], over: Partial<ShareUpload> = {}): Sh
     thresholded: false,
     analysis_keys: keys,
     assigned_by: keys.length > 0 ? 'suggestion' : null,
-    label: null,
     map_type: 'z',
     fits: {},
     ...over,
@@ -177,11 +176,10 @@ test('the summary counts maps, maps still on no analysis, and analyses with and 
     const v = view([
         upload('1', ['a']),
         upload('2', []),
-        upload('3', [], { label: 'Faces only' }),
-        upload('4', [], { kind: 'effect', partner_id: '2' }),
+        upload('3', [], { kind: 'effect', partner_id: '2' }),
     ]);
-    // Four maps came up; the unplaced t/z map and its effect map wait, the described one is dealt with.
-    expect(summary(v)).toEqual({ uploaded: 4, unassigned: 2, filled: 1, empty: 2 });
+    // Three maps came up; the unplaced t/z map and its effect map wait.
+    expect(summary(v)).toEqual({ uploaded: 3, unassigned: 2, filled: 1, empty: 2 });
 });
 
 test('with nothing uploaded all three analyses are empty', () => {

@@ -20,7 +20,6 @@ const upload = (id: string, path: string | null, over: Partial<ShareUpload> = {}
     thresholded: false,
     analysis_keys: [],
     assigned_by: null,
-    label: null,
     map_type: 'z',
     fits: {},
     ...over,

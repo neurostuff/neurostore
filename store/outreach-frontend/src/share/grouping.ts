@@ -72,22 +72,19 @@ export function filterAnalyses<T extends { name: string }>(analyses: T[], query:
     return wanted ? analyses.filter((analysis) => analysis.name.toLowerCase().includes(wanted)) : analyses;
 }
 
-/** How many maps the author has dealt with: a map counts once it is on an analysis or has
- * a description. An effect or variance map counts with its t/z map. Files that could not
+/** How many maps the author has dealt with: a map counts once it is on an analysis. An effect or variance map counts with its t/z map. Files that could not
  * be read are not counted, as they cannot be dealt with here. */
 export function progress(view: ShareView): { done: number; total: number } {
     const { unassigned, analyses } = board(view);
     const size = (group: Group) => 1 + group.members.length;
     const placed = new Map<string, Group>();
     for (const groups of analyses.values()) for (const group of groups) placed.set(group.lead.id, group);
-    const described = unassigned.filter((group) => (group.lead.label ?? '').trim() !== '');
     const sum = (groups: Group[]) => groups.reduce((total, group) => total + size(group), 0);
-    return { done: sum([...placed.values()]) + sum(described), total: sum([...placed.values()]) + sum(unassigned) };
+    return { done: sum([...placed.values()]), total: sum([...placed.values()]) + sum(unassigned) };
 }
 
 /** What the submit step sums up: the maps that came up, how many are still on no analysis
- * (a map the author described counts as dealt with, as on the board), and how many of the
- * paper's analyses have a map and how many are still empty. */
+ * and how many of the paper's analyses have a map and how many are still empty. */
 export function summary(view: ShareView): { uploaded: number; unassigned: number; filled: number; empty: number } {
     const { done, total } = progress(view);
     const filled = view.analyses.filter((analysis) =>

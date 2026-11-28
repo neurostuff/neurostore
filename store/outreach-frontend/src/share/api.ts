@@ -37,7 +37,7 @@ export function shareApi(base: string) {
             }),
         assign: (
             uploadId: string,
-            change: { analysis_keys?: string[]; label?: string; map_type?: MapType; partner_id?: string | null }
+            change: { analysis_keys?: string[]; map_type?: MapType; partner_id?: string | null }
         ) =>
             request(`/uploads/${uploadId}`, { method: 'PATCH', body: JSON.stringify(change) }),
         remove: (uploadId: string) => post(`/uploads/${uploadId}/remove`),

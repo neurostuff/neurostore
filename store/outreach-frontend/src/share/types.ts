@@ -32,7 +32,6 @@ export interface ShareUpload {
     thresholded: boolean | null;
     analysis_keys: string[];
     assigned_by: 'author' | 'suggestion' | 'set' | null;
-    label: string | null;
     map_type: MapType | null;
     /** The matcher's reading of this file against each analysis. */
     fits: Record<string, Fit | null>;

@@ -5,60 +5,21 @@ import {
     Chip,
     CircularProgress,
     IconButton,
-    Link,
     MenuItem,
     Paper,
     Select,
     Stack,
-    TextField,
     Tooltip,
     Typography,
 } from '@mui/material';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import FolderIcon from '@mui/icons-material/Folder';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
-import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import type { Group } from './grouping';
 import { alerts as buildAlerts, type Alert as AlertItem, type Alerts } from './alerts';
 import { formatBytes, parentFolder, shownPath, TYPE_LABELS } from './review';
 import { MAP_TYPES, type MapType, type ShareUpload, type ShareView } from './types';
-
-/** For a map left in Unassigned: the paper may not table it, so the author can say what it is. */
-function LabelField({
-    upload,
-    disabled,
-    onLabel,
-}: {
-    upload: ShareUpload;
-    disabled: boolean;
-    onLabel: (label: string) => void;
-}) {
-    const [label, setLabel] = useState(upload.label ?? '');
-    return (
-        <TextField
-            size="small"
-            fullWidth
-            label="What is this map? (for maps the paper does not table)"
-            value={label}
-            autoFocus={!upload.label}
-            disabled={disabled}
-            onChange={(event) => setLabel(event.target.value)}
-            onBlur={() => label !== (upload.label ?? '') && onLabel(label)}
-            sx={{
-                bgcolor: 'background.paper',
-                // The label and the input root share one font size, so the outline's gap
-                // (sized from the root's font at 0.75x) matches the shrunk label.
-                '& .MuiInputBase-root': { fontSize: '0.8rem' },
-                '& .MuiInputBase-input': { py: 1, px: 1.25 },
-                '& .MuiInputLabel-root': { fontSize: '0.8rem' },
-                '& .MuiInputLabel-root:not(.MuiInputLabel-shrink)': { transform: 'translate(10px, 8px)' },
-                '& .MuiInputLabel-shrink': { transform: 'translate(14px, -7px) scale(0.75)' },
-            }}
-        />
-    );
-}
 
 /** The colour of a map's kind, so the same kinds look alike everywhere: statistic maps (t, z, F)
  * are primary, the effect and variance maps that attach to them secondary, anything else grey. */
@@ -78,16 +39,8 @@ interface Shared {
     alerts: Alerts;
     onMenu: (event: MouseEvent<HTMLElement>, upload: ShareUpload, group: Group | null, from: string | null) => void;
     onKind: (id: string, type: MapType) => void;
-    onRemoveFile: (id: string) => void;
     /** Take a group off the analysis it is on. */
     onUnassign: (group: Group, from: string) => void;
-    /** Take an effect or variance map off its t/z map, back to Unassigned. */
-    onDetach: (upload: ShareUpload) => void;
-    onLabel: (id: string, label: string) => void;
-    /** Maps whose description field the author asked for. */
-    describing: Set<string>;
-    /** The author says the paper does not table this map: its description field shows. */
-    onDescribe: (id: string) => void;
 }
 
 function MapRow({
@@ -99,7 +52,7 @@ function MapRow({
 }: {
     upload: ShareUpload;
     group: Group | null;
-    /** On an analysis or described: outlined in green. */
+    /** On an analysis: outlined in green. */
     addressed: boolean;
     shared: Shared;
     /** The effect and variance maps that go with this t/z map, shown inside its card. */
@@ -113,17 +66,10 @@ function MapRow({
         alerts,
         onMenu,
         onKind,
-        onRemoveFile,
         onUnassign,
-        onDetach,
-        onLabel,
-        describing,
-        onDescribe,
     } = shared;
-    // What the last button does. A map on an analysis comes off it, and an effect or variance map
-    // inside any card, on an analysis or in Unassigned, comes off its t/z map. Only a t/z or lone
-    // map in Unassigned is deleted.
-    const action = group === null ? 'detach' : from === null ? 'delete' : 'unassign';
+    // Only a map on an analysis has a last button: it comes off that analysis.
+    const canUnassign = group !== null && from !== null;
     const path = shownPath(upload, folder);
     const inside = parentFolder(upload);
     // Fit alerts are about one analysis, so only the one this row sits on shows.
@@ -233,43 +179,20 @@ function MapRow({
                             </span>
                         </Tooltip>
                     )}
-                    <Tooltip
-                        title={
-                            action === 'unassign'
-                                ? 'Unassign from analysis'
-                                : action === 'detach'
-                                  ? 'Unassign from parent'
-                                  : 'Delete this map'
-                        }
-                    >
-                        <span style={{ flexShrink: 0 }}>
-                            <IconButton
-                                aria-label={
-                                    action === 'unassign'
-                                        ? `Unassign ${path}`
-                                        : action === 'detach'
-                                          ? `Unassign ${path} from its t/z map`
-                                          : `Remove ${path}`
-                                }
-                                color={action === 'delete' ? 'error' : 'default'}
-                                disabled={disabled || loadingId === upload.id}
-                                onClick={() => {
-                                    if (action === 'unassign' && group && from) onUnassign(group, from);
-                                    else if (action === 'detach') onDetach(upload);
-                                    else onRemoveFile(upload.id);
-                                }}
-                                sx={{ width: 34, height: 34 }}
-                            >
-                                {action === 'unassign' ? (
+                    {canUnassign && (
+                        <Tooltip title="Unassign from analysis">
+                            <span style={{ flexShrink: 0 }}>
+                                <IconButton
+                                    aria-label={`Unassign ${path}`}
+                                    disabled={disabled || loadingId === upload.id}
+                                    onClick={() => onUnassign(group, from)}
+                                    sx={{ width: 34, height: 34 }}
+                                >
                                     <LinkOffIcon fontSize="small" />
-                                ) : action === 'detach' ? (
-                                    <RemoveCircleOutlineIcon fontSize="small" />
-                                ) : (
-                                    <DeleteOutlineIcon fontSize="small" />
-                                )}
-                            </IconButton>
-                        </span>
-                    </Tooltip>
+                                </IconButton>
+                            </span>
+                        </Tooltip>
+                    )}
                 </Stack>
                 {inside && (
                     <Stack direction="row" spacing={0.75} alignItems="center" title={upload.path ?? undefined}>
@@ -279,32 +202,6 @@ function MapRow({
                         </Typography>
                     </Stack>
                 )}
-                {from === null &&
-                    group &&
-                    upload.kind !== 'variance' &&
-                    // A link until the author says the paper does not table this map; then its field.
-                    (describing.has(upload.id) || (upload.label ?? '') !== '' ? (
-                        <Box sx={{ mt: 1, width: '100%' }}>
-                            <LabelField
-                                key={`${upload.id}-${upload.label ?? ''}`}
-                                upload={upload}
-                                disabled={disabled}
-                                onLabel={(label) => onLabel(upload.id, label)}
-                            />
-                        </Box>
-                    ) : (
-                        <Box>
-                            <Link
-                                component="button"
-                                type="button"
-                                variant="caption"
-                                disabled={disabled}
-                                onClick={() => onDescribe(upload.id)}
-                            >
-                                Not reported in the paper's tables
-                            </Link>
-                        </Box>
-                    ))}
                 {(about.length > 0 || suggested) && (
                     <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
                         {about.map((alert) => (
@@ -358,12 +255,7 @@ export function MapList({
     loadingId,
     onMenu,
     onKind,
-    onRemoveFile,
     onUnassign,
-    onDetach,
-    onLabel,
-    describing,
-    onDescribe,
 }: {
     groups: Group[];
     from: string | null;
@@ -375,12 +267,7 @@ export function MapList({
     loadingId: string | null;
     onMenu: Shared['onMenu'];
     onKind: Shared['onKind'];
-    onRemoveFile: Shared['onRemoveFile'];
     onUnassign: Shared['onUnassign'];
-    onDetach: Shared['onDetach'];
-    onLabel: Shared['onLabel'];
-    describing: Shared['describing'];
-    onDescribe: Shared['onDescribe'];
 }) {
     const shared: Shared = {
         from,
@@ -391,18 +278,13 @@ export function MapList({
         alerts: buildAlerts(view),
         onMenu,
         onKind,
-        onRemoveFile,
         onUnassign,
-        onDetach,
-        onLabel,
-        describing,
-        onDescribe,
     };
 
     return (
         <Stack spacing={1}>
             {groups.map((group) => {
-                const addressed = from !== null || (group.lead.label ?? '').trim() !== '';
+                const addressed = from !== null;
                 return (
                     <Box key={group.lead.id}>
                         <MapRow upload={group.lead} group={group} addressed={addressed} shared={shared}>
