@@ -417,6 +417,38 @@ describe('automatic groupings', () => {
             expect(onAssign).toHaveBeenCalledWith([{ id: '2', keys: ['b'] }]);
         });
 
+        test('Unassign on the grouping header takes every map in it off that analysis', async () => {
+            const { onAssign } = renderBoard(view(pair(['a'])));
+            await userEvent.click(screen.getByRole('button', { name: 'Unassign this grouping' }));
+            expect(onAssign).toHaveBeenCalledWith([
+                { id: '1', keys: [] },
+                { id: '2', keys: [] },
+            ]);
+        });
+
+        test('it keeps the other analysis of a map that is on two', async () => {
+            const lead = upload('1', ['a', 'b']);
+            const member = upload('2', ['a'], { kind: 'effect', map_type: 'effect', partner_id: '1' });
+            const { onAssign } = renderBoard(view([lead, member]));
+            await userEvent.click(within(panel('Faces > Houses').getByRole('group')).getByRole('button', { name: 'Unassign this grouping' }));
+            expect(onAssign).toHaveBeenCalledWith([
+                { id: '1', keys: ['b'] },
+                { id: '2', keys: [] },
+            ]);
+        });
+
+        test('the unassign button comes after the move arrow on the header', () => {
+            renderBoard(view(pair(['a'])));
+            const move = screen.getByRole('button', { name: 'Move this grouping' });
+            const unassign = screen.getByRole('button', { name: 'Unassign this grouping' });
+            expect(move.compareDocumentPosition(unassign) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        });
+
+        test('Unassigned has no such button, since nothing there is on an analysis', () => {
+            renderBoard(view(pair([])));
+            expect(screen.queryByRole('button', { name: 'Unassign this grouping' })).not.toBeInTheDocument();
+        });
+
         test('Unassign on a row takes only that map off its analysis', async () => {
             const { onAssign } = renderBoard(view(pair(['a'])));
             await userEvent.click(screen.getByRole('button', { name: 'Unassign 2.nii.gz' }));

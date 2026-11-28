@@ -304,9 +304,10 @@ function Answer({
 }
 
 /** The line above two or more maps that share a list: they are the system's recommendation of
- * what belongs together. Its arrow moves them all at once. */
+ * what belongs together. Its arrow moves them all at once, and in an analysis the unlink
+ * button after it takes them all off. */
 function GroupingHeader({ group, shared }: { group: Group; shared: Shared }) {
-    const { from, disabled, onMenu } = shared;
+    const { from, disabled, onMenu, onUnassign } = shared;
     return (
         <Stack direction="row" alignItems="center" spacing={0.5} sx={{ pl: 0.5, minHeight: 34 }}>
             <Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1 }}>
@@ -329,6 +330,20 @@ function GroupingHeader({ group, shared }: { group: Group; shared: Shared }) {
                     </IconButton>
                 </span>
             </Tooltip>
+            {from !== null && (
+                <Tooltip title="Unassign grouping from analysis">
+                    <span style={{ flexShrink: 0 }}>
+                        <IconButton
+                            aria-label="Unassign this grouping"
+                            disabled={disabled}
+                            onClick={() => onUnassign(group, from)}
+                            sx={{ width: 34, height: 34 }}
+                        >
+                            <LinkOffIcon fontSize="small" />
+                        </IconButton>
+                    </span>
+                </Tooltip>
+            )}
         </Stack>
     );
 }
