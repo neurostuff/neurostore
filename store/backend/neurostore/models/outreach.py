@@ -202,8 +202,6 @@ class OutreachUpload(BaseMixin, db.Model):
     sha256 = db.Column(db.String(64), nullable=False)
     #: The draft analysis it is matched to; null for a file the author left unlinked.
     analysis_key = db.Column(db.Text, nullable=True)
-    #: The author's own label for an unlinked file.
-    label = db.Column(db.Text, nullable=True)
     map_type = db.Column(db.Text, nullable=True)
     check_status = db.Column(db.Text, nullable=True)
     check_details = db.Column(JSONB, nullable=True)

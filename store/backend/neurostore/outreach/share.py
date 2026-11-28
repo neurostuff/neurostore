@@ -166,7 +166,6 @@ def upload_view(upload, analysis_keys):
         "thresholded": (details.get("scores") or {}).get("thresholded"),
         "analysis_keys": _keys(upload),
         "assigned_by": details.get("assigned_by"),
-        "label": upload.label,
         "map_type": upload.map_type,
         "fits": {key: _pair(upload, key) for key in analysis_keys},
     }
@@ -531,9 +530,8 @@ def _drop_stale_pairs(draft, row, details):
 
 
 def _assign(link, draft, body, request):
-    """The author says which analyses a file is for, labels a file the paper has none
-    for, says what kind of map it is, or which statistic map an effect or variance map
-    goes with (null to unpair it)."""
+    """The author says which analyses a file is for, what kind of map it is, or which
+    statistic map an effect or variance map goes with (null to unpair it)."""
     _writable(link, draft)
     row = _upload_of(draft, request.path_params["upload_id"])
     details = dict(row.check_details or {})
@@ -545,8 +543,6 @@ def _assign(link, draft, body, request):
         details["analysis_keys"] = keys
         details["assigned_by"] = "author"
         row.analysis_key = keys[0] if keys else None
-    if "label" in body:
-        row.label = (body["label"] or "").strip()[:300] or None
     if "map_type" in body:
         if body["map_type"] not in MAP_TYPES:
             raise DraftError(f"map_type must be one of {', '.join(MAP_TYPES)}")
@@ -571,7 +567,7 @@ def _assign(link, draft, body, request):
     row.check_details = details
     suggest(draft)
     _act(link, draft, "file_assigned", {
-        "upload_id": row.id, "analysis_keys": _keys(row), "label": row.label,
+        "upload_id": row.id, "analysis_keys": _keys(row),
         "map_type": row.map_type, "partner_id": (row.check_details or {}).get("partner_id"),
     })
 

@@ -198,6 +198,20 @@ async def test_the_author_s_assignment_stands_and_files_can_be_removed(author, s
     assert row.deleted_by == "author" and row.path is None
 
 
+async def test_a_map_has_no_label_to_describe_it(author, session, share_settings):
+    draft, token = _sent_draft()
+    tmp = share_settings
+    await author.post("/api/share/session", json={"token": token})
+    uploaded = await _upload(author, "a.nii.gz", _nifti(tmp, "a.nii.gz", synthetic_map(PEAKS_A)))
+    upload_id = uploaded.json()["uploads"][0]["id"]
+
+    patched = await author.patch(f"/api/share/uploads/{upload_id}", json={"label": "Faces only"})
+
+    assert "label" not in uploaded.json()["uploads"][0]
+    assert "label" not in patched.json()["uploads"][0]
+    assert not hasattr(OutreachUpload, "label")
+
+
 async def test_authors_can_say_an_analysis_is_wrong_or_ask_for_help(author, session,
                                                                     share_settings):
     draft, token = _sent_draft()
