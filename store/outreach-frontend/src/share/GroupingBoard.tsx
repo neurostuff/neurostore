@@ -5,9 +5,9 @@ import { AnalysisMenu } from './AnalysisMenu';
 import { alerts } from './alerts';
 import type { ShareApi } from './api';
 import { BoardColumn } from './BoardColumn';
-import { board, moves, type Group } from './grouping';
+import { board, confirm, moves, reject, type Group } from './grouping';
 import { shownPath } from './review';
-import type { MapType, ShareUpload, ShareView } from './types';
+import type { MapType, ShareView } from './types';
 import { UnassignedColumn } from './UnassignedColumn';
 
 type Change = Parameters<ShareApi['assign']>[1];
@@ -37,12 +37,10 @@ export function GroupingBoard({
     /** Report a problem with one analysis, or (null) a missing one. */
     onIssue: (analysisKey: string | null) => void;
 }) {
-    // The map whose three dots are open. A group is set for a t/z map, which can move;
-    // its effect and variance maps go with it.
+    // The move menu: open for one map (a group of one) or a whole grouping, moving off ``from``.
     const [menu, setMenu] = useState<{
         el: HTMLElement;
-        upload: ShareUpload;
-        group: Group | null;
+        group: Group;
         from: string | null;
     } | null>(null);
     const [acting, setActing] = useState<string | null>(null);
@@ -54,15 +52,22 @@ export function GroupingBoard({
         onAssign(moves(group, to, from));
     }
 
+    function answer(group: Group, changes: { id: string; keys: string[] }[]) {
+        setActing(group.lead.id);
+        onAssign(changes);
+    }
+
     const list = {
         view,
         folder,
         disabled: disabled || busy,
         loadingId: busy ? acting : null,
-        onMenu: (event: MouseEvent<HTMLElement>, upload: ShareUpload, group: Group | null, from: string | null) =>
-            setMenu({ el: event.currentTarget, upload, group, from }),
+        onMenu: (event: MouseEvent<HTMLElement>, group: Group, from: string | null) =>
+            setMenu({ el: event.currentTarget, group, from }),
         onKind: (id: string, map_type: MapType) => onChange(id, { map_type }),
         onUnassign: (group: Group, from: string) => assign(group, null, from),
+        onConfirm: (group: Group) => answer(group, confirm(group)),
+        onReject: (group: Group) => answer(group, reject(group)),
     };
 
     return (
@@ -131,12 +136,10 @@ export function GroupingBoard({
                     count: view.uploads.filter((upload) => upload.analysis_keys.includes(analysis.key)).length,
                 }))}
                 current={menu?.from ?? null}
-                fits={menu ? alerts(view).analysisOption[menu.upload.id] : undefined}
+                fits={menu ? alerts(view).analysisOption[menu.group.lead.id] : undefined}
                 onSelect={(to) => {
                     if (!menu) return;
-                    if (menu.group) assign(menu.group, to, menu.from);
-                    // Inside a t/z map's card: leave it, and go to the analysis in one request.
-                    else onChange(menu.upload.id, { partner_id: null, analysis_keys: [to] });
+                    assign(menu.group, to, menu.from);
                     setMenu(null);
                 }}
             />

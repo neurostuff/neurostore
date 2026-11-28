@@ -13,10 +13,14 @@ import {
     Typography,
 } from '@mui/material';
 import FolderIcon from '@mui/icons-material/Folder';
+import CheckIcon from '@mui/icons-material/Check';
+import CloseIcon from '@mui/icons-material/Close';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import KeyboardDoubleArrowRightIcon from '@mui/icons-material/KeyboardDoubleArrowRight';
+import SwapVertIcon from '@mui/icons-material/SwapVert';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
-import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
-import { useState, type MouseEvent, type ReactNode } from 'react';
-import type { Group } from './grouping';
+import { useState, type MouseEvent } from 'react';
+import { confirm, isSuggestion, type Group } from './grouping';
 import { alerts as buildAlerts, type Alert as AlertItem, type Alerts } from './alerts';
 import { formatBytes, parentFolder, shownPath, TYPE_LABELS } from './review';
 import { MAP_TYPES, type MapType, type ShareUpload, type ShareView } from './types';
@@ -37,26 +41,25 @@ interface Shared {
     disabled: boolean;
     loadingId: string | null;
     alerts: Alerts;
-    onMenu: (event: MouseEvent<HTMLElement>, upload: ShareUpload, group: Group | null, from: string | null) => void;
+    /** Open the move menu for these maps: one map, or a whole group. */
+    onMenu: (event: MouseEvent<HTMLElement>, group: Group, from: string | null) => void;
     onKind: (id: string, type: MapType) => void;
-    /** Take a group off the analysis it is on. */
+    /** Take these maps off the analysis they are on. */
     onUnassign: (group: Group, from: string) => void;
+    /** The author's answers to the suggestions among these maps. */
+    onConfirm: (group: Group) => void;
+    onReject: (group: Group) => void;
 }
 
 function MapRow({
     upload,
-    group,
-    addressed,
+    lone,
     shared,
-    children,
 }: {
     upload: ShareUpload;
-    group: Group | null;
-    /** On an analysis: outlined in green. */
-    addressed: boolean;
+    /** The only map in its grouping here, so its Confirm and Reject sit on its own row. */
+    lone: boolean;
     shared: Shared;
-    /** The effect and variance maps that go with this t/z map, shown inside its card. */
-    children?: ReactNode;
 }) {
     const {
         from,
@@ -67,9 +70,13 @@ function MapRow({
         onMenu,
         onKind,
         onUnassign,
+        onConfirm,
+        onReject,
     } = shared;
+    // Every map moves on its own from its row; the grouping header moves them together.
+    const single: Group = { lead: upload, members: [] };
     // Only a map on an analysis has a last button: it comes off that analysis.
-    const canUnassign = group !== null && from !== null;
+    const canUnassign = from !== null;
     const path = shownPath(upload, folder);
     const inside = parentFolder(upload);
     // Fit alerts are about one analysis, so only the one this row sits on shows.
@@ -80,34 +87,20 @@ function MapRow({
     const [picked, setPicked] = useState<string | null | undefined>(undefined);
     const shown: AlertItem | undefined =
         picked === undefined ? about.find((alert) => alert.color === 'error') : about.find((alert) => alert.id === picked);
-    const suggested = group && from && upload.assigned_by === 'suggestion';
-    // A map with no group is an effect or variance map, drawn inside its t/z map's card.
-    const nested = group === null;
-    // The filename of an effect or variance map is painted in a darker shade of its kind's colour.
-    const attachable = upload.map_type === 'effect' || upload.map_type === 'variance';
+    const answerable = lone && from !== null && isSuggestion(upload);
+    const dashed = from !== null && isSuggestion(upload);
     return (
         <Paper
-            // A nested map is flat, in a grey a little lighter than its parent's.
-            variant={nested ? 'elevation' : 'outlined'}
+            variant="outlined"
             elevation={0}
             sx={{
-                p: nested ? 1 : 1.5,
                 width: '100%',
-                bgcolor: nested
-                    ? 'grey.50'
-                    : addressed
-                      ? (theme) => alpha(theme.palette.success.main, 0.08)
-                      : 'grey.100',
-                ...(addressed && !nested ? { borderColor: 'success.main' } : {}),
-                // A soft accent bar on the left of an effect or variance map, nested or not.
-                ...(nested || attachable
-                    ? {
-                          borderLeft: 3,
-                          borderLeftStyle: 'solid',
-                          borderLeftColor: (theme: Theme) => alpha(kindColor(theme, upload.map_type), 0.5),
-                          borderRadius: '0 4px 4px 0',
-                      }
-                    : {}),
+                bgcolor: 'grey.100',
+                p: 1.5,
+                borderWidth: '1px',
+                // Dashed while the system's placement stands, solid once it is the author's. The
+                // dashed one is a darker grey so it reads against the pale background.
+                ...(dashed ? { borderStyle: 'dashed', borderColor: 'grey.500' } : { borderStyle: 'solid' }),
             }}
         >
             <Stack>
@@ -143,7 +136,6 @@ function MapRow({
                             variant="subtitle2"
                             title={upload.path ?? upload.filename}
                             sx={{
-                                ...(attachable ? { color: 'secondary.dark' } : {}),
                                 overflowWrap: 'anywhere',
                                 fontSize: "0.75rem",
                                 display: '-webkit-box',
@@ -165,16 +157,16 @@ function MapRow({
                         </Box>
                     ) : (
                         // The span lets the tooltip show on a disabled button too.
-                        <Tooltip title="Assign this map">
+                        <Tooltip title={from === null ? 'Assign this map' : 'Move this map'}>
                             <span style={{ flexShrink: 0 }}>
                                 <IconButton
                                     aria-label={`Options for ${path}`}
                                     aria-haspopup="menu"
                                     disabled={disabled}
-                                    onClick={(event) => onMenu(event, upload, group, from)}
+                                    onClick={(event) => onMenu(event, single, from)}
                                     sx={{ width: 34, height: 34 }}
                                 >
-                                    <SwapHorizIcon fontSize="small" />
+                                    {from === null ? <ArrowForwardIcon fontSize="small" /> : <SwapVertIcon fontSize="small" />}
                                 </IconButton>
                             </span>
                         </Tooltip>
@@ -185,7 +177,7 @@ function MapRow({
                                 <IconButton
                                     aria-label={`Unassign ${path}`}
                                     disabled={disabled || loadingId === upload.id}
-                                    onClick={() => onUnassign(group, from)}
+                                    onClick={() => onUnassign(single, from)}
                                     sx={{ width: 34, height: 34 }}
                                 >
                                     <LinkOffIcon fontSize="small" />
@@ -202,20 +194,21 @@ function MapRow({
                         </Typography>
                     </Stack>
                 )}
-                {(about.length > 0 || suggested) && (
+                {about.length > 0 && (
                     <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
                         {about.map((alert) => (
-                            <Chip
-                                key={alert.id}
-                                size="small"
-                                color={alert.color}
-                                label={alert.label}
-                                variant={shown?.id === alert.id ? 'filled' : 'outlined'}
-                                aria-expanded={shown?.id === alert.id}
-                                onClick={() => setPicked(shown?.id === alert.id ? null : alert.id)}
-                            />
+                            // describeChild keeps the chip named by its label, not the tooltip.
+                            <Tooltip key={alert.id} title="Click for more information" describeChild>
+                                <Chip
+                                    size="small"
+                                    color={alert.color}
+                                    label={alert.label}
+                                    variant={shown?.id === alert.id ? 'filled' : 'outlined'}
+                                    aria-expanded={shown?.id === alert.id}
+                                    onClick={() => setPicked(shown?.id === alert.id ? null : alert.id)}
+                                />
+                            </Tooltip>
                         ))}
-                        {suggested && <Chip size="small" variant="outlined" label="suggested" />}
                     </Stack>
                 )}
                 {shown && (
@@ -233,19 +226,101 @@ function MapRow({
                         {shown.description}
                     </Alert>
                 )}
-                {children && (
-                    <Stack spacing={1} sx={{ mt: 1 }}>
-                        {children}
-                    </Stack>
+                {answerable && (
+                    <Answer
+                        disabled={disabled}
+                        what={path}
+                        onConfirm={() => onConfirm(single)}
+                        onReject={() => onReject(single)}
+                    />
                 )}
             </Stack>
         </Paper>
     );
 }
 
-/** The groups on one analysis (``from``), or in Unassigned (null). Each is a t/z map with
- * its effect and variance maps inside its card; only the t/z map is moved, and the
- * others go with it. */
+/** The author's answer to a suggestion: a tick to approve it and a cross to reject it. ``what``
+ * names the maps for screen readers ("grouping" or a file). */
+function Answer({
+    what,
+    disabled,
+    onConfirm,
+    onReject,
+}: {
+    what: string;
+    disabled: boolean;
+    onConfirm: () => void;
+    onReject: () => void;
+}) {
+    return (
+        <Stack direction="row" alignItems="center" spacing={0.25} sx={{ mt: 0.5 }}>
+            <Tooltip title="Approve">
+                <span>
+                    <IconButton
+                        size="small"
+                        color="success"
+                        aria-label={`Confirm ${what}`}
+                        disabled={disabled}
+                        onClick={onConfirm}
+                    >
+                        <CheckIcon fontSize="small" />
+                    </IconButton>
+                </span>
+            </Tooltip>
+            <Tooltip title="Reject">
+                <span>
+                    <IconButton
+                        size="small"
+                        color="error"
+                        aria-label={`Reject ${what}`}
+                        disabled={disabled}
+                        onClick={onReject}
+                    >
+                        <CloseIcon fontSize="small" />
+                    </IconButton>
+                </span>
+            </Tooltip>
+            <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5 }}>
+                Approve this suggestion
+            </Typography>
+        </Stack>
+    );
+}
+
+/** The line above two or more maps that share a list: they are the system's recommendation of
+ * what belongs together. Its arrow moves them all at once. */
+function GroupingHeader({ group, shared }: { group: Group; shared: Shared }) {
+    const { from, disabled, onMenu } = shared;
+    return (
+        <Stack direction="row" alignItems="center" spacing={0.5} sx={{ pl: 0.5, minHeight: 34 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1 }}>
+                Automatic Grouping
+            </Typography>
+            <Tooltip title={from === null ? 'Assign this grouping' : 'Move this grouping'}>
+                <span style={{ flexShrink: 0 }}>
+                    <IconButton
+                        aria-label={from === null ? 'Assign this grouping' : 'Move this grouping'}
+                        aria-haspopup="menu"
+                        disabled={disabled}
+                        onClick={(event) => onMenu(event, group, from)}
+                        sx={{ width: 34, height: 34 }}
+                    >
+                        {from === null ? (
+                            <KeyboardDoubleArrowRightIcon fontSize="small" />
+                        ) : (
+                            <SwapVertIcon fontSize="small" />
+                        )}
+                    </IconButton>
+                </span>
+            </Tooltip>
+        </Stack>
+    );
+}
+
+/** The groupings on one analysis (``from``), or in Unassigned (null). A lead and its members
+ * sit as sibling rows; with two or more of them in a list they share a "Automatic Grouping"
+ * container, whose header moves them together and whose foot answers the suggestion. Each row
+ * moves on its own. */
 export function MapList({
     groups,
     from,
@@ -256,6 +331,8 @@ export function MapList({
     onMenu,
     onKind,
     onUnassign,
+    onConfirm,
+    onReject,
 }: {
     groups: Group[];
     from: string | null;
@@ -268,6 +345,8 @@ export function MapList({
     onMenu: Shared['onMenu'];
     onKind: Shared['onKind'];
     onUnassign: Shared['onUnassign'];
+    onConfirm: Shared['onConfirm'];
+    onReject: Shared['onReject'];
 }) {
     const shared: Shared = {
         from,
@@ -279,26 +358,45 @@ export function MapList({
         onMenu,
         onKind,
         onUnassign,
+        onConfirm,
+        onReject,
     };
 
     return (
         <Stack spacing={1}>
             {groups.map((group) => {
-                const addressed = from !== null;
+                const maps = [group.lead, ...group.members];
+                const rows = maps.map((map) => (
+                    <MapRow key={map.id} upload={map} lone={maps.length === 1} shared={shared} />
+                ));
+                // A lone map is no grouping. Two or more sit together in a container of their own.
+                if (maps.length === 1) return <Box key={group.lead.id}>{rows}</Box>;
                 return (
-                    <Box key={group.lead.id}>
-                        <MapRow upload={group.lead} group={group} addressed={addressed} shared={shared}>
-                            {group.members.map((member) => (
-                                <MapRow
-                                    key={member.id}
-                                    upload={member}
-                                    group={null}
-                                    addressed={addressed}
-                                    shared={shared}
-                                />
-                            ))}
-                        </MapRow>
-                    </Box>
+                    <Stack
+                        key={group.lead.id}
+                        role="group"
+                        aria-label="Automatic Grouping"
+                        spacing={0.5}
+                        sx={{
+                            p: 1.5,
+                            border: 1,
+                            borderStyle: 'dashed',
+                            borderColor: 'grey.400',
+                            borderRadius: 1,
+                            bgcolor: (theme) => alpha(theme.palette.primary.main, 0.04),
+                        }}
+                    >
+                        <GroupingHeader group={group} shared={shared} />
+                        {rows}
+                        {from !== null && confirm(group).length > 0 && (
+                            <Answer
+                                disabled={disabled}
+                                what="grouping"
+                                onConfirm={() => onConfirm(group)}
+                                onReject={() => onReject(group)}
+                            />
+                        )}
+                    </Stack>
                 );
             })}
         </Stack>

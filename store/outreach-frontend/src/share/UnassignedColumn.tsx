@@ -32,6 +32,8 @@ export function UnassignedColumn({
                             flex: { md: '1 1 auto' },
                             minHeight: { md: 0 },
                             overflowY: 'auto',
+                            // Room between the maps and the scrollbar.
+                            pr: 1.5,
                         }}
                     >
                         <MapList groups={groups} from={null} {...list} />

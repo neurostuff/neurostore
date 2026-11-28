@@ -1,4 +1,4 @@
-import { board, filterAnalyses, moveKeys, moves, summary } from './grouping';
+import { board, confirm, filterAnalyses, isSuggestion, moveKeys, moves, reject, summary } from './grouping';
 import type { ShareUpload, ShareView } from './types';
 
 const upload = (id: string, keys: string[], over: Partial<ShareUpload> = {}): ShareUpload => ({
@@ -109,6 +109,27 @@ test('an effect map the author placed apart from its t/z map is placed on its ow
     expect(ids(analyses.get('b')!)).toEqual([['2']]);
 });
 
+test('a member is placed by its own analyses, not its t/z map\'s, even when no one chose them', () => {
+    const lead = upload('1', ['a']);
+    const elsewhere = effectOf('2', '1', ['b']);
+    const { analyses } = board(view([lead, elsewhere]));
+    expect(ids(analyses.get('a')!)).toEqual([['1']]);
+    expect(ids(analyses.get('b')!)).toEqual([['2']]);
+});
+
+test('a member with no analysis waits in Unassigned while its placed t/z map sits on one', () => {
+    const { unassigned, analyses } = board(view([upload('1', ['a']), effectOf('2', '1', [])]));
+    expect(ids(analyses.get('a')!)).toEqual([['1']]);
+    expect(ids(unassigned)).toEqual([['2']]);
+});
+
+test('a t/z map on two analyses shares each with only the members that are also there', () => {
+    const lead = upload('1', ['a', 'b']);
+    const { analyses } = board(view([lead, effectOf('2', '1', ['a']), effectOf('3', '1', ['b'])]));
+    expect(ids(analyses.get('a')!)).toEqual([['1', '2']]);
+    expect(ids(analyses.get('b')!)).toEqual([['1', '3']]);
+});
+
 test('a map on two analyses shows in both analyses', () => {
     const { analyses } = board(view([upload('1', ['a', 'b'])]));
     expect(ids(analyses.get('a')!)).toEqual([['1']]);
@@ -157,18 +178,17 @@ test('searching analyses ignores case and spaces, and an empty search keeps them
     expect(filterAnalyses(found, 'zzz')).toEqual([]);
 });
 
-test("moving a group sends its t/z map's analyses, and any member the author placed themselves", () => {
-    const lead = upload('1', ['a']);
-    const followed = effectOf('2', '1', ['a']);
-    const placed = effectOf('3', '1', ['a'], { assigned_by: 'author' });
-    const group = { lead, members: [followed, placed] };
-    expect(moves(group, 'b', 'a')).toEqual([
-        { id: '1', keys: ['b'] },
-        { id: '3', keys: ['b'] },
+test('moving a group sends each map its own analyses, moved the same way', () => {
+    const lead = upload('1', ['a', 'b']);
+    const member = effectOf('2', '1', ['a']);
+    const group = { lead, members: [member] };
+    expect(moves(group, 'c', 'a')).toEqual([
+        { id: '1', keys: ['b', 'c'] },
+        { id: '2', keys: ['c'] },
     ]);
     expect(moves(group, null, 'a')).toEqual([
-        { id: '1', keys: [] },
-        { id: '3', keys: [] },
+        { id: '1', keys: ['b'] },
+        { id: '2', keys: [] },
     ]);
 });
 
@@ -182,6 +202,50 @@ test('the summary counts maps, maps still on no analysis, and analyses with and 
     expect(summary(v)).toEqual({ uploaded: 3, unassigned: 2, filled: 1, empty: 2 });
 });
 
+test('a map counts as done once it is on an analysis, wherever its t/z map or members are', () => {
+    const lead = upload('1', ['a', 'b']);
+    const v = view([lead, effectOf('2', '1', ['a']), effectOf('3', '1', ['b']), effectOf('4', '1', [])]);
+    expect(summary(v)).toMatchObject({ uploaded: 4, unassigned: 1 });
+});
+
 test('with nothing uploaded all three analyses are empty', () => {
     expect(summary(view([]))).toEqual({ uploaded: 0, unassigned: 0, filled: 0, empty: 3 });
+});
+
+describe('suggestions and the answers to them', () => {
+    const suggested = (id: string, keys: string[], by: ShareUpload['assigned_by'] = 'suggestion') =>
+        upload(id, keys, { assigned_by: by });
+
+    test('a placed map is a suggestion unless the author chose it; an unplaced map is not', () => {
+        expect(isSuggestion(suggested('1', ['a']))).toBe(true);
+        // The server still marks a member that followed its t/z map as "set"; it is a suggestion too.
+        expect(isSuggestion(suggested('2', ['a'], 'set'))).toBe(true);
+        expect(isSuggestion(suggested('3', ['a'], 'author'))).toBe(false);
+        expect(isSuggestion(suggested('4', [], null))).toBe(false);
+    });
+
+    const group = {
+        lead: suggested('1', ['a', 'b']),
+        members: [suggested('2', ['a'], 'set'), suggested('3', ['a'], 'author')],
+    };
+
+    test('confirming sends the analyses each suggestion is on, and leaves a user choice alone', () => {
+        expect(confirm(group)).toEqual([
+            { id: '1', keys: ['a', 'b'] },
+            { id: '2', keys: ['a'] },
+        ]);
+    });
+
+    test('rejecting sends each suggestion to no analysis, and leaves a user choice alone', () => {
+        expect(reject(group)).toEqual([
+            { id: '1', keys: [] },
+            { id: '2', keys: [] },
+        ]);
+    });
+
+    test('with no suggestion in the group there is nothing to answer', () => {
+        const decided = { lead: suggested('1', ['a'], 'author'), members: [] };
+        expect(confirm(decided)).toEqual([]);
+        expect(reject(decided)).toEqual([]);
+    });
 });

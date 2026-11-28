@@ -79,12 +79,6 @@ test('a map with a saved guess is on its analysis, one without waits under "Unas
     expect(panel('Faces > Houses').getByText('1 map')).toBeInTheDocument();
 });
 
-test('a suggested map says so, and one the author placed does not', () => {
-    renderBoard(view([upload('1', ['a']), upload('2', ['b'], { assigned_by: 'author' })]));
-    expect(panel('Faces > Houses').getByText('suggested')).toBeInTheDocument();
-    expect(panel('Houses > Faces').queryByText('suggested')).not.toBeInTheDocument();
-});
-
 test('moving a map out of Unassigned sends it to the chosen analysis', async () => {
     const { onAssign } = renderBoard(view([upload('2', [])]));
     await userEvent.click(screen.getByRole('button', { name: 'Options for 2.nii.gz' }));
@@ -149,19 +143,6 @@ test('the move menu searches analyses by name', async () => {
     expect(screen.getByText('No matching analyses')).toBeInTheDocument();
 });
 
-test("an effect map sits inside its t/z map's card", () => {
-    const effect = upload('2', ['a'], {
-        kind: 'effect',
-        map_type: 'effect',
-        partner_id: '1',
-        assigned_by: 'set',
-    });
-    renderBoard(view([upload('1', ['a']), effect]));
-    expect(panel('Faces > Houses').getByText('2.nii.gz')).toBeInTheDocument();
-    const parentCard = screen.getByText('1.nii.gz').closest('.MuiPaper-root') as HTMLElement;
-    expect(parentCard).toContainElement(screen.getByText('2.nii.gz'));
-});
-
 test('an effect map is offered the analyses only, with nothing to attach it to', async () => {
     const effect = upload('2', [], { kind: 'effect', map_type: 'effect' });
     renderBoard(view([upload('1', ['a']), effect]));
@@ -180,22 +161,6 @@ test('an effect map put on an analysis stays on its own there', async () => {
     await userEvent.click(screen.getByRole('menuitem', { name: /Houses > Faces/ }));
     expect(onAssign).toHaveBeenCalledWith([{ id: '2', keys: ['b'] }]);
     expect(onChange).not.toHaveBeenCalled();
-});
-
-test('a map inside a card moves to an analysis on its own, leaving its t/z map', async () => {
-    const effect = upload('2', ['a'], {
-        kind: 'effect',
-        map_type: 'effect',
-        partner_id: '1',
-        assigned_by: 'set',
-    });
-    const { onChange } = renderBoard(view([upload('1', ['a']), effect]));
-    await userEvent.click(screen.getByRole('button', { name: 'Options for 2.nii.gz' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: /Houses > Faces/ }));
-    expect(onChange).toHaveBeenCalledWith('2', {
-        partner_id: null,
-        analysis_keys: ['b'],
-    });
 });
 
 test('a file that could not be read is listed with its error and can be removed', async () => {
@@ -282,6 +247,13 @@ describe('alerts on a map row', () => {
         expect(screen.queryByText(thresholded)).not.toBeInTheDocument();
     });
 
+    test('hovering a chip says to click it for more information, and keeps its own name', async () => {
+        renderFlagged();
+        const chip = screen.getByRole('button', { name: 'Peaks not found' });
+        await userEvent.hover(chip);
+        expect(await screen.findByRole('tooltip')).toHaveTextContent('Click for more information');
+    });
+
     test('clicking a chip opens its description, and clicking it again closes it', async () => {
         renderFlagged();
         await userEvent.click(screen.getByRole('button', { name: 'Peaks not found' }));
@@ -296,5 +268,177 @@ describe('alerts on a map row', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Thresholded' }));
         expect(screen.getByText(thresholded)).toBeInTheDocument();
         expect(screen.queryByText(noMatch)).not.toBeInTheDocument();
+    });
+});
+
+describe('automatic groupings', () => {
+    const effect = (id: string, partner: string, keys: string[], over: Partial<ShareUpload> = {}) =>
+        upload(id, keys, { kind: 'effect', map_type: 'effect', partner_id: partner, ...over });
+    const pair = (keys: string[], over: Partial<ShareUpload> = {}) => [
+        upload('1', keys, over),
+        effect('2', '1', keys, over),
+    ];
+
+    test('two maps sharing a list sit as siblings under one muted "Automatic Grouping" header', () => {
+        renderBoard(view(pair(['a'])));
+        const lead = screen.getByText('1.nii.gz').closest('.MuiPaper-root') as HTMLElement;
+        expect(lead).not.toContainElement(screen.getByText('2.nii.gz'));
+        expect(screen.getAllByText('Automatic Grouping')).toHaveLength(1);
+        expect(panel('Faces > Houses').getByText('1.nii.gz')).toBeInTheDocument();
+        expect(panel('Faces > Houses').getByText('2.nii.gz')).toBeInTheDocument();
+    });
+
+    test('the grouping is one container holding its header and every map in it', () => {
+        renderBoard(view(pair(['a'])));
+        const container = screen.getByRole('group', { name: 'Automatic Grouping' });
+        expect(container).toContainElement(screen.getByText('Automatic Grouping'));
+        expect(container).toContainElement(screen.getByText('1.nii.gz'));
+        expect(container).toContainElement(screen.getByText('2.nii.gz'));
+    });
+
+    test('a lone map is not wrapped in a container', () => {
+        renderBoard(view([upload('1', ['a'])]));
+        expect(screen.queryByRole('group', { name: 'Automatic Grouping' })).not.toBeInTheDocument();
+    });
+
+    test('a lone map shows no grouping header, and neither do maps in different lists', () => {
+        renderBoard(view([upload('1', ['a']), effect('2', '1', ['b'])]));
+        expect(screen.queryByText('Automatic Grouping')).not.toBeInTheDocument();
+    });
+
+    test('the header also shows in Unassigned, with no Confirm or Reject there', () => {
+        renderBoard(view(pair([])));
+        expect(screen.getAllByText('Automatic Grouping')).toHaveLength(1);
+        expect(screen.queryByRole('button', { name: /Confirm/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Reject/ })).not.toBeInTheDocument();
+    });
+
+    describe('Confirm and Reject', () => {
+        test('are on the grouping header in an analysis, and confirming pins every suggestion', async () => {
+            const { onAssign } = renderBoard(view(pair(['a'])));
+            await userEvent.click(screen.getByRole('button', { name: 'Confirm grouping' }));
+            expect(onAssign).toHaveBeenCalledWith([
+                { id: '1', keys: ['a'] },
+                { id: '2', keys: ['a'] },
+            ]);
+        });
+
+        test('sit at the bottom of the grouping, after every map, as a tick and a cross beside "Approve this suggestion"', () => {
+            renderBoard(view(pair(['a'])));
+            const container = screen.getByRole('group', { name: 'Automatic Grouping' });
+            const confirm = screen.getByRole('button', { name: 'Confirm grouping' });
+            const rejectButton = screen.getByRole('button', { name: 'Reject grouping' });
+            expect(container).toContainElement(confirm);
+            const last = screen.getByText('2.nii.gz').closest('.MuiPaper-root') as HTMLElement;
+            expect(last.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(confirm.compareDocumentPosition(rejectButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(within(container).getByText('Approve this suggestion')).toBeInTheDocument();
+        });
+
+        test('a lone map has the same tick, cross and text under it', () => {
+            renderBoard(view([upload('1', ['a'])]));
+            expect(screen.getByRole('button', { name: 'Confirm 1.nii.gz' })).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Reject 1.nii.gz' })).toBeInTheDocument();
+            expect(screen.getByText('Approve this suggestion')).toBeInTheDocument();
+        });
+
+        test('rejecting sends every suggestion to Unassigned as a choice of no analysis', async () => {
+            const { onAssign } = renderBoard(view(pair(['a'])));
+            await userEvent.click(screen.getByRole('button', { name: 'Reject grouping' }));
+            expect(onAssign).toHaveBeenCalledWith([
+                { id: '1', keys: [] },
+                { id: '2', keys: [] },
+            ]);
+        });
+
+        test('a lone map has its own pair, on its row', async () => {
+            const { onAssign } = renderBoard(view([upload('1', ['a'])]));
+            await userEvent.click(screen.getByRole('button', { name: 'Confirm 1.nii.gz' }));
+            expect(onAssign).toHaveBeenCalledWith([{ id: '1', keys: ['a'] }]);
+            expect(screen.queryByRole('button', { name: 'Confirm grouping' })).not.toBeInTheDocument();
+        });
+
+        test('act only on what is still a suggestion', async () => {
+            const chosen = effect('2', '1', ['a'], { assigned_by: 'author' });
+            const { onAssign } = renderBoard(view([upload('1', ['a']), chosen]));
+            await userEvent.click(screen.getByRole('button', { name: 'Confirm grouping' }));
+            expect(onAssign).toHaveBeenCalledWith([{ id: '1', keys: ['a'] }]);
+        });
+
+        test('are gone once every map has been decided, and leave no "suggested" tag', () => {
+            renderBoard(view(pair(['a'], { assigned_by: 'author' })));
+            expect(screen.queryByRole('button', { name: /Confirm/ })).not.toBeInTheDocument();
+            expect(screen.queryByRole('button', { name: /Reject/ })).not.toBeInTheDocument();
+            expect(screen.queryByText('suggested')).not.toBeInTheDocument();
+        });
+    });
+
+    describe('moving', () => {
+        test('the arrow on a row in Unassigned moves that one map, not its grouping', async () => {
+            const { onAssign } = renderBoard(view(pair([])));
+            await userEvent.click(screen.getByRole('button', { name: 'Options for 2.nii.gz' }));
+            await userEvent.click(screen.getByRole('menuitem', { name: /Houses > Faces/ }));
+            expect(onAssign).toHaveBeenCalledWith([{ id: '2', keys: ['b'] }]);
+        });
+
+        test('the double arrow on the grouping header moves every map in it', async () => {
+            const { onAssign } = renderBoard(view(pair([])));
+            await userEvent.click(screen.getByRole('button', { name: 'Assign this grouping' }));
+            await userEvent.click(screen.getByRole('menuitem', { name: /Houses > Faces/ }));
+            expect(onAssign).toHaveBeenCalledWith([
+                { id: '1', keys: ['b'] },
+                { id: '2', keys: ['b'] },
+            ]);
+        });
+
+        test('in an analysis the grouping header moves the grouping off that analysis', async () => {
+            const { onAssign } = renderBoard(view(pair(['a'])));
+            await userEvent.click(screen.getByRole('button', { name: 'Move this grouping' }));
+            await userEvent.click(screen.getByRole('menuitem', { name: /Houses > Faces/ }));
+            expect(onAssign).toHaveBeenCalledWith([
+                { id: '1', keys: ['b'] },
+                { id: '2', keys: ['b'] },
+            ]);
+        });
+
+        test('a row in an analysis moves only that map', async () => {
+            const { onAssign } = renderBoard(view(pair(['a'])));
+            await userEvent.click(screen.getByRole('button', { name: 'Options for 2.nii.gz' }));
+            await userEvent.click(screen.getByRole('menuitem', { name: /Houses > Faces/ }));
+            expect(onAssign).toHaveBeenCalledWith([{ id: '2', keys: ['b'] }]);
+        });
+
+        test('Unassign on a row takes only that map off its analysis', async () => {
+            const { onAssign } = renderBoard(view(pair(['a'])));
+            await userEvent.click(screen.getByRole('button', { name: 'Unassign 2.nii.gz' }));
+            expect(onAssign).toHaveBeenCalledWith([{ id: '2', keys: [] }]);
+        });
+    });
+});
+
+describe('a map row\'s border says whose placement it is', () => {
+    const rowOf = (name: string) => screen.getByText(name).closest('.MuiPaper-root') as HTMLElement;
+
+    test('a map the system placed on an analysis has a dashed border', () => {
+        renderBoard(view([upload('1', ['a'], { assigned_by: 'suggestion' })]));
+        expect(rowOf('1.nii.gz')).toHaveStyle({ borderStyle: 'dashed' });
+    });
+
+    test('the border is the same thin width either way, so a row does not change size when decided', () => {
+        renderBoard(
+            view([upload('1', ['a'], { assigned_by: 'suggestion' }), upload('2', ['b'], { assigned_by: 'author' })]),
+        );
+        expect(rowOf('1.nii.gz')).toHaveStyle({ borderWidth: '1px' });
+        expect(rowOf('2.nii.gz')).toHaveStyle({ borderWidth: '1px' });
+    });
+
+    test('a map the author placed, or confirmed, has a solid border', () => {
+        renderBoard(view([upload('1', ['a'], { assigned_by: 'author' })]));
+        expect(rowOf('1.nii.gz')).toHaveStyle({ borderStyle: 'solid' });
+    });
+
+    test('a map in Unassigned has a solid border', () => {
+        renderBoard(view([upload('1', [])]));
+        expect(rowOf('1.nii.gz')).toHaveStyle({ borderStyle: 'solid' });
     });
 });
