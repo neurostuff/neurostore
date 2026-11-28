@@ -529,6 +529,31 @@ def _drop_stale_pairs(draft, row, details):
                 other.check_details = other_details
 
 
+def _side(upload, key):
+    """Which side of its sign the matcher read ``upload`` on analysis ``key``: positive for a
+    straight (or left/right flipped) fit, negative for a reversed sign, None when it was
+    not scored against the analysis or found nothing there."""
+    fit = _pair(upload, key)
+    outcome = fit and fit["outcome"]
+    if outcome in (matching.MATCH, matching.LR_FLIP):
+        return matching.POSITIVE
+    if outcome == matching.REVERSED_SIGN:
+        return matching.NEGATIVE
+    return None
+
+
+def _check_sides(upload, keys):
+    """A map sits on one analysis, or on two when it holds a contrast and its reverse: one
+    analysis on its positive side and the other on its negative side (A > B, then B > A)."""
+    if len(keys) > 2:
+        raise DraftError("a map can sit on at most two analyses")
+    if len(keys) == 2 and {_side(upload, key) for key in keys} != {matching.POSITIVE, matching.NEGATIVE}:
+        raise DraftError(
+            "a map can sit on two analyses only when they are opposite sides of it: one it "
+            "matches and one it matches on its negative values"
+        )
+
+
 def _assign(link, draft, body, request):
     """The author says which analyses a file is for, what kind of map it is, or which
     statistic map an effect or variance map goes with (null to unpair it)."""
@@ -540,6 +565,10 @@ def _assign(link, draft, body, request):
         known = {analysis["key"] for analysis in draft.analyses}
         if not isinstance(keys, list) or not set(keys) <= known:
             raise DraftError("analysis_keys must name this draft's analyses")
+        keys = list(dict.fromkeys(keys))
+        # Sending back what it already holds, as Confirm does, is never refused.
+        if set(keys) != set(_keys(row)):
+            _check_sides(row, keys)
         details["analysis_keys"] = keys
         details["assigned_by"] = "author"
         row.analysis_key = keys[0] if keys else None

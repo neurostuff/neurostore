@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from neurostore.database import db
 from neurostore.ingest.study_schema import ingest_upload
 from neurostore.models import OutreachEvent, OutreachIssue, OutreachPerson, OutreachUpload
-from neurostore.outreach import map_sets, share
+from neurostore.outreach import map_sets, matching, share
 from neurostore.outreach.drafts import build_draft, check_draft, create_link, mark_sent
 from neurostore.tests import study_schema_fixtures as fx
 from neurostore.tests.test_outreach_matching import PEAKS_A, PEAKS_B, PEAKS_C, synthetic_map
@@ -24,7 +24,7 @@ def _table(table_id, name, peaks):
                              [fx.point(peak) for peak in peaks])
 
 
-def _paper(pmid="1001"):
+def _paper(pmid="1001", tables=2):
     paper = fx.parsed_paper(pmid=pmid)
     paper["bibliography"]["publication_year"] = 2026
     paper["bibliography"]["authors"] = [{
@@ -35,15 +35,16 @@ def _paper(pmid="1001"):
     analyses = [
         _table("t1", "Faces > Houses", PEAKS_A),
         _table("t2", "Houses > Scrambled", PEAKS_B),
-    ]
+        _table("t3", "Scrambled > Faces", PEAKS_C),
+    ][:tables]
     return ingest_upload(
         {"coordinate_parse": fx.parse(analyses, pmid=pmid), "parsed_paper": paper}
     )["base_study_id"]
 
 
-def _sent_draft(preview=False):
+def _sent_draft(preview=False, tables=2):
     """A checked draft emailed with a live link: (draft, token)."""
-    draft = build_draft(_paper())
+    draft = build_draft(_paper(tables=tables))
     check_draft(draft, "admin-user-id")
     _, token = create_link(draft, "admin-user-id")
     mark_sent(draft, "admin-user-id")
@@ -210,6 +211,107 @@ async def test_a_map_has_no_label_to_describe_it(author, session, share_settings
     assert "label" not in uploaded.json()["uploads"][0]
     assert "label" not in patched.json()["uploads"][0]
     assert not hasattr(OutreachUpload, "label")
+
+
+async def _scored_map(author, tmp, outcomes, tables=3):
+    """An uploaded map the matcher read as ``outcomes`` (analysis name to outcome): the draft, the
+    map's id and what the author's PATCH returns, via ``patch(keys)``."""
+    draft, token = _sent_draft(tables=tables)
+    await author.post("/api/share/session", json={"token": token})
+    uploaded = await _upload(author, "a.nii.gz", _nifti(tmp, "a.nii.gz", synthetic_map(PEAKS_A)))
+    upload_id = uploaded.json()["uploads"][0]["id"]
+    row = db.session.get(OutreachUpload, upload_id)
+    details = dict(row.check_details or {})
+    scores = dict(details.get("scores") or {})
+    scores["pairs"] = {
+        _key(draft, name): matching.PairScore(
+            map_id=upload_id, analysis_id=_key(draft, name), outcome=outcome, score=0.9
+        ).to_dict()
+        for name, outcome in outcomes.items()
+    }
+    details["scores"] = scores
+    row.check_details = details
+    db.session.commit()
+
+    async def patch(names):
+        return await author.patch(
+            f"/api/share/uploads/{upload_id}",
+            json={"analysis_keys": [_key(draft, name) for name in names]},
+        )
+
+    return draft, upload_id, patch
+
+
+FACES, HOUSES, SCRAMBLED = "Faces > Houses", "Houses > Scrambled", "Scrambled > Faces"
+
+
+async def test_a_map_may_sit_on_a_contrast_and_its_reverse(author, session, share_settings):
+    draft, upload_id, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign"}
+    )
+
+    both = await patch([FACES, HOUSES])
+
+    assert both.status_code == 200
+    assert both.json()["uploads"][0]["analysis_keys"] == [_key(draft, FACES), _key(draft, HOUSES)]
+    assert both.json()["uploads"][0]["assigned_by"] == "author"
+
+
+async def test_a_flipped_straight_fit_counts_as_the_straight_side(author, session, share_settings):
+    _, _, patch = await _scored_map(author, share_settings, {FACES: "lr_flip", HOUSES: "reversed_sign"})
+    assert (await patch([FACES, HOUSES])).status_code == 200
+
+
+@pytest.mark.parametrize("outcomes", [
+    {FACES: "match", HOUSES: "match"},  # two straight sides
+    {FACES: "reversed_sign", HOUSES: "reversed_sign"},  # two negative sides
+    {FACES: "match", HOUSES: "no_match"},  # the second is not the map's other side
+    {FACES: "match", HOUSES: "cannot_assess"},
+    {FACES: "match"},  # the map was never scored against the second
+])
+async def test_two_analyses_must_be_its_two_sides(outcomes, author, session, share_settings):
+    _, upload_id, patch = await _scored_map(author, share_settings, outcomes)
+    before = (db.session.get(OutreachUpload, upload_id).check_details or {}).get("analysis_keys")
+
+    refused = await patch([FACES, HOUSES])
+
+    assert refused.status_code == 409
+    assert "opposite" in refused.json()["detail"]
+    db.session.expire_all()
+    assert (db.session.get(OutreachUpload, upload_id).check_details or {}).get("analysis_keys") == before
+
+
+async def test_a_map_sits_on_at_most_two_analyses(author, session, share_settings):
+    _, _, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign", SCRAMBLED: "reversed_sign"}
+    )
+
+    refused = await patch([FACES, HOUSES, SCRAMBLED])
+
+    assert refused.status_code == 409
+    assert "two" in refused.json()["detail"]
+
+
+async def test_a_single_analysis_is_always_allowed(author, session, share_settings):
+    _, _, patch = await _scored_map(author, share_settings, {})
+    assert (await patch([FACES])).status_code == 200
+    assert (await patch([])).status_code == 200
+
+
+async def test_sending_the_same_analyses_again_is_never_refused(author, session, share_settings):
+    """Confirming a suggestion sends back what it already holds, whatever the fits say."""
+    draft, upload_id, patch = await _scored_map(author, share_settings, {FACES: "match", HOUSES: "match"})
+    row = db.session.get(OutreachUpload, upload_id)
+    details = dict(row.check_details or {})
+    details["analysis_keys"] = [_key(draft, FACES), _key(draft, HOUSES)]
+    details["assigned_by"] = "suggestion"
+    row.check_details = details
+    db.session.commit()
+
+    confirmed = await patch([HOUSES, FACES])  # same set, any order
+
+    assert confirmed.status_code == 200
+    assert confirmed.json()["uploads"][0]["assigned_by"] == "author"
 
 
 async def test_authors_can_say_an_analysis_is_wrong_or_ask_for_help(author, session,
