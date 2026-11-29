@@ -37,14 +37,7 @@ PUBLIC_QUERY_DATA_SOURCES_REVISION = "b8d0f2a4c6e9"
 
 
 def _by_name(name):
-    document = af.record(name)
-    features = record_features(document)
-    names = {
-        key: analysis["name"]["value"]
-        for analysis, keys in record_analysis_keys(document)
-        for key in keys
-    }
-    return {names[key]: row for key, row in features.items()}
+    return {row["display"]["name"]: row for row in record_features(af.record(name)).values()}
 
 
 def test_the_fixture_records_are_valid_extraction_records():
@@ -176,7 +169,7 @@ def test_an_item_is_silent_only_when_every_reading_of_it_is_an_absence():
     task["name"]["normalized"] = [
         {"vocabulary": "canonical_task", "status": "absent", "mapping_tool": "fixture"}
     ]
-    row = record_features(document)[af.keys_of(document)[0]]
+    row = next(iter(record_features(document).values()))
 
     assert row["medical_condition_unmapped"] is True
     assert row["medical_condition_text"] == "nicotine dependence"
@@ -329,10 +322,7 @@ def test_a_comparison_keeps_its_cells_and_puts_each_atom_on_the_side_that_differ
         "condition_vs_condition",
         "none",
     )
-    assert (row["contrast_measure"], row["contrast_baseline_type"]) == (
-        "activation",
-        "low_level_control",
-    )
+    assert row["contrast_baseline_type"] == "low_level_control"
     assert row["contrast_key_ids"] == [
         "v3|condition_vs_condition|activation|tct_cue_reactivity|low_level_control|none"
     ]
@@ -441,11 +431,7 @@ def test_a_correlation_has_a_covariate_and_no_facets():
             covariate="GLx/NAA difference scores",
         )
     ]
-    assert (row["contrast_kind"], row["contrast_direction"], row["contrast_measure"]) == (
-        "correlation",
-        "positive",
-        "connectivity:ppi",
-    )
+    assert (row["contrast_kind"], row["contrast_direction"]) == ("correlation", "positive")
     assert row["contrast_positive_facets"] is None
     assert row["contrast_held_facets"] == ["stimulus:faces", "stimulus:words", "modality:visual"]
 
@@ -465,13 +451,65 @@ def test_a_cell_held_fixed_is_in_the_cells_and_its_conditions_are_held_not_compa
         "kind:task_state",
     ]
     # The held cell's condition has stimulus:nonfood, delay:immediate and kind:control_state;
-    # the delay is also on the positive side alone, so it stays compared and not held. The
-    # task's modality and engagement follow.
+    # the delay is also on the positive side alone, so it stays compared and not held, and a
+    # kind is never held. The task's modality and engagement follow.
     assert row["contrast_held_facets"] == [
         "stimulus:nonfood",
-        "kind:control_state",
         "modality:visual",
         "engagement:passive",
+    ]
+
+
+def test_a_kind_is_never_held_though_it_stays_on_the_side_that_differs():
+    mean_effect = _by_name(FACE_NAMES)["mean group effect"]
+    shapes_against_faces = _by_name(FACE_TASKS)["sgACC (EM)"]
+
+    # Both sides of "high > low confidence" are task states, so only the atoms are held.
+    assert mean_effect["contrast_positive_facets"] == ["confidence:high"]
+    assert mean_effect["contrast_negative_facets"] == ["confidence:low"]
+    assert mean_effect["contrast_held_facets"] == [
+        "judgment:association",
+        "stimulus:faces",
+        "stimulus:words",
+        "modality:visual",
+    ]
+    # A kind one side alone carries is a difference, and stays on that side.
+    assert shapes_against_faces["contrast_positive_facets"] == [
+        "stimulus:shapes",
+        "kind:control_state",
+    ]
+    assert shapes_against_faces["contrast_negative_facets"] == [
+        "stimulus:faces",
+        "kind:task_state",
+    ]
+    assert shapes_against_faces["contrast_held_facets"] == ["modality:visual", "judgment:match"]
+
+
+def test_the_connectivity_method_is_the_connectivity_details_lower_cased():
+    document = af.record(FACE_NAMES)
+    ppi = next(a for a in document["analyses"] if a["name"]["value"] == "PPI with mPFC seed")
+    ppi["details"]["connectivity_method"]["value"] = "PPI"
+    rows = {row["display"]["name"]: row for row in record_features(document).values()}
+
+    assert rows["PPI with mPFC seed"]["connectivity_method"] == "ppi"
+    assert rows["PPI with mPFC seed"]["connectivity_inference_target"] == "connectivity_parameter"
+    assert rows["mean group effect"]["connectivity_method"] is None
+    assert rows["mean group effect"]["details_type"] == "MassUnivariateDetails"
+
+
+def test_a_row_is_kept_for_each_record_analysis_a_coordinate_set_lists():
+    # One set lists three analyses: the glimpse, emotion and match versions of one region.
+    assert list(record_features(af.record(FACE_TASKS))) == [
+        ("analysis#23542d72ca4030a9", "a_analysis_23542d72ca4030a9"),
+        ("analysis#23542d72ca4030a9", "a_analysis_23542d72ca4030a9_2"),
+        ("analysis#23542d72ca4030a9", "a_analysis_23542d72ca4030a9_3"),
+        ("analysis#5041805b1781b1de", "a_analysis_5041805b1781b1de"),
+    ]
+    # The mean group effect is listed by two sets, and one of them is the PPI's too.
+    assert list(record_features(af.record(FACE_NAMES)))[:3] == [
+        ("analysis#45701f25e19e6725", "a_analysis_45701f25e19e6725"),
+        ("analysis#d117690bd2c4e9a0", "a_analysis_45701f25e19e6725"),
+        ("analysis#d117690bd2c4e9a0", "a_analysis_d117690bd2c4e9a0"),
     ]
 
 
@@ -713,6 +751,99 @@ def test_a_new_parse_version_drops_the_rows_of_the_analyses_it_moves_to_history(
     assert names[dropped["key"]] != names[kept["key"]]
 
 
+def _rows_by_set(name):
+    """Upload record ``name``: ``{coordinate set index: {record analysis id: row}}``."""
+    body = af.upload_body(name)
+    summary = ingest_upload(body)
+    keys = [a["key"] for a in body["coordinate_parse"]["analyses"]]
+    by_set = {}
+    for row in AnalysisFeature.query.filter_by(study_id=summary["study_id"]):
+        index = keys.index(db.session.get(Analysis, row.analysis_id).source_id)
+        by_set.setdefault(index, {})[row.record_analysis_id] = row
+    return by_set, summary
+
+
+def test_an_upload_writes_a_row_for_each_record_analysis_of_each_analysis(session):
+    by_set, summary = _rows_by_set(FACE_TASKS)
+
+    glimpse, emotion, match = (
+        "a_analysis_23542d72ca4030a9",
+        "a_analysis_23542d72ca4030a9_2",
+        "a_analysis_23542d72ca4030a9_3",
+    )
+    assert {i: sorted(rows) for i, rows in by_set.items()} == {
+        0: [glimpse, emotion, match],
+        1: ["a_analysis_5041805b1781b1de"],
+    }
+    # Each row is its own record analysis's, with its own display.
+    assert {i: (r.n, r.contrast_kind) for i, r in by_set[0].items()} == {
+        glimpse: (29, "condition_vs_baseline"),
+        emotion: (27, "condition_vs_baseline"),
+        match: (29, "condition_vs_condition"),
+    }
+    assert {i: r.display_row.display["name"] for i, r in by_set[0].items()} == {
+        glimpse: "sgACC (GC)",
+        emotion: "sgACC (EI)",
+        match: "sgACC (EM)",
+    }
+    # Two Neurostore analyses; the analysis no coordinate set lists has none.
+    assert len({row.analysis_id for rows in by_set.values() for row in rows.values()}) == 2
+    assert db.session.query(AnalysisFeature).count() == 4
+
+
+def test_an_analysis_two_sets_list_has_its_rows_under_each_and_a_shared_set_has_both(session):
+    by_set, _ = _rows_by_set(FACE_NAMES)
+    mean_effect, ppi = "a_analysis_45701f25e19e6725", "a_analysis_d117690bd2c4e9a0"
+
+    # The set with no analysis has no row; the second lists the mean group effect alone, and
+    # the third lists it with the PPI.
+    assert sorted(by_set) == [1, 2, 3, 4, 5, 6]
+    assert sorted(by_set[1]) == [mean_effect]
+    assert sorted(by_set[2]) == [mean_effect, ppi]
+    assert by_set[2][mean_effect].analysis_id != by_set[1][mean_effect].analysis_id
+    assert (by_set[2][mean_effect].details_type, by_set[2][ppi].details_type) == (
+        "MassUnivariateDetails",
+        "ConnectivityDetails",
+    )
+    assert (by_set[2][mean_effect].connectivity_method, by_set[2][ppi].connectivity_method) == (
+        None,
+        "ppi",
+    )
+    assert db.session.query(AnalysisFeature).count() == 7
+
+
+def test_the_inverse_half_of_a_sign_split_has_a_reversed_row_for_each_of_its_originals(session):
+    original, inverse = _split_pair()
+    document = af.record("ya2RC6UYbibC")
+    listed = document["analyses"][:2]
+    document["analyses"] = listed
+    document["coordinate_sets"] = [
+        {
+            **document["coordinate_sets"][0],
+            "local_id": original["key"],
+            "analyses": [a["local_id"] for a in listed],
+        }
+    ]
+    summary = ingest_upload(
+        {"coordinate_parse": fx.parse([original, inverse], pmid="20000009"), "record": document}
+    )
+
+    rows = {}
+    for row in AnalysisFeature.query.filter_by(base_study_id=summary["base_study_id"]):
+        source = db.session.get(Analysis, row.analysis_id).source_id
+        rows[source == inverse["key"], row.record_analysis_id] = row
+    ids = [a["local_id"] for a in listed]
+
+    assert sorted(rows) == [(half, i) for half in (False, True) for i in sorted(ids)]
+    for local_id in ids:
+        kept, reversed_ = rows[False, local_id], rows[True, local_id]
+        assert (reversed_.contrast_positive, reversed_.contrast_negative) == (
+            kept.contrast_negative,
+            kept.contrast_positive,
+        )
+        assert reversed_.contrast_direction == DIRECTIONS[kept.contrast_direction]
+
+
 def _dated(document, model, date):
     document["extraction_metadata"].update(extractor_model=model, extraction_date=date)
     return document
@@ -815,7 +946,8 @@ def test_the_inverse_half_of_a_sign_split_takes_its_original_reversed(session):
         ["load:0"],
         ["load:2"],
     )
-    assert inverse.contrast_held_facets == original.contrast_held_facets == ["kind:task_state"]
+    # Both sides are task states, which is a kind and so not held.
+    assert inverse.contrast_held_facets is None and original.contrast_held_facets is None
     # The direction, in the row and in its key, is the original's inverse; the rest of the key
     # and the kind are the same.
     assert (original.contrast_direction, inverse.contrast_direction) == (
@@ -1113,3 +1245,29 @@ def test_the_normalized_search_migration_renames_and_adds_columns_and_its_downgr
         service_migrations.upgrade("heads")
     ids = {tuple(row.medical_condition_ids or ()) for row in AnalysisFeature.query}
     assert ids == {("MONDO:0005090",), ("MONDO:0005090", "MONDO:0004985")}
+
+
+def test_the_rows_of_an_analysis_come_back_to_one_on_downgrade_and_to_the_empty_id_on_upgrade(
+    session,
+):
+    af.upload(FACE_TASKS)
+    session.commit()
+    session.remove()
+
+    try:
+        service_migrations.downgrade(BEFORE_CONTRAST_CELLS_REVISION)
+        columns = {c["name"] for c in sa.inspect(session.bind).get_columns("analysis_features")}
+        assert "record_analysis_id" not in columns
+        # The analysis three record analyses list is down to one row, and its display with it.
+        assert session.execute(sa.text("SELECT count(*) FROM analysis_features")).scalar() == 2
+        assert (
+            session.execute(sa.text("SELECT count(*) FROM analysis_feature_displays")).scalar()
+            == 2
+        )
+        session.remove()
+        service_migrations.upgrade("heads")
+        assert {row.record_analysis_id for row in AnalysisFeature.query} == {""}
+        assert db.session.query(AnalysisFeature.analysis_id).count() == 2
+        session.remove()
+    finally:
+        service_migrations.upgrade("heads")

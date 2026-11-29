@@ -6,7 +6,8 @@ its tasks, and through its effect's cells the model's factor levels and their co
 filter on columns instead of reading records. `sync_analysis_features` writes the rows of
 one paper from its latest record, for the analyses of its current pipeline Study: each
 analysis under a key the record names, or that a revision since the record's parse made
-from one (`record_analysis_links`).
+from one (`record_analyses_by_key`). An analysis whose coordinate sets several record
+analyses list has a row for each, keyed by the record analysis's local id.
 
 A value counts only when its `extraction_status` is `extracted`; anything else is silent
 (NULL). Normalizer entries (`normalized`, study_schema#56) count only when `mapped`, and
@@ -21,12 +22,12 @@ carries: conditions (with their kind and `condition_atom` entries), groups, time
 arms and regions; a continuous term's covariate. The queryable columns come from them. A
 side's facets (`contrast_positive_facets`, `contrast_negative_facets`) are the condition
 atoms and kinds on its cells that are not on the other side's. What the contrast holds
-fixed is `contrast_held_facets`: the atoms and kinds both sides carry, those of the
-conditions of its held cells, and the atoms its tasks hold across their conditions, less any
-that is a difference between the sides. The contrast's kind, measure, baseline type, direction and
-identity key are the record's `contrast_kind`, `contrast_measure`, `contrast_baseline_type`,
-`contrast_direction` and `contrast_identity` entries. Each row also lists the terms it uses,
-with their labels and parents, for `analysis_terms`.
+fixed is `contrast_held_facets`: the atoms both sides carry, those of the conditions of its
+held cells, and the atoms its tasks hold across their conditions, less any that is a
+difference between the sides; a kind is a difference or nothing, never held. The contrast's
+kind, baseline type, direction and identity key are the record's `contrast_kind`,
+`contrast_baseline_type`, `contrast_direction` and `contrast_identity` entries. Each row also
+lists the terms it uses, with their labels and parents, for `analysis_terms`.
 
 Each side of the contrast (`contrast_positive_*`, `contrast_negative_*`) also has what its
 signed cells' factor levels carry: the health and medical conditions of their groups, the
@@ -70,7 +71,7 @@ from neurostore.models import (
 )
 from neurostore.models.data import RECORD_SCHEMA_NAME, STUDY_SOURCE
 from neurostore.stored_parses import revisions_since
-from neurostore.study_schema_tools import record_analysis_links, reported_value, split_of
+from neurostore.study_schema_tools import record_analyses_by_key, reported_value, split_of
 
 #: The separator between items of a text column, which no whole-word pattern crosses.
 SEPARATOR = " | "
@@ -294,7 +295,6 @@ def _tasks(tasks):
 #: The contrast's normalized columns, by the manifest vocabulary the record's entry is of.
 CONTRAST_VOCABULARIES = {
     "contrast_kind": "contrast_kind",
-    "contrast_measure": "contrast_measure",
     "contrast_baseline_type": "contrast_baseline_type",
     "contrast_direction": "contrast_direction",
 }
@@ -302,7 +302,7 @@ IDENTITY = "contrast_identity"
 
 
 def _contrast_entries(name):
-    """The contrast key, kind, measure, baseline type and direction a normalizer read from
+    """The contrast key, kind, baseline type and direction a normalizer read from
     an analysis's structure and its task's design."""
     read = [e for e in _entries(name, None) if e.get("status") != "absent"]
     mapped = _entries(name)
@@ -325,15 +325,15 @@ def _kind_facet(condition):
     return [KIND_FACET + condition["kind"]] if condition["kind"] else []
 
 
-def _side_atoms(cells, side):
-    """The condition atoms and kinds (as `kind:<kind>`) of the conditions on the cells of
-    ``side`` (None for the held cells), lower-cased."""
+def _side_atoms(cells, side, kinds=True):
+    """The condition atoms, and with ``kinds`` the kinds (as `kind:<kind>`), of the
+    conditions on the cells of ``side`` (None for the held cells), lower-cased."""
     return _unique(
         facet.lower()
         for cell in cells
         if cell["sign"] == side
         for condition in cell["conditions"]
-        for facet in (*condition["atoms"], *_kind_facet(condition))
+        for facet in (*condition["atoms"], *(_kind_facet(condition) if kinds else ()))
     )
 
 
@@ -349,15 +349,16 @@ def _context_atoms(tasks):
 
 
 def _facets(cells, context):
-    """The facets of a contrast: those one side has and the other does not, and those it holds
-    fixed (both sides' cells carry them, a held cell's conditions carry them, or ``context``
-    has them), less any that is a difference."""
+    """The facets of a contrast: the atoms and kinds one side has and the other does not, and
+    the atoms it holds fixed (both sides' cells carry them, a held cell's conditions carry
+    them, or ``context`` has them), less any that is a difference. A kind both sides carry
+    says nothing of what is held: every contrast has one."""
     positive, negative = (_side_atoms(cells, side) for side in SIDES)
     only_positive = [f for f in positive if f not in negative]
     only_negative = [f for f in negative if f not in positive]
-    held = _unique(
-        [*(f for f in positive if f in negative), *_side_atoms(cells, None), *context]
-    )
+    atoms = {side: _side_atoms(cells, side, kinds=False) for side in SIDES}
+    shared = [f for f in atoms["positive"] if f in atoms["negative"]]
+    held = _unique([*shared, *_side_atoms(cells, None, kinds=False), *context])
     return {
         "contrast_positive_facets": only_positive or None,
         "contrast_negative_facets": only_negative or None,
@@ -977,17 +978,19 @@ def _reversed(features):
 
 
 def record_features(record, revisions=()):
-    """``{key: features}`` for every key `record_analysis_links` gives ``record`` through
-    ``revisions``, the revisions since the parse the record read.
-
-    Two entries naming one key (a sign split the extractor described twice) keep the
-    last, as the ingester's analysis results do.
-    """
+    """``{(key, record analysis id): features}`` for every analysis listed under every key
+    `record_analyses_by_key` gives ``record`` through ``revisions``, the revisions since the
+    parse the record read. An analysis listed under several keys has one features object."""
     lookups = _Record(record)
-    return {
-        key: lookups.features(analysis)
-        for key, analysis in record_analysis_links(record, revisions).items()
-    }
+    by_analysis = {}
+    out = {}
+    for key, analyses in record_analyses_by_key(record, revisions).items():
+        for analysis in analyses:
+            local_id = analysis["local_id"]
+            if local_id not in by_analysis:
+                by_analysis[local_id] = lookups.features(analysis)
+            out[key, local_id] = by_analysis[local_id]
+    return out
 
 
 class LatestRecord(NamedTuple):
@@ -1044,15 +1047,15 @@ def latest_records(base_study_ids):
 MEDICAL_CONDITION_PREFIXES = ("", *(f"contrast_{side}_" for side in SIDES))
 
 
-def with_ancestors(by_key):
-    """``by_key``'s features with the loaded releases' reading of their medical-condition
-    ids (the analysis's and each side's): their ancestors (and the role ids' ancestors),
-    their synonyms in the text, their nearest parents in the terms, and the releases those
-    came from. An id no loaded release has is its own ancestry."""
+def with_ancestors(rows):
+    """``rows``' features (each object once) with the loaded releases' reading of their
+    medical-condition ids (the analysis's and each side's): their ancestors (and the role
+    ids' ancestors), their synonyms in the text, their nearest parents in the terms, and the
+    releases those came from. An id no loaded release has is its own ancestry."""
     lineages = concept_lineages(
         {
             i
-            for row in by_key.values()
+            for row in rows
             for prefix in MEDICAL_CONDITION_PREFIXES
             for i in row[f"{prefix}medical_condition_ids"] or []
         }
@@ -1061,7 +1064,7 @@ def with_ancestors(by_key):
     def ancestry(i):
         return lineages[i].ancestors if i in lineages else [i]
 
-    for row in by_key.values():
+    for row in rows:
         releases = set()
         for prefix in MEDICAL_CONDITION_PREFIXES:
             ids = row[f"{prefix}medical_condition_ids"] or []
@@ -1087,19 +1090,20 @@ def with_ancestors(by_key):
             else (field, term, label, parent)
             for field, term, label, parent in row["terms"]
         ]
-    return by_key
+    return rows
 
 
 def sync_analysis_features(base_study_id, study_id, latest=None):
     """Rewrite ``base_study_id``'s rows for the analyses of its current Study ``study_id``.
 
-    One row (and display row) per analysis whose key the latest record describes or a
-    revision since its parse made from one it describes (`record_features`), and per
-    inverse half of a sign split whose original it describes (the original's features,
-    sides swapped, as the ingester negates its conditions); every other row of the paper
-    (an analysis moved to history, or one the latest record no longer names) is deleted.
+    One row (and display row) per record analysis of each analysis whose key the latest
+    record describes or a revision since its parse made from one it describes
+    (`record_features`), and per record analysis of the original of each inverse half of a
+    sign split (its features, sides swapped, as the ingester negates its conditions); every
+    other row of the paper (an analysis moved to history, or one the latest record no longer
+    names) is deleted.
     ``latest`` is the paper's `latest_records` entry, when the caller has it. Returns the
-    rows written.
+    analyses written.
     """
     # One writer per paper at a time: a backfill and the outbox workers both rewrite rows.
     db.session.execute(
@@ -1112,7 +1116,10 @@ def sync_analysis_features(base_study_id, study_id, latest=None):
     if record:
         current = db.session.scalar(sa.select(Study.source_id).where(Study.id == study_id))
         revisions = revisions_since(db.session, base_study_id, parse_id, current)
-        by_key = with_ancestors(record_features(record, revisions))
+        found = record_features(record, revisions)
+        with_ancestors(list({id(row): row for row in found.values()}.values()))
+        for (key, local_id), features in found.items():
+            by_key.setdefault(key, {})[local_id] = features
     analyses = db.session.execute(
         sa.select(Analysis.id, Analysis.source_id, Analysis.metadata_).where(
             Analysis.study_id == study_id
@@ -1122,37 +1129,43 @@ def sync_analysis_features(base_study_id, study_id, latest=None):
     for analysis_id, key, metadata in analyses:
         split = split_of(metadata)
         if key in by_key:
-            features = by_key[key]
+            described = by_key[key]
         elif split.get("half") == "inverse" and split.get("original_analysis") in by_key:
-            features = _reversed(by_key[split["original_analysis"]])
+            described = {
+                local_id: _reversed(features)
+                for local_id, features in by_key[split["original_analysis"]].items()
+            }
         else:
             continue
-        features = dict(features)
-        display = features.pop("display")
-        displays.append(
-            {
-                "analysis_id": analysis_id,
-                "display": display,
-                "features": orjson.dumps(features_of(features, display)).decode(),
-            }
-        )
-        for field, term, label, parent in features.pop("terms"):
-            known = terms.get((field, term), {})
-            terms[(field, term)] = {
-                "field": field,
-                "term": term,
-                "label": label or known.get("label"),
-                "parent": parent or known.get("parent"),
-            }
-        rows.append(
-            {
-                "analysis_id": analysis_id,
-                "study_id": study_id,
-                "base_study_id": base_study_id,
-                "config_id": config_id,
-                **features,
-            }
-        )
+        for local_id, features in described.items():
+            features = dict(features)
+            display = features.pop("display")
+            displays.append(
+                {
+                    "analysis_id": analysis_id,
+                    "record_analysis_id": local_id,
+                    "display": display,
+                    "features": orjson.dumps(features_of(features, display)).decode(),
+                }
+            )
+            for field, term, label, parent in features.pop("terms"):
+                known = terms.get((field, term), {})
+                terms[(field, term)] = {
+                    "field": field,
+                    "term": term,
+                    "label": label or known.get("label"),
+                    "parent": parent or known.get("parent"),
+                }
+            rows.append(
+                {
+                    "analysis_id": analysis_id,
+                    "record_analysis_id": local_id,
+                    "study_id": study_id,
+                    "base_study_id": base_study_id,
+                    "config_id": config_id,
+                    **features,
+                }
+            )
     db.session.execute(
         sa.delete(AnalysisFeature).where(AnalysisFeature.base_study_id == base_study_id)
     )
@@ -1173,7 +1186,7 @@ def sync_analysis_features(base_study_id, study_id, latest=None):
                 },
             )
         )
-    return len(rows)
+    return len({row["analysis_id"] for row in rows})
 
 
 def backfill_analysis_features(base_study_id=None, batch_size=200):

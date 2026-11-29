@@ -217,19 +217,33 @@ def replaced_by(revisions, key):
     return sorted(set(keys)) if keys != [key] else []
 
 
-def record_analysis_links(record, revisions=()):
-    """``{key: record analysis}`` for every key a coordinate set of ``record`` lists an
-    analysis under, and every key ``revisions`` since the record's parse replaced one with.
+def record_analyses_by_key(record, revisions=()):
+    """``{key: [record analyses]}`` for every key a coordinate set of ``record`` lists
+    analyses under, in record order, and every key ``revisions`` since the record's parse
+    replaced one with.
 
-    Two analyses listed under one key keep the last. A replacing key takes the analysis of
-    the key it replaced, unless a set of the record lists it itself; of two it replaced (a
-    merge), the later analysis.
+    A replacing key takes the analyses of the key it replaced, unless a set of the record
+    lists it itself; of two it replaced (a merge), those of both.
     """
-    own = {key: analysis for analysis, keys in record_analysis_keys(record) for key in keys}
-    derived = {
-        new: analysis for key, analysis in own.items() for new in replaced_by(revisions, key)
-    }
+    own = {}
+    for analysis, analysis_keys in record_analysis_keys(record):
+        for key in analysis_keys:
+            own.setdefault(key, []).append(analysis)
+    derived = {}
+    for key, analyses in own.items():
+        for new in replaced_by(revisions, key):
+            derived.setdefault(new, []).extend(
+                a for a in analyses if a not in derived.get(new, [])
+            )
     return {**derived, **own}
+
+
+def record_analysis_links(record, revisions=()):
+    """``{key: record analysis}``: of the analyses listed under one key
+    (`record_analyses_by_key`), the last."""
+    return {
+        key: analyses[-1] for key, analyses in record_analyses_by_key(record, revisions).items()
+    }
 
 
 def split_of(analysis_metadata):

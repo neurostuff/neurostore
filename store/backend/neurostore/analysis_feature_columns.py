@@ -1,5 +1,6 @@
 """An analysis's features as annotation columns, for the analysis query's annotation export
-and the studyset release."""
+and the studyset release. An analysis has a row of features for each record analysis that
+lists its coordinate sets; a column has one value, the rows' (`merged`)."""
 
 
 def _display(key):
@@ -59,3 +60,13 @@ ONE_HOT_COLUMNS = {"task": "task_ids", "task_family": "task_family_ids"}
 def joined(value):
     """An array column as one string, for annotations whose columns are scalars."""
     return ", ".join(str(v) for v in value or []) or None
+
+
+def merged(note_type, values):
+    """One column's value over an analysis's rows (None where a row is silent): the value
+    the rows agree on, else their distinct values joined (an array's items, united)."""
+    values = [v for v in values if v is not None]
+    if note_type == "array":
+        return list(dict.fromkeys(item for value in values for item in value)) or None
+    distinct = list(dict.fromkeys(values))
+    return joined(distinct) if len(distinct) > 1 else (distinct[0] if distinct else None)

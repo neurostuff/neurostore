@@ -1750,7 +1750,8 @@ _DetailColumns = type(
 
 
 class AnalysisFeature(_DetailColumns, db.Model):
-    """What the latest extraction record says about one current pipeline analysis.
+    """What the latest extraction record says of one record analysis, for each current
+    pipeline analysis its coordinate sets belong to.
 
     The query surface over records (`neurostore.analysis_query`): the record's local-id
     references (measure, groups, tasks, cells) resolved once, at ingest, into columns.
@@ -1794,6 +1795,9 @@ class AnalysisFeature(_DetailColumns, db.Model):
     analysis_id = db.Column(
         db.Text, db.ForeignKey("analyses.id", ondelete="CASCADE"), primary_key=True
     )
+    #: The record analysis's `local_id`: an analysis its coordinate sets share with other
+    #: record analyses has a row for each.
+    record_analysis_id = db.Column(db.Text, primary_key=True)
     study_id = db.Column(
         db.Text, db.ForeignKey("studies.id", ondelete="CASCADE"), index=True, nullable=False
     )
@@ -1876,12 +1880,11 @@ class AnalysisFeature(_DetailColumns, db.Model):
     #: that is a difference.
     contrast_held_facets = db.Column(ARRAY(db.Text))
     #: What the record's normalizer says of the contrast (study_schema's `contrast_identity`,
-    #: `contrast_kind`, `contrast_measure`, `contrast_baseline_type`, `contrast_direction`).
+    #: `contrast_kind`, `contrast_baseline_type`, `contrast_direction`).
     #: The key has no hierarchy, so no ancestors.
     contrast_key_ids = db.Column(ARRAY(db.Text))
     contrast_key_unmapped = db.Column(db.Boolean, index=True)
     contrast_kind = db.Column(db.Text, index=True)
-    contrast_measure = db.Column(db.Text, index=True)
     contrast_baseline_type = db.Column(db.Text, index=True)
     contrast_direction = db.Column(db.Text, index=True)
     #: The analysis's name as the record gives it.
@@ -1986,11 +1989,16 @@ class AnalysisFeatureDisplay(db.Model):
 
     __tablename__ = "analysis_feature_displays"
 
-    analysis_id = db.Column(
-        db.Text,
-        db.ForeignKey("analysis_features.analysis_id", ondelete="CASCADE"),
-        primary_key=True,
+    __table_args__ = (
+        db.ForeignKeyConstraint(
+            ["analysis_id", "record_analysis_id"],
+            ["analysis_features.analysis_id", "analysis_features.record_analysis_id"],
+            ondelete="CASCADE",
+        ),
     )
+
+    analysis_id = db.Column(db.Text, primary_key=True)
+    record_analysis_id = db.Column(db.Text, primary_key=True)
     display = db.Column(JSONB, nullable=False)
     #: The result's features, JSON text written with the row
     #: (`neurostore.analysis_query.features_of`); a listing passes it through.

@@ -19,15 +19,19 @@ matching them by their wording alone. The contrast key (study_schema's `contrast
 medical_condition's `role` (primary, comorbid, none) narrows its ids to the items with that
 role. A bare value is `text`, or `ids` where the field has no text.
 
-`contrast.kind`, `contrast.measure`, `contrast.baseline_type` and `contrast.direction` are
-the record's normalized contrast kind, measure, baseline type and direction.
+`contrast.kind`, `contrast.baseline_type` and `contrast.direction` are the record's
+normalized contrast kind, baseline type and direction.
 `contrast.positive` and `contrast.negative` take criteria on one side of the contrast: its
 names (`name`, the text of the side's cell levels and conditions), its groups' health and
 medical conditions, its timepoints' relation to the intervention, its arms' kinds, and its
 facets: the condition atoms and kinds its cells carry and the other side's do not.
-`contrast.held.facet` takes what the contrast holds fixed: the atoms and kinds both sides'
-cells carry, a held cell's conditions carry, or its tasks hold across their conditions. A
+`contrast.held.facet` takes the atoms the contrast holds fixed: those both sides' cells
+carry, a held cell's conditions carry, or its tasks hold across their conditions. A
 text criterion in place of a side is shorthand for its `name`.
+
+An analysis has a row of features for each record analysis that lists its coordinate sets
+(usually one). It matches when any of its rows does, every criterion on the same row, and
+counts once; its `features` are a list with an item for each of its rows.
 
 `run_query` returns the canonical query, how many studies and analyses it selects, and a
 page of the selected studies (all of them when `paginate` is false), each with its selected
@@ -43,6 +47,7 @@ from itertools import groupby
 
 import orjson
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 from study_schema.vocabularies import vocabulary
 
@@ -167,7 +172,6 @@ FIELDS = {
     "role": Field("value", Analysis.role),
     "contrast.key": _normalized("contrast_key", text=False),
     "contrast.kind": Field("value", AF.contrast_kind, values=CONTRAST_KINDS),
-    "contrast.measure": Field("value", AF.contrast_measure),
     "contrast.baseline_type": Field("value", AF.contrast_baseline_type, values=BASELINE_TYPES),
     "contrast.direction": Field("value", AF.contrast_direction, values=DIRECTIONS),
     "contrast.held.facet": Field("array_value", AF.contrast_held_facets),
@@ -705,7 +709,7 @@ def select_analyses(query, study_ids, analysis_ids):
     selected = db.session.execute(statement).all()
     return {
         "query": _canonical(criteria),
-        "analysis_ids": sorted(analysis_id for analysis_id, _ in selected),
+        "analysis_ids": sorted({analysis_id for analysis_id, _ in selected}),
         "mapping_tools": sorted({tool for _, tools in selected for tool in tools or []}),
     }
 
@@ -713,7 +717,9 @@ def select_analyses(query, study_ids, analysis_ids):
 def _count(connection, criteria, *conditions, scope=None):
     """How many analyses match ``conditions`` within ``scope``."""
     return connection.scalar(
-        _from(criteria, **(scope or {})).where(*conditions).add_columns(sa.func.count())
+        _from(criteria, **(scope or {}))
+        .where(*conditions)
+        .add_columns(sa.func.count(AF.analysis_id.distinct()))
     )
 
 
@@ -723,7 +729,7 @@ def _count_papers(connection, criteria, *conditions, scope=None):
     per_paper = (
         _from(criteria, **(scope or {}))
         .where(*conditions)
-        .add_columns(AF.base_study_id, sa.func.count().label("n"))
+        .add_columns(AF.base_study_id, sa.func.count(AF.analysis_id.distinct()).label("n"))
         .group_by(AF.base_study_id)
         .subquery()
     )
@@ -869,9 +875,9 @@ def _raw(column):
 
 
 def _analysis(row, provenance, features):
-    """One listed analysis: its id, name and matches, and with ``features`` its features
-    (JSON text the ingester wrote, passed through), its role and whether it has
-    coordinates, and the extraction its features were read from."""
+    """One listed analysis: its id, name and matches, and with ``features`` its features (a
+    list of the JSON text the ingester wrote for each of its rows, passed through), its
+    role and whether it has coordinates, and the extraction its features were read from."""
     matched_by = {name: row[f"matched_by_{i}"] for i, name in enumerate(provenance)}
     result = {
         "id": row["analysis_id"],
@@ -881,8 +887,7 @@ def _analysis(row, provenance, features):
     if features:
         for name in ("role", "has_coordinates", "config_id", "updated_at"):
             result[name] = row[name]
-        # Written with the row; none before the backfill that fills it.
-        result["features"] = orjson.Fragment(row["features"] or "{}")
+        result["features"] = orjson.Fragment(row["features"])
     return result
 
 
@@ -909,7 +914,9 @@ def run_query(body):
     try:
         selected = _from(criteria, **scope).where(_where(criteria))
         studies, analyses = connection.execute(
-            selected.add_columns(sa.func.count(AF.study_id.distinct()), sa.func.count())
+            selected.add_columns(
+                sa.func.count(AF.study_id.distinct()), sa.func.count(AF.analysis_id.distinct())
+            )
         ).one()
         head = {
             "metadata": {"total_count": studies, "analysis_count": analyses},
@@ -963,33 +970,85 @@ def _listing(criteria, scope, provenance, page, page_size, paginate, detail):
     if detail == "studies":
         return studies
     features = detail == "features"
-    listing = _from(criteria, analyses=features, **scope).where(_where(criteria))
+    # Every row of a selected analysis, whether or not it is the row that matched.
+    matching = _from(criteria, **scope).add_columns(AF.analysis_id).where(_where(criteria))
+    listing = _from(criteria, analyses=features, **scope).where(
+        AF.analysis_id.in_(matching.correlate(None))
+    )
     if paginate:
         on_page = studies.subquery()
         listing = listing.where(AF.study_id.in_(sa.select(on_page.c.study_id)))
-    # The features' JSON, written at ingest, is passed through (ADR 0019).
+    # The features' JSON, written at ingest, is passed through (ADR 0019); an analysis's
+    # rows are one result, in the order of their record analyses' ids.
+    order = AF.record_analysis_id
+    features_json = sa.func.concat(
+        "[",
+        sa.func.string_agg(
+            sa.func.coalesce(AFD.features, "{}"),
+            postgresql.aggregate_order_by(sa.literal_column("','"), order),
+        ),
+        "]",
+    )
     return (
-        listing.outerjoin(AFD, AFD.analysis_id == AF.analysis_id)
+        listing.outerjoin(
+            AFD,
+            sa.and_(
+                AFD.analysis_id == AF.analysis_id, AFD.record_analysis_id == AF.record_analysis_id
+            ),
+        )
         .add_columns(
             AF.analysis_id,
             AF.study_id,
             AF.base_study_id,
-            AFD.display["name"].astext.label("name"),
+            _first(AFD.display["name"].astext, order).label("name"),
             *(
                 (
                     _raw(Analysis.role).label("role"),
                     _raw(Analysis.has_coordinates).label("has_coordinates"),
                     _raw(AF.config_id).label("config_id"),
-                    _raw(AF.updated_at).label("updated_at"),
-                    AFD.features.label("features"),
+                    _raw(sa.func.max(AF.updated_at)).label("updated_at"),
+                    features_json.label("features"),
                 )
                 if features
                 else ()
             ),
-            *(how.label(f"matched_by_{i}") for i, how in enumerate(provenance.values())),
+            *(
+                _strongest(how).label(f"matched_by_{i}")
+                for i, how in enumerate(provenance.values())
+            ),
+        )
+        .group_by(
+            AF.analysis_id,
+            AF.study_id,
+            AF.base_study_id,
+            *((Analysis.role, Analysis.has_coordinates, AF.config_id) if features else ()),
         )
         .order_by(AF.base_study_id, AF.study_id, AF.analysis_id)
     )
+
+
+#: How a normalized criterion matched, strongest first, as `_normalized_criterion` decides it.
+MATCH_STRENGTH = ("silent", "id", "unmapped", "text")
+
+
+def _first(expression, order):
+    """The ``expression`` of an analysis's first row by ``order``, as an aggregate."""
+    return sa.type_coerce(
+        sa.func.array_agg(postgresql.aggregate_order_by(expression, order)),
+        postgresql.ARRAY(sa.Text),
+    )[1]
+
+
+def _strongest(how):
+    """How an analysis matched, over its rows: the strongest of the rows that matched."""
+    return sa.type_coerce(
+        sa.func.array_agg(
+            postgresql.aggregate_order_by(
+                how, sa.case({name: i for i, name in enumerate(MATCH_STRENGTH)}, value=how)
+            )
+        ).filter(how.is_not(None)),
+        postgresql.ARRAY(sa.Text),
+    )[1]
 
 
 def _chunks(connection, head, listing, provenance, detail):
@@ -1036,7 +1095,6 @@ TERM_FIELDS = {
     "task": "task",
     "contrast_key": "contrast.key",
     "contrast_kind": "contrast.kind",
-    "contrast_measure": "contrast.measure",
     "contrast_baseline_type": "contrast.baseline_type",
     "contrast_direction": "contrast.direction",
     "arm_kind": "design.arm_kind",
@@ -1107,7 +1165,7 @@ def list_terms(field, search=None, limit=50, parent=None):
     counts = (
         source.add_columns(
             value.label("value"),
-            sa.func.count().label("analyses"),
+            sa.func.count(AF.analysis_id.distinct()).label("analyses"),
             sa.func.count(AF.base_study_id.distinct()).label("base_studies"),
         )
         .group_by(value)

@@ -8,7 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import defaultload, joinedload, raiseload, selectinload
 from webargs import fields
 
-from neurostore.analysis_feature_columns import FEATURE_COLUMNS, joined
+from neurostore.analysis_feature_columns import FEATURE_COLUMNS, joined, merged
 from neurostore.analysis_query import select_analyses
 from neurostore.database import db
 from neurostore.exceptions.factories import make_field_error
@@ -75,10 +75,10 @@ def _query_note_type(feature):
 
 
 def _query_value(feature, found):
-    """A query feature column's value from ``found`` (an AnalysisFeature row and its
-    display), or None."""
+    """A query feature column's value from ``found`` (an analysis's AnalysisFeature rows,
+    each with its display), or None."""
     note_type, read = FEATURE_COLUMNS[feature]
-    value = read(*found) if found else None
+    value = merged(note_type, [read(row, display) for row, display in found])
     return joined(value) if note_type == "array" else value
 
 
@@ -951,18 +951,17 @@ class AnnotationsView(ObjectView, ListView):
         selected = set(frozen["analysis_ids"])
         rows = {}
         if features:
-            rows = {
-                row.analysis_id: (row, display or {})
-                for row, display in db.session.execute(
-                    select(AnalysisFeature, AnalysisFeatureDisplay.display)
-                    .outerjoin(AnalysisFeature.display_row)
-                    .where(AnalysisFeature.analysis_id.in_(list(note_map)))
-                )
-            }
+            for row, display in db.session.execute(
+                select(AnalysisFeature, AnalysisFeatureDisplay.display)
+                .outerjoin(AnalysisFeature.display_row)
+                .where(AnalysisFeature.analysis_id.in_(list(note_map)))
+                .order_by(AnalysisFeature.analysis_id, AnalysisFeature.record_analysis_id)
+            ):
+                rows.setdefault(row.analysis_id, []).append((row, display or {}))
         for analysis_id, note in note_map.items():
             values = note.setdefault("note", {})
             values[column] = analysis_id in selected
-            found = rows.get(analysis_id)
+            found = rows.get(analysis_id, [])
             for feature in features:
                 values[feature] = _query_value(feature, found)
         data["note_keys"] = self._merge_note_keys(
