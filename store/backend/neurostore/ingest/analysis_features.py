@@ -20,8 +20,10 @@ entered (positive, negative, or held), its model term and level, and what the le
 carries: conditions (with their kind and `condition_atom` entries), groups, timepoints,
 arms and regions; a continuous term's covariate. The queryable columns come from them. A
 side's facets (`contrast_positive_facets`, `contrast_negative_facets`) are the condition
-atoms and kinds on its cells that are not on the other side's; the ones on both are
-`contrast_shared_facets`. The contrast's kind, measure, baseline type, direction and
+atoms and kinds on its cells that are not on the other side's. What the contrast holds
+fixed is `contrast_held_facets`: the atoms and kinds both sides carry, those of the
+conditions of its held cells, and the atoms its tasks hold across their conditions, less any
+that is a difference between the sides. The contrast's kind, measure, baseline type, direction and
 identity key are the record's `contrast_kind`, `contrast_measure`, `contrast_baseline_type`,
 `contrast_direction` and `contrast_identity` entries. Each row also lists the terms it uses,
 with their labels and parents, for `analysis_terms`.
@@ -324,8 +326,8 @@ def _kind_facet(condition):
 
 
 def _side_atoms(cells, side):
-    """The condition atoms and kinds (as `kind:<kind>`) of the conditions on ``side``'s cells,
-    lower-cased."""
+    """The condition atoms and kinds (as `kind:<kind>`) of the conditions on the cells of
+    ``side`` (None for the held cells), lower-cased."""
     return _unique(
         facet.lower()
         for cell in cells
@@ -335,14 +337,34 @@ def _side_atoms(cells, side):
     )
 
 
-def _facets(cells):
-    """The facets of each side of a contrast, as the cells carry them: those a side has and
-    the other side does not, and those both have."""
+def _context_atoms(tasks):
+    """The atoms true of every condition of ``tasks``, which the record writes on each task's
+    name, lower-cased."""
+    return _unique(
+        entry["value"].lower()
+        for task in tasks
+        for entry in _entries(task.get("name"))
+        if _of(entry, "condition_atom")
+    )
+
+
+def _facets(cells, context):
+    """The facets of a contrast: those one side has and the other does not, and those it holds
+    fixed (both sides' cells carry them, a held cell's conditions carry them, or ``context``
+    has them), less any that is a difference."""
     positive, negative = (_side_atoms(cells, side) for side in SIDES)
+    only_positive = [f for f in positive if f not in negative]
+    only_negative = [f for f in negative if f not in positive]
+    held = _unique(
+        [*(f for f in positive if f in negative), *_side_atoms(cells, None), *context]
+    )
     return {
-        "contrast_positive_facets": [f for f in positive if f not in negative] or None,
-        "contrast_negative_facets": [f for f in negative if f not in positive] or None,
-        "contrast_shared_facets": [f for f in positive if f in negative] or None,
+        "contrast_positive_facets": only_positive or None,
+        "contrast_negative_facets": only_negative or None,
+        "contrast_held_facets": [
+            f for f in held if f not in only_positive and f not in only_negative
+        ]
+        or None,
     }
 
 
@@ -899,12 +921,13 @@ class _Record:
         row["name_text"] = _text([name]) if name else None
         display = {"name": name}
         tools, terms, releases = [], [], []
+        task_records = [self.tasks.get(task_id) or {} for task_id in analysis.get("tasks") or []]
         resolved = self._resolved(effect)
         levels = self._factor_levels(resolved)
         cells = [self._cell(*item) for item in resolved]
         for columns, shown in (
             _groups([self.groups.get(link.get("group")) or {} for link in links]),
-            _tasks([self.tasks.get(task_id) or {} for task_id in analysis.get("tasks") or []]),
+            _tasks(task_records),
             _contrast(*self._sides(levels)),
             _contrast_entries(analysis.get("name")),
             *((self._carried(side, levels[side]), {}) for side in SIDES),
@@ -917,7 +940,7 @@ class _Record:
         columns, shown = self.details.features(analysis, links, details)
         row.update(columns)
         display.update(shown)
-        row.update(_facets(cells))
+        row.update(_facets(cells, _context_atoms(task_records)))
         display["contrast_cells"] = cells
         row["mapping_tools"] = sorted(set(tools)) or None
         row["vocabulary_releases"] = sorted(set(releases)) or None

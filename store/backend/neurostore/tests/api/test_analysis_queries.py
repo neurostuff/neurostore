@@ -395,12 +395,12 @@ async def test_a_side_s_timepoints_arms_and_facets(auth_client, side_papers):
         auth_client,
         {"contrast": {"positive": {"facet": "load:2"}, "negative": {"facet": "load:0"}}},
     )
-    # Both sides are task states: the kind is shared, not a difference.
+    # Both sides are task states: the kind is held, not a difference.
     task_state_on_a_side = await _query(
         auth_client, {"contrast": {"positive": {"facet": "kind:task_state"}}}
     )
     both_task_states = await _query(
-        auth_client, {"contrast": {"shared": {"facet": "kind:task_state"}}}
+        auth_client, {"contrast": {"held": {"facet": "kind:task_state"}}}
     )
 
     assert _names(treated_after) == ["Positive FC"]
@@ -478,17 +478,17 @@ async def test_a_side_s_text_is_shorthand_for_its_name(auth_client, papers):
 
 async def test_terms_list_each_side_s_facets(auth_client, papers):
     negative = await auth_client.get("/api/analysis-terms/?field=contrast_negative_facet")
-    shared = await auth_client.get("/api/analysis-terms/?field=contrast_shared_facet")
+    held = await auth_client.get("/api/analysis-terms/?field=contrast_held_facet")
 
-    assert negative.status_code == shared.status_code == 200, negative.json()
+    assert negative.status_code == held.status_code == 200, negative.json()
     by_value = {row["value"]: row for row in negative.json()["results"]}
     assert (by_value["load:0"]["analyses"], by_value["load:0"]["base_studies"]) == (2, 1)
     # Only the conduct-disorder paper's analysis has a task state against a control state
     # (vigilance above SWM); in every other comparison both conditions are task states, so
-    # the kind is shared and on neither side alone.
+    # the kind is held and on neither side alone.
     task_state = by_value["kind:task_state"]
     assert (task_state["analyses"], task_state["base_studies"]) == (1, 1)
-    assert {row["value"] for row in shared.json()["results"]} >= {"kind:task_state"}
+    assert {row["value"] for row in held.json()["results"]} >= {"kind:task_state"}
 
 
 async def test_when_silent_decides_the_analyses_a_record_says_nothing_about(
@@ -797,7 +797,7 @@ def _paths(schema, schemas, prefix=()):
         name = schema["$ref"].rsplit("/", 1)[-1]
         if name in (
             "analysis-query-contrast-side",
-            "analysis-query-contrast-shared",
+            "analysis-query-contrast-held",
             "analysis-features",
         ):
             return _paths(schemas[name], schemas, prefix)

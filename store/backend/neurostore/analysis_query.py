@@ -25,8 +25,9 @@ the record's normalized contrast kind, measure, baseline type and direction.
 names (`name`, the text of the side's cell levels and conditions), its groups' health and
 medical conditions, its timepoints' relation to the intervention, its arms' kinds, and its
 facets: the condition atoms and kinds its cells carry and the other side's do not.
-`contrast.shared.facet` takes those both sides carry. A text criterion in place of a side
-is shorthand for its `name`.
+`contrast.held.facet` takes what the contrast holds fixed: the atoms and kinds both sides'
+cells carry, a held cell's conditions carry, or its tasks hold across their conditions. A
+text criterion in place of a side is shorthand for its `name`.
 
 `run_query` returns the canonical query, how many studies and analyses it selects, and a
 page of the selected studies (all of them when `paginate` is false), each with its selected
@@ -169,7 +170,7 @@ FIELDS = {
     "contrast.measure": Field("value", AF.contrast_measure),
     "contrast.baseline_type": Field("value", AF.contrast_baseline_type, values=BASELINE_TYPES),
     "contrast.direction": Field("value", AF.contrast_direction, values=DIRECTIONS),
-    "contrast.shared.facet": Field("array_value", AF.contrast_shared_facets),
+    "contrast.held.facet": Field("array_value", AF.contrast_held_facets),
     "contrast.groups": Field("groups", AF.group_count, values=("between", "within")),
     **_side_fields("positive"),
     **_side_fields("negative"),
@@ -184,7 +185,7 @@ GROUPS = (
     "contrast",
     "contrast.positive",
     "contrast.negative",
-    "contrast.shared",
+    "contrast.held",
     "design",
     *DETAIL_GROUPS,
 )
@@ -1041,7 +1042,7 @@ TERM_FIELDS = {
     "arm_kind": "design.arm_kind",
     "contrast_positive_facet": "contrast.positive.facet",
     "contrast_negative_facet": "contrast.negative.facet",
-    "contrast_shared_facet": "contrast.shared.facet",
+    "contrast_held_facet": "contrast.held.facet",
     "species": "species",
     "spatial_scope": "spatial_scope",
     "measure_type": "measure_type",

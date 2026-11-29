@@ -1,5 +1,5 @@
 """analysis_features: the contrast read from the v4 record (kind, measure, baseline type,
-direction, shared facets); the v1 contrast sets, key ancestors and effect kind removed
+direction, held facets); the v1 contrast sets, key ancestors and effect kind removed
 
 Revision ID: d8a2c4e6f1b3
 Revises: a88cb14fb489
@@ -22,7 +22,7 @@ depends_on = None
 
 TABLE = "analysis_features"
 TEXT = ("contrast_kind", "contrast_measure", "contrast_baseline_type", "contrast_direction")
-SHARED = "contrast_shared_facets"
+HELD = "contrast_held_facets"
 GIN_DROPPED = ("contrast_set_ids", "contrast_set_ancestor_ids", "contrast_key_ancestor_ids")
 UNMAPPED_DROPPED = "contrast_set_unmapped"
 
@@ -54,13 +54,13 @@ def upgrade():
     for column in TEXT:
         op.add_column(TABLE, sa.Column(column, sa.Text(), nullable=True))
         op.create_index(op.f(f"ix_{TABLE}_{column}"), TABLE, [column])
-    op.add_column(TABLE, sa.Column(SHARED, postgresql.ARRAY(sa.Text()), nullable=True))
-    op.create_index(f"ix_{TABLE}__{SHARED}", TABLE, [SHARED], postgresql_using="gin")
+    op.add_column(TABLE, sa.Column(HELD, postgresql.ARRAY(sa.Text()), nullable=True))
+    op.create_index(f"ix_{TABLE}__{HELD}", TABLE, [HELD], postgresql_using="gin")
 
 
 def downgrade():
-    op.drop_index(f"ix_{TABLE}__{SHARED}", table_name=TABLE)
-    op.drop_column(TABLE, SHARED)
+    op.drop_index(f"ix_{TABLE}__{HELD}", table_name=TABLE)
+    op.drop_column(TABLE, HELD)
     for column in TEXT:
         op.drop_index(op.f(f"ix_{TABLE}_{column}"), table_name=TABLE)
         op.drop_column(TABLE, column)

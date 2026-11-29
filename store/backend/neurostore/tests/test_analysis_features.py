@@ -316,10 +316,15 @@ def test_a_comparison_keeps_its_cells_and_puts_each_atom_on_the_side_that_differ
             ],
         ),
     ]
-    # The delay is on both sides: shared, not a difference.
+    # The delay is on both sides: held, not a difference. The task holds the modality and the
+    # engagement across its conditions.
     assert row["contrast_positive_facets"] == ["stimulus:drug_cue", "kind:task_state"]
     assert row["contrast_negative_facets"] == ["stimulus:nonfood", "kind:control_state"]
-    assert row["contrast_shared_facets"] == ["delay:immediate"]
+    assert row["contrast_held_facets"] == [
+        "delay:immediate",
+        "modality:visual",
+        "engagement:passive",
+    ]
     assert (row["contrast_kind"], row["contrast_direction"]) == (
         "condition_vs_condition",
         "none",
@@ -412,7 +417,7 @@ def test_a_baseline_above_a_task_has_the_baseline_on_the_positive_side():
     ]
     assert row["contrast_positive_facets"] == ["kind:fixation"]
     assert row["contrast_negative_facets"] == ["kind:task_state"]
-    assert row["contrast_shared_facets"] is None
+    assert row["contrast_held_facets"] == ["stimulus:faces", "judgment:gender", "modality:visual"]
     assert (row["contrast_kind"], row["contrast_direction"], row["contrast_baseline_type"]) == (
         "condition_vs_baseline",
         "baseline>task",
@@ -441,10 +446,11 @@ def test_a_correlation_has_a_covariate_and_no_facets():
         "positive",
         "connectivity:ppi",
     )
-    assert row["contrast_positive_facets"] is None and row["contrast_shared_facets"] is None
+    assert row["contrast_positive_facets"] is None
+    assert row["contrast_held_facets"] == ["stimulus:faces", "stimulus:words", "modality:visual"]
 
 
-def test_a_cell_held_fixed_is_in_the_cells_and_on_neither_side():
+def test_a_cell_held_fixed_is_in_the_cells_and_its_conditions_are_held_not_compared():
     document = af.record(DRUG_CUES)
     analysis = next(a for a in document["analyses"] if a["name"]["value"] == IMMEDIATE)
     held = analysis["effect"]["cells"][1]
@@ -453,11 +459,19 @@ def test_a_cell_held_fixed_is_in_the_cells_and_on_neither_side():
 
     assert [c["sign"] for c in row["display"]["contrast_cells"]] == ["positive", None]
     assert row["contrast_negative_facets"] is None
-    assert row["contrast_shared_facets"] is None
     assert row["contrast_positive_facets"] == [
         "stimulus:drug_cue",
         "delay:immediate",
         "kind:task_state",
+    ]
+    # The held cell's condition has stimulus:nonfood, delay:immediate and kind:control_state;
+    # the delay is also on the positive side alone, so it stays compared and not held. The
+    # task's modality and engagement follow.
+    assert row["contrast_held_facets"] == [
+        "stimulus:nonfood",
+        "kind:control_state",
+        "modality:visual",
+        "engagement:passive",
     ]
 
 
@@ -801,7 +815,7 @@ def test_the_inverse_half_of_a_sign_split_takes_its_original_reversed(session):
         ["load:0"],
         ["load:2"],
     )
-    assert inverse.contrast_shared_facets == original.contrast_shared_facets == ["kind:task_state"]
+    assert inverse.contrast_held_facets == original.contrast_held_facets == ["kind:task_state"]
     # The direction, in the row and in its key, is the original's inverse; the rest of the key
     # and the kind are the same.
     assert (original.contrast_direction, inverse.contrast_direction) == (
@@ -974,7 +988,7 @@ def test_the_contrast_cells_migration_swaps_the_contrast_columns_and_clears_what
     af.upload("ya2RC6UYbibC")
     session.commit()
     session.remove()
-    new = {"contrast_kind", "contrast_direction", "contrast_shared_facets"}
+    new = {"contrast_kind", "contrast_direction", "contrast_held_facets"}
     old = {"effect_kind", "contrast_set_ids", "contrast_key_ancestor_ids"}
 
     def columns():

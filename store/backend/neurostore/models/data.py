@@ -1771,7 +1771,7 @@ class AnalysisFeature(_DetailColumns, db.Model):
         _gin_index("arm_kinds"),
         _gin_index("species"),
         _gin_index("contrast_key_ids"),
-        _gin_index("contrast_shared_facets"),
+        _gin_index("contrast_held_facets"),
         *(_detail_index(feature) for feature in DETAIL_FEATURES),
         *(
             _gin_index(f"contrast_{side}_{column}")
@@ -1871,8 +1871,10 @@ class AnalysisFeature(_DetailColumns, db.Model):
     contrast_negative_timepoints = db.Column(ARRAY(db.Text))
     contrast_negative_arm_kinds = db.Column(ARRAY(db.Text))
     contrast_negative_facets = db.Column(ARRAY(db.Text))
-    #: The atoms and kinds both sides' cells carry.
-    contrast_shared_facets = db.Column(ARRAY(db.Text))
+    #: What the contrast holds fixed: the atoms and kinds both sides' cells carry, those of
+    #: its held cells' conditions and those its tasks hold across their conditions, less any
+    #: that is a difference.
+    contrast_held_facets = db.Column(ARRAY(db.Text))
     #: What the record's normalizer says of the contrast (study_schema's `contrast_identity`,
     #: `contrast_kind`, `contrast_measure`, `contrast_baseline_type`, `contrast_direction`).
     #: The key has no hierarchy, so no ancestors.
