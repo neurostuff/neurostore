@@ -188,6 +188,43 @@ def record_analysis_key(item):
     return (item.get("source_table_analysis") or {}).get("value")
 
 
+#: The revision verdicts that name, in replaced_by, the keys an analysis became.
+REPLACING = ("split", "merge", "edit")
+
+
+def replaced_by(revisions, key):
+    """The keys ``key`` became through the replacing verdicts of ``revisions`` (oldest
+    first); empty when none replaced it."""
+    keys = [key]
+    for revision in revisions:
+        mapped = {
+            v["key"]: v["replaced_by"]
+            for v in revision.get("verdicts") or []
+            if v["verdict"] in REPLACING
+        }
+        keys = [new for k in keys for new in mapped.get(k, [k])]
+    return sorted(set(keys)) if keys != [key] else []
+
+
+def record_analysis_links(record, revisions=()):
+    """``{key: record analysis}`` for every key an analysis of ``record`` names, and every
+    key ``revisions`` since the record's parse replaced one with.
+
+    Two analyses naming one key keep the last. A replacing key takes the analysis of the
+    key it replaced, unless an analysis of the record names it itself; of two it replaced
+    (a merge), the later analysis.
+    """
+    own = {
+        record_analysis_key(analysis): analysis
+        for analysis in record.get("analyses") or []
+        if isinstance(analysis, dict) and record_analysis_key(analysis)
+    }
+    derived = {
+        new: analysis for key, analysis in own.items() for new in replaced_by(revisions, key)
+    }
+    return {**derived, **own}
+
+
 def split_of(analysis_metadata):
     """The sign-split metadata of a stored analysis (``{half, original_analysis, ...}``)."""
     return (analysis_metadata or {}).get("split") or {}

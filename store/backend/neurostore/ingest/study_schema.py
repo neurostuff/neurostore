@@ -91,7 +91,11 @@ from neurostore.exceptions.utils.error_helpers import (
     abort_validation,
 )
 from neurostore.exceptions.utils.errors import ErrorDetail
-from neurostore.ingest.analysis_features import latest_records, sync_analysis_features
+from neurostore.ingest.analysis_features import (
+    NO_RECORD,
+    latest_records,
+    sync_analysis_features,
+)
 from neurostore.ingest.study_entities import (
     CONTENT_KEYED_CLASSES,
     stable_id_problems,
@@ -132,7 +136,7 @@ from neurostore.services.base_study_metadata_enrichment import (
     enqueue_base_study_metadata_updates,
 )
 from neurostore.services.has_media_flags import recompute_media_flags
-from neurostore.stored_parses import stored_parse, stored_parse_result
+from neurostore.stored_parses import revisions_since, stored_parse, stored_parse_result
 from neurostore.study_schema_tools import (
     CHILD_LISTS,
     DECLARED_KEYS,
@@ -142,7 +146,10 @@ from neurostore.study_schema_tools import (
     extracted_value,
     is_extracted,
     record_analysis_key,
+    record_analysis_links,
     refs,
+    replaced_by,
+    REPLACING,
     reported_value,
     schema_errors,
     sha256_of,
@@ -166,9 +173,6 @@ OUTCOME_WITHHELD_REASON = (
 
 # Analysis fields the skeleton keeps as columns or points rather than in metadata.
 _ANALYSIS_COLUMNS = {"key", "name", "description", "points", "role", "from_prior_study"}
-
-# The verdicts that name, in replaced_by, the keys an analysis became.
-REPLACING = ("split", "merge", "edit")
 
 SUPERSEDED_REASON = (
     "the record read an older parse; a revision since replaced this key, and its claims "
@@ -1159,7 +1163,9 @@ def _apply_parse(study, parse, parsed_paper, user):
         if analysis.role not in OUTCOME_ROLES:
             analysis.outcome = None
         elif not was_result:
-            analysis.outcome = _claimed_outcome(study.base_study_id, parsed["key"])
+            analysis.outcome = _claimed_outcome(
+                study.base_study_id, parsed["key"], parse["parse_id"]
+            )
         analysis.from_prior_study = parsed.get("from_prior_study")
         analysis.metadata_ = _analysis_metadata(parsed, parse["parse_id"])
         analysis.table = (
@@ -1601,16 +1607,16 @@ def _ingest_record(base_study, study, record, parse, pipeline, user, run_id=None
         if conflicting:
             conflicts.append({"key": key or extracted["local_id"], "cells": conflicting})
         if superseded:
-            replaced_by = _replaced_by(revisions, analysis.source_id)
+            replacements = replaced_by(revisions, analysis.source_id)
             analyses["superseded"].append(
                 {
                     "key": key,
-                    "replaced_by": replaced_by,
-                    "reason": SUPERSEDED_REASON if replaced_by else DROPPED_REASON,
+                    "replaced_by": replacements,
+                    "reason": SUPERSEDED_REASON if replacements else DROPPED_REASON,
                 }
             )
             current = {a.source_id: a for a in study.analyses}
-            for new_key in replaced_by:
+            for new_key in replacements:
                 if new_key in current:
                     _want_conditions(conditions, current[new_key], weights, True)
                     _want_outcome(outcomes, current[new_key], extracted, derived=True)
@@ -1689,29 +1695,8 @@ def _touch(study):
 
 def _revisions_since(base_study, parse_id, study):
     """The revisions from ``parse_id`` to the current parse, oldest first."""
-    chain = []
     current = study.source_id if study is not None else None
-    while current is not None and current != parse_id:
-        stored = _stored_parse(base_study, current)
-        if stored is None or not stored.get("revision_of"):
-            # Reached through a re-parse, not revisions: no verdicts map the old keys.
-            return []
-        chain.append(stored)
-        current = stored["revision_of"]
-    return list(reversed(chain)) if current == parse_id else []
-
-
-def _replaced_by(revisions, key):
-    """The keys ``key`` became through the replacing verdicts of ``revisions``."""
-    keys = [key]
-    for revision in revisions:
-        mapped = {
-            v["key"]: v["replaced_by"]
-            for v in revision.get("verdicts") or []
-            if v["verdict"] in REPLACING
-        }
-        keys = [new for k in keys for new in mapped.get(k, [k])]
-    return sorted(set(keys)) if keys != [key] else []
+    return revisions_since(db.session, base_study.id, parse_id, current)
 
 
 # ---------------------------------------------------------------------------
@@ -1846,24 +1831,28 @@ def _want_outcome(wanted, analysis, extracted, derived):
     wanted[analysis.id] = (analysis, value, derived)
 
 
-def _claimed_outcome(base_study_id, key):
+def _claimed_outcome(base_study_id, key, parse_id):
     """The outcome the latest record run reported for the analysis under ``key``, else None.
 
     Applied when a parse makes an anchor (or other set) a result: the outcome a record
     reported for it while it was not one was kept only as a claim. Only the latest run
     counts, read from its stored record, because claims are linked to a config rather than
     to one execution of it: a claim an earlier run made and the latest one dropped stays
-    linked and would otherwise be restored.
+    linked and would otherwise be restored. A key a revision made since the record's parse
+    takes the outcome of the key it replaced.
     """
-    latest = latest_records([base_study_id]).get(base_study_id, (None, None))
-    return _record_outcome(latest[1], key)
+    latest = latest_records([base_study_id]).get(base_study_id, NO_RECORD)
+    return _record_outcome(latest, key, base_study_id, parse_id)
 
 
-def _record_outcome(record, key):
-    for item in (record or {}).get("analyses") or []:
-        if _record_key("Analysis", item) == key:
-            return reported_value(item.get("outcome"))
-    return None
+def _record_outcome(latest, key, base_study_id, parse_id):
+    """The outcome ``latest``'s record reports for ``key`` of the parse ``parse_id``, by
+    `record_analysis_links` through the revisions since the record's parse."""
+    if latest.record is None:
+        return None
+    revisions = revisions_since(db.session, base_study_id, latest.parse_id, parse_id)
+    analysis = record_analysis_links(latest.record, revisions).get(key)
+    return reported_value(analysis.get("outcome")) if analysis is not None else None
 
 
 def _set_conditions(analysis, weights, user):
@@ -2356,7 +2345,10 @@ def _backfill_batch(base_study_ids, apply, summary):
         if role in OUTCOME_ROLES and analysis.outcome is None:
             if study.source in PIPELINE_STUDY_SOURCES:
                 outcome = _record_outcome(
-                    records.get(study.base_study_id, (None, None))[1], analysis.source_id
+                    records.get(study.base_study_id, NO_RECORD),
+                    analysis.source_id,
+                    study.base_study_id,
+                    study.source_id,
                 )
             elif analysis.source_id in resolved:
                 outcome = resolved[analysis.source_id][4]

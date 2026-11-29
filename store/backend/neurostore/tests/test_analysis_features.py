@@ -9,7 +9,7 @@ from neurostore import service_migrations
 from neurostore.database import db
 from neurostore.ingest.analysis_features import backfill_analysis_features, record_features
 from neurostore.ingest.study_schema import STUDY_SOURCE, ingest_upload
-from neurostore.models import AnalysisFeature, AnalysisTerm, BaseStudy, Study
+from neurostore.models import Analysis, AnalysisFeature, AnalysisTerm, BaseStudy, Study
 from neurostore.models.data import NORMALIZED_FEATURES
 from neurostore.services.base_study_metadata_enrichment import merge_base_study
 from neurostore.study_schema_tools import schema_errors
@@ -693,6 +693,49 @@ def test_an_inverse_half_the_record_describes_keeps_its_own_entry(session):
         "control > schizophrenia, as extracted",
         "schizophrenia > control",
     ]
+
+
+def _rows(study_id):
+    """``{key: (row name, outcome)}`` for the analyses of ``study_id``; a row name is None
+    where the analysis has no row."""
+    rows = {}
+    for analysis in Analysis.query.filter_by(study_id=study_id):
+        feature = AnalysisFeature.query.filter_by(analysis_id=analysis.id).one_or_none()
+        name = feature.display_row.display["name"] if feature is not None else None
+        rows[analysis.source_id] = (name, analysis.outcome)
+    return rows
+
+
+def test_a_revision_gives_its_replacing_analyses_the_replaced_ones_features_and_outcome(
+    session,
+):
+    body = af.upload_body("y6qgUVcjRYtn")
+    parse = body["coordinate_parse"]
+    summary = ingest_upload(body)
+    common, groups, times = parse["analyses"]
+    halves = [
+        fx.text_analysis([(0, 5)], "half", [fx.point(xyz)]) for xyz in ((1, 1, 1), (2, 2, 2))
+    ]
+    revision = fx.parse(
+        [*halves, times],
+        pmid=af.PMIDS["y6qgUVcjRYtn"],
+        revision_of=parse["parse_id"],
+        verdicts=[
+            fx.verdict(common["key"], "split", [h["key"] for h in halves]),
+            fx.verdict(groups["key"], "merge", [times["key"]]),
+            fx.verdict(times["key"], "accept", [times["key"]]),
+        ],
+    )
+
+    ingest_upload({"coordinate_parse": revision})
+
+    common_row = ("Common effective connectivity across participants", "significant_effect")
+    assert _rows(summary["study_id"]) == {
+        halves[0]["key"]: common_row,
+        halves[1]["key"]: common_row,
+        # The kept analysis's own entry wins over the one merged into it.
+        times["key"]: ("Time differences between follow-up and baseline", "significant_effect"),
+    }
 
 
 def test_a_merge_moves_the_rows_to_the_keeper(session):

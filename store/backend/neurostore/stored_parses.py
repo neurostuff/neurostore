@@ -38,3 +38,18 @@ def parse_chain(session, base_study_id, parse_id):
         chain.append(parse)
         parse_id = parse.get("revision_of")
     return list(reversed(chain))
+
+
+def revisions_since(session, base_study_id, parse_id, current_parse_id):
+    """The stored revisions from the parse ``parse_id`` to ``current_parse_id``, oldest first;
+    empty when ``current_parse_id`` is not reached from ``parse_id`` through revisions."""
+    chain = []
+    current = current_parse_id
+    while current is not None and current != parse_id:
+        stored = stored_parse(session, base_study_id, current)
+        if stored is None or not stored.get("revision_of"):
+            # Reached through a re-parse, not revisions: no verdicts map the old keys.
+            return []
+        chain.append(stored)
+        current = stored["revision_of"]
+    return list(reversed(chain)) if current == parse_id else []

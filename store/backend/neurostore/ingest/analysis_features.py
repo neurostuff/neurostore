@@ -4,7 +4,9 @@ A record analysis refers to the rest of the record by local id: its measure, its
 its tasks, and through its effect's cells the model's factor levels and their conditions.
 `record_features` follows those references once, so `neurostore.analysis_query` can
 filter on columns instead of reading records. `sync_analysis_features` writes the rows of
-one paper from its latest record, for the analyses of its current pipeline Study.
+one paper from its latest record, for the analyses of its current pipeline Study: each
+analysis under a key the record names, or that a revision since the record's parse made
+from one (`record_analysis_links`).
 
 A value counts only when its `extraction_status` is `extracted`; anything else is silent
 (NULL). Normalizer entries (`normalized`, study_schema#56) count only when `mapped`, and
@@ -37,6 +39,7 @@ the display carries their wording.
 
 import functools
 import re
+from typing import NamedTuple
 
 import orjson
 
@@ -61,7 +64,8 @@ from neurostore.models import (
     Study,
 )
 from neurostore.models.data import RECORD_SCHEMA_NAME, STUDY_SOURCE
-from neurostore.study_schema_tools import record_analysis_key, reported_value, split_of
+from neurostore.stored_parses import revisions_since
+from neurostore.study_schema_tools import record_analysis_links, reported_value, split_of
 
 #: The separator between items of a text column, which no whole-word pattern crosses.
 SEPARATOR = " | "
@@ -954,22 +958,40 @@ def _reversed(features):
     return {**features, **columns, "terms": terms, "display": {**features["display"], **display}}
 
 
-def record_features(record):
-    """``{key: features}`` for every analysis of ``record`` naming a parse key.
+def record_features(record, revisions=()):
+    """``{key: features}`` for every key `record_analysis_links` gives ``record`` through
+    ``revisions``, the revisions since the parse the record read.
 
     Two entries naming one key (a sign split the extractor described twice) keep the
     last, as the ingester's analysis results do.
     """
     lookups = _Record(record)
     return {
-        record_analysis_key(analysis): lookups.features(analysis)
-        for analysis in record.get("analyses") or []
-        if isinstance(analysis, dict) and record_analysis_key(analysis)
+        key: lookups.features(analysis)
+        for key, analysis in record_analysis_links(record, revisions).items()
     }
 
 
+class LatestRecord(NamedTuple):
+    """A paper's latest stored record, its config and the parse it read."""
+
+    config_id: str | None
+    record: dict | None
+    parse_id: str | None
+
+
+NO_RECORD = LatestRecord(None, None, None)
+
+
+def _parse_read(inputs):
+    return next(
+        (i["fingerprint"] for i in inputs or [] if i.get("artifact_kind") == "coordinate_parse"),
+        None,
+    )
+
+
 def latest_records(base_study_ids):
-    """Each paper's latest stored record, as ``{base_study_id: (config_id, record)}``.
+    """Each paper's latest stored record, as ``{base_study_id: LatestRecord}``.
 
     Latest by execution date (the record's extraction date, else its upload), then by when
     it was stored.
@@ -979,6 +1001,7 @@ def latest_records(base_study_ids):
             PipelineStudyResult.base_study_id,
             PipelineStudyResult.config_id,
             PipelineStudyResult.result_data,
+            PipelineStudyResult.file_inputs,
         )
         .join(PipelineConfig, PipelineConfig.id == PipelineStudyResult.config_id)
         .where(
@@ -993,7 +1016,10 @@ def latest_records(base_study_ids):
         )
         .ext(distinct_on(PipelineStudyResult.base_study_id))
     )
-    return {base_study_id: (config_id, record) for base_study_id, config_id, record in rows}
+    return {
+        base_study_id: LatestRecord(config_id, record, _parse_read(inputs))
+        for base_study_id, config_id, record, inputs in rows
+    }
 
 
 #: The prefixes of the medical-condition columns: the analysis's groups', and each side's.
@@ -1049,7 +1075,8 @@ def with_ancestors(by_key):
 def sync_analysis_features(base_study_id, study_id, latest=None):
     """Rewrite ``base_study_id``'s rows for the analyses of its current Study ``study_id``.
 
-    One row (and display row) per analysis whose key the latest record describes, and per
+    One row (and display row) per analysis whose key the latest record describes or a
+    revision since its parse made from one it describes (`record_features`), and per
     inverse half of a sign split whose original it describes (the original's features,
     sides swapped, as the ingester negates its conditions); every other row of the paper
     (an analysis moved to history, or one the latest record no longer names) is deleted.
@@ -1061,9 +1088,13 @@ def sync_analysis_features(base_study_id, study_id, latest=None):
         sa.select(BaseStudy.id).where(BaseStudy.id == base_study_id).with_for_update()
     )
     if latest is None:
-        latest = latest_records([base_study_id]).get(base_study_id, (None, None))
-    config_id, record = latest
-    by_key = with_ancestors(record_features(record)) if record else {}
+        latest = latest_records([base_study_id]).get(base_study_id, NO_RECORD)
+    config_id, record, parse_id = latest
+    by_key = {}
+    if record:
+        current = db.session.scalar(sa.select(Study.source_id).where(Study.id == study_id))
+        revisions = revisions_since(db.session, base_study_id, parse_id, current)
+        by_key = with_ancestors(record_features(record, revisions))
     analyses = db.session.execute(
         sa.select(Analysis.id, Analysis.source_id, Analysis.metadata_).where(
             Analysis.study_id == study_id
@@ -1148,7 +1179,7 @@ def backfill_analysis_features(base_study_id=None, batch_size=200):
         latest = latest_records([paper_id for paper_id, _ in batch])
         for paper_id, study_id in batch:
             summary["analyses"] += sync_analysis_features(
-                paper_id, study_id, latest.get(paper_id, (None, None))
+                paper_id, study_id, latest.get(paper_id, NO_RECORD)
             )
             summary["papers"] += 1
         db.session.commit()
