@@ -145,7 +145,7 @@ from neurostore.study_schema_tools import (
     expected_key,
     extracted_value,
     is_extracted,
-    record_analysis_key,
+    record_analysis_keys,
     record_analysis_links,
     refs,
     replaced_by,
@@ -977,7 +977,7 @@ def _held_keys(base_study):
 
 def _record_keys(record):
     """The content keys a record names for its content-keyed entities."""
-    keys = set()
+    keys = {key for _, analysis_keys in record_analysis_keys(record) for key in analysis_keys}
     for value in record.values():
         if not isinstance(value, list):
             continue
@@ -985,7 +985,8 @@ def _record_keys(record):
             if not isinstance(item, dict):
                 continue
             for cls in CONTENT_KEYED_CLASSES:
-                key = _record_key(cls, item)
+                # An analysis's keys are those of the sets that list it.
+                key = None if cls == "Analysis" else _record_key(cls, item)
                 if key and is_content_key(key):
                     keys.add(key)
     return keys
@@ -1579,59 +1580,60 @@ def _ingest_record(base_study, study, record, parse, pipeline, user, run_id=None
     conditions, conflicts = {}, []
     outcomes = {}
     names = _local_id_names(record)
-    for extracted in record.get("analyses") or []:
-        key = (extracted.get("source_table_analysis") or {}).get("value")
-        positional = bool(key) and not is_content_key(key)
-        analysis = (
-            _analysis_for_key(base_study, key)
-            if key and not positional
-            else None
-        )
-        row = PipelineAnalysisResult.query.filter_by(
-            config_id=config.id, base_study_id=base_study.id, source_table_analysis=key
-        ).first() if key else None
-        if row is None:
-            row = PipelineAnalysisResult(
-                config_id=config.id, base_study_id=base_study.id, source_table_analysis=key
-            )
-            db.session.add(row)
-        row.analysis_id = analysis.id if analysis is not None else None
-        row.result_data = extracted
-        superseded = analysis is not None and analysis.study_id != study.id
-        # A key that resolves to no current analysis is held, never dropped: an ingest
-        # error on that analysis, not a quiet null.
-        row.status = "SUCCESS" if analysis is not None and not superseded else "FAILURE"
-        row.date_executed = executed
-        # Conflicts are the record entry's, whichever analysis its key resolves to.
+    for extracted, keys in record_analysis_keys(record):
+        # Conflicts are the record entry's, whichever analyses its keys resolve to.
         weights, conflicting = _cell_weights(extracted, names)
-        if conflicting:
-            conflicts.append({"key": key or extracted["local_id"], "cells": conflicting})
-        if superseded:
-            replacements = replaced_by(revisions, analysis.source_id)
-            analyses["superseded"].append(
-                {
-                    "key": key,
-                    "replaced_by": replacements,
-                    "reason": SUPERSEDED_REASON if replacements else DROPPED_REASON,
-                }
+        # An entry no set lists is held as a result row of its own, never dropped.
+        for key in keys or [None]:
+            positional = bool(key) and not is_content_key(key)
+            analysis = (
+                _analysis_for_key(base_study, key)
+                if key and not positional
+                else None
             )
-            current = {a.source_id: a for a in study.analyses}
-            for new_key in replacements:
-                if new_key in current:
-                    _want_conditions(conditions, current[new_key], weights, True)
-                    _want_outcome(outcomes, current[new_key], extracted, derived=True)
-        elif analysis is not None:
-            analyses["resolved"] += 1
-            _want_conditions(conditions, analysis, weights, False)
-            _want_outcome(outcomes, analysis, extracted, derived=False)
-            partner = _inverse_half(study, analysis)
-            if partner is not None:
-                _want_conditions(conditions, partner, weights, True)
-                _want_outcome(outcomes, partner, extracted, derived=True)
-        elif positional:
-            analyses["parked"].append({"key": key, "reason": POSITIONAL_KEY_REASON})
-        else:
-            analyses["unresolved"].append(key or extracted["local_id"])
+            row = PipelineAnalysisResult.query.filter_by(
+                config_id=config.id, base_study_id=base_study.id, source_table_analysis=key
+            ).first() if key else None
+            if row is None:
+                row = PipelineAnalysisResult(
+                    config_id=config.id, base_study_id=base_study.id, source_table_analysis=key
+                )
+                db.session.add(row)
+            row.analysis_id = analysis.id if analysis is not None else None
+            row.result_data = extracted
+            superseded = analysis is not None and analysis.study_id != study.id
+            # A key that resolves to no current analysis is held, never dropped: an ingest
+            # error on that analysis, not a quiet null.
+            row.status = "SUCCESS" if analysis is not None and not superseded else "FAILURE"
+            row.date_executed = executed
+            if conflicting:
+                conflicts.append({"key": key or extracted["local_id"], "cells": conflicting})
+            if superseded:
+                replacements = replaced_by(revisions, analysis.source_id)
+                analyses["superseded"].append(
+                    {
+                        "key": key,
+                        "replaced_by": replacements,
+                        "reason": SUPERSEDED_REASON if replacements else DROPPED_REASON,
+                    }
+                )
+                current = {a.source_id: a for a in study.analyses}
+                for new_key in replacements:
+                    if new_key in current:
+                        _want_conditions(conditions, current[new_key], weights, True)
+                        _want_outcome(outcomes, current[new_key], extracted, derived=True)
+            elif analysis is not None:
+                analyses["resolved"] += 1
+                _want_conditions(conditions, analysis, weights, False)
+                _want_outcome(outcomes, analysis, extracted, derived=False)
+                partner = _inverse_half(study, analysis)
+                if partner is not None:
+                    _want_conditions(conditions, partner, weights, True)
+                    _want_outcome(outcomes, partner, extracted, derived=True)
+            elif positional:
+                analyses["parked"].append({"key": key, "reason": POSITIONAL_KEY_REASON})
+            else:
+                analyses["unresolved"].append(key or extracted["local_id"])
 
     claims = _ingest_claims(base_study, record, config, schema_version)
     db.session.flush()
@@ -1903,8 +1905,20 @@ def _ingest_claims(base_study, record, config, schema_version):
     names = _local_id_names(record)
     parked = []
 
+    # A record analysis listed under several keys is the entity of its first.
+    analysis_keys = {
+        analysis.get("local_id"): keys[0]
+        for analysis, keys in record_analysis_keys(record)
+        if keys
+    }
+
+    def key_of(entity_class, item):
+        if entity_class == "Analysis":
+            return analysis_keys.get(item.get("local_id"))
+        return _record_key(entity_class, item)
+
     def locate(entity_class, item):
-        key = _record_key(entity_class, item)
+        key = key_of(entity_class, item)
         if not key:
             return None
         if not is_content_key(key):
@@ -1954,8 +1968,7 @@ def _ingest_claims(base_study, record, config, schema_version):
         def_name = _def_name(defs, def_names, record_entity)
         def_names[record_entity.path] = def_name
         if record_entity.entity_class == "Analysis":
-            key = _record_key("Analysis", item)
-            analysis = _analysis_for_key(base_study, key)
+            analysis = _analysis_for_key(base_study, key_of("Analysis", item))
             entity.analysis_id = analysis.id if analysis is not None else None
         if item.get("local_id"):
             local_id = f"{base_study.id}:{item['local_id']}"
@@ -2015,8 +2028,6 @@ def _local_id_names(record):
 
 
 def _record_key(cls, item):
-    if cls == "Analysis":
-        return record_analysis_key(item)
     if cls in ("CoordinateSet", "Table"):
         return item.get("local_id")
     name = item.get("name")

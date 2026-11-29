@@ -183,9 +183,20 @@ def reported_value(wrapper):
     return wrapper
 
 
-def record_analysis_key(item):
-    """The coordinate-parse key a record analysis names (its ``source_table_analysis``)."""
-    return (item.get("source_table_analysis") or {}).get("value")
+def record_analysis_keys(record):
+    """``[(record analysis, its keys)]`` for each analysis of ``record``, in record order: the
+    coordinate-parse keys of the coordinate sets that list it (`CoordinateSet.analyses`, the
+    only link from an analysis to its coordinates). An analysis no set lists has none."""
+    owned = {}
+    for coordinate_set in record.get("coordinate_sets") or []:
+        if isinstance(coordinate_set, dict) and coordinate_set.get("local_id"):
+            for local_id in coordinate_set.get("analyses") or []:
+                owned.setdefault(local_id, []).append(coordinate_set["local_id"])
+    return [
+        (analysis, list(dict.fromkeys(owned.get(analysis.get("local_id"), []))))
+        for analysis in record.get("analyses") or []
+        if isinstance(analysis, dict)
+    ]
 
 
 #: The revision verdicts that name, in replaced_by, the keys an analysis became.
@@ -207,18 +218,14 @@ def replaced_by(revisions, key):
 
 
 def record_analysis_links(record, revisions=()):
-    """``{key: record analysis}`` for every key an analysis of ``record`` names, and every
-    key ``revisions`` since the record's parse replaced one with.
+    """``{key: record analysis}`` for every key a coordinate set of ``record`` lists an
+    analysis under, and every key ``revisions`` since the record's parse replaced one with.
 
-    Two analyses naming one key keep the last. A replacing key takes the analysis of the
-    key it replaced, unless an analysis of the record names it itself; of two it replaced
-    (a merge), the later analysis.
+    Two analyses listed under one key keep the last. A replacing key takes the analysis of
+    the key it replaced, unless a set of the record lists it itself; of two it replaced (a
+    merge), the later analysis.
     """
-    own = {
-        record_analysis_key(analysis): analysis
-        for analysis in record.get("analyses") or []
-        if isinstance(analysis, dict) and record_analysis_key(analysis)
-    }
+    own = {key: analysis for analysis, keys in record_analysis_keys(record) for key in keys}
     derived = {
         new: analysis for key, analysis in own.items() for new in replaced_by(revisions, key)
     }

@@ -63,7 +63,6 @@ QUERY_FEATURE_COLUMNS = (
     "task",
     "contrast",
     "contrast_key",
-    "contrast_set",
     "spatial_scope",
     "measure_type",
     "n",

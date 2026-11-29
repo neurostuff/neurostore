@@ -252,8 +252,8 @@ def test_release_annotates_each_analysis_with_its_features(app, session, tmp_pat
         "MONDO:0002025",
     ]
     assert schizophrenia[22]["medical_condition"] == ["schizophrenia", "bipolar disorder"]
-    assert schizophrenia[29]["contrast_set"] == ["working_memory#1:reversed"]
-    assert schizophrenia[22]["contrast_set"] is None
+    assert schizophrenia[29]["contrast_kind"] == "group_by_condition"
+    assert schizophrenia[22]["contrast_kind"] == "group_by_condition"
     for note in schizophrenia.values():
         assert note["task_ids"] == ["hedtsk_n_back"]
         assert note["task:hedtsk_n_back"] is True

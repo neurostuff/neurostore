@@ -90,12 +90,14 @@ def _hash(base_study_id, key, entity_class="Analysis"):
     return study_entity_hash(base_study_id, entity_class, key)
 
 
-def _entity(base_study_id, key):
-    return StudyEntity.query.filter_by(entity_hash=_hash(base_study_id, key)).one()
+def _entity(base_study_id, key, entity_class="Analysis"):
+    return StudyEntity.query.filter_by(entity_hash=_hash(base_study_id, key, entity_class)).one()
 
 
-def _claims(base_study_id, key):
-    return FieldClaim.query.filter_by(entity_id=_entity(base_study_id, key).id).all()
+def _claims(base_study_id, key, entity_class="Analysis"):
+    return FieldClaim.query.filter_by(
+        entity_id=_entity(base_study_id, key, entity_class).id
+    ).all()
 
 
 def _revision():
@@ -305,8 +307,10 @@ def test_only_analysis_and_16_lower_hex_is_a_content_key(session, key, reason):
         {"record": record, "parse_id": ORIGINAL["parse_id"], "base_study_id": base_study_id}
     )
 
+    # The analysis and the coordinate set that lists it are keyed alike.
     assert summary["record"]["claims"]["parked_entities"] == [
-        {"entity": f"Analysis[{key}]", "reason": reason}
+        {"entity": f"Analysis[{key}]", "reason": reason},
+        {"entity": f"CoordinateSet[{key}]", "reason": reason},
     ]
     assert not StudyEntity.query.filter_by(entity_class="Analysis").count()
 
@@ -604,7 +608,7 @@ def test_a_record_keeps_its_normalized_sidecars(session):
         "evidence": {"status": "not_found"},
         "normalized": [
             {
-                "vocabulary": "MONDO",
+                "vocabulary": "mondo",
                 "status": "mapped",
                 "value": "MONDO:0004975",
                 "label": "Alzheimer disease",
@@ -613,7 +617,7 @@ def test_a_record_keeps_its_normalized_sidecars(session):
                 "mapping_tool": "pondie.normalization.medical_condition 16a42d8",
                 "confidence": 1.0,
             },
-            {"vocabulary": "MONDO", "status": "absent", "item": 1, "mapping_tool": "m"},
+            {"vocabulary": "mondo", "status": "absent", "item": 1, "mapping_tool": "m"},
         ],
     }
 
@@ -684,7 +688,8 @@ def test_an_old_cell_key_in_a_record_is_parked_as_positional(session):
         {"key": "tbl1#0123456789ab", "reason": POSITIONAL_KEY_REASON}
     ]
     assert summary["record"]["claims"]["parked_entities"] == [
-        {"entity": "Analysis[tbl1#0123456789ab]", "reason": POSITIONAL_KEY_REASON}
+        {"entity": "Analysis[tbl1#0123456789ab]", "reason": POSITIONAL_KEY_REASON},
+        {"entity": "CoordinateSet[tbl1#0123456789ab]", "reason": POSITIONAL_KEY_REASON},
     ]
     assert not StudyEntity.query.filter_by(entity_class="Analysis").count()
 
@@ -738,14 +743,25 @@ def test_a_changed_point_is_a_new_analysis(session, changed):
     assert db.session.get(Analysis, loss.id).study.source == HISTORY_SOURCE
     # The claims stay on the old analysis's entity, reported; the new analysis has none.
     assert {c.id for c in _claims(base_study_id, LOSS["key"])} == claims
-    assert skeleton["orphaned_claims"] == [
+    # The set that lists the analysis under this key has its own claims, orphaned alike.
+    set_entity = StudyEntity.query.filter_by(
+        entity_hash=_hash(base_study_id, LOSS["key"], "CoordinateSet")
+    ).one()
+    assert sorted(skeleton["orphaned_claims"], key=lambda o: o["class"]) == [
         {
             "key": LOSS["key"],
             "class": "Analysis",
             "entity_id": _entity(base_study_id, LOSS["key"]).id,
             "claims": len(claims),
             "reason": NO_SUCCESSOR,
-        }
+        },
+        {
+            "key": LOSS["key"],
+            "class": "CoordinateSet",
+            "entity_id": set_entity.id,
+            "claims": FieldClaim.query.filter_by(entity_id=set_entity.id).count(),
+            "reason": NO_SUCCESSOR,
+        },
     ]
     assert not StudyEntity.query.filter_by(entity_hash=_hash(base_study_id, reread["key"])).count()
 
@@ -945,7 +961,13 @@ def test_revision_versions_analyses_and_carries_claims(session):
         "Loss > Neutral",
         "Risk > Neutral",
     ]
-    assert summary["carried"]["claims"] == len(merged_claims) + 2 * len(gain_claims)
+    # The coordinate sets under those keys carry theirs alike.
+    gain_set, merged_set = (
+        _claims(base_study_id, key, "CoordinateSet") for key in (GAIN["key"], merged["key"])
+    )
+    assert summary["carried"]["claims"] == (
+        len(merged_claims) + 2 * len(gain_claims) + len(merged_set) + 2 * len(gain_set)
+    )
     entity = _entity(base_study_id, original["key"])
     assert entity.analysis_id == by_key[original["key"]].id
 
@@ -1031,14 +1053,22 @@ def test_a_revision_that_omits_an_analysis_reports_its_claims_as_not_carried(ses
 
     summary = ingest_upload({"coordinate_parse": revision})
 
-    assert summary["skeleton"]["orphaned_claims"] == [
+    set_claims = _claims(base_study_id, GAIN["key"], "CoordinateSet")
+    assert sorted(summary["skeleton"]["orphaned_claims"], key=lambda o: o["class"]) == [
         {
             "key": GAIN["key"],
             "class": "Analysis",
             "entity_id": _entity(base_study_id, GAIN["key"]).id,
             "claims": len(claims),
             "reason": NOT_CARRIED,
-        }
+        },
+        {
+            "key": GAIN["key"],
+            "class": "CoordinateSet",
+            "entity_id": _entity(base_study_id, GAIN["key"], "CoordinateSet").id,
+            "claims": len(set_claims),
+            "reason": NOT_CARRIED,
+        },
     ]
 
 
@@ -1071,7 +1101,12 @@ def test_an_edit_verdict_carries_the_claims_to_its_replacement(session):
     assert summary["skeleton"]["orphaned_claims"] == []
     assert gain_claims
     assert {c.carried_from for c in _claims(base_study_id, edited["key"])} == gain_claims
-    assert summary["carried"]["claims"] == len(gain_claims)
+    # The coordinate set listing the analysis carries its claims as well.
+    gain_set = _claims(base_study_id, GAIN["key"], "CoordinateSet")
+    assert {
+        c.carried_from for c in _claims(base_study_id, edited["key"], "CoordinateSet")
+    } == {c.id for c in gain_set}
+    assert summary["carried"]["claims"] == len(gain_claims) + len(gain_set)
 
 
 def test_a_record_of_the_parse_an_edit_revised_names_the_replacement(session):
@@ -1206,7 +1241,10 @@ def test_a_key_no_stored_parse_holds_is_parked(session):
     )
 
     parked = summary["record"]["claims"]["parked_entities"]
-    assert parked == [{"entity": f"Analysis[{unknown['key']}]", "reason": UNKNOWN_KEY_REASON}]
+    assert parked == [
+        {"entity": f"Analysis[{unknown['key']}]", "reason": UNKNOWN_KEY_REASON},
+        {"entity": f"CoordinateSet[{unknown['key']}]", "reason": UNKNOWN_KEY_REASON},
+    ]
     assert _entity(base_study_id, GAIN["key"])
 
 
@@ -2639,7 +2677,8 @@ def test_a_renamed_group_carrying_its_stable_id_keeps_its_entity_and_claims(sess
         (patients.id, "name", "patients"),
     ]
     assert set(before) <= set(_claim_rows([patients.id]))
-    assert summary["record"]["claims"]["entities"] == {"created": 0, "matched": 4}
+    # The study, the two groups, the analysis and the coordinate set that lists it.
+    assert summary["record"]["claims"]["entities"] == {"created": 0, "matched": 5}
     assert summary["record"]["claims"]["rename_candidates"] == []
     session.refresh(patients)
     assert (patients.identity, patients.stable_id) == (["patients", 0], renamed["stable_id"])
@@ -2816,7 +2855,9 @@ def test_a_new_analysis_carrying_a_known_entitys_stable_id_gets_one_of_its_own(s
     assert gain.stable_id == record["analyses"][1]["stable_id"]
     links = _links(config_id, base_study_id)
     assert (links["a0"], links["a1"]) == (gain.id, loss.id)
-    assert summary["record"]["claims"]["entities"] == {"created": 1, "matched": 2}
+    # Loss's analysis and its coordinate set are new; the study, Gain's analysis and its
+    # set match.
+    assert summary["record"]["claims"]["entities"] == {"created": 2, "matched": 3}
 
 
 def test_the_children_of_a_task_held_as_a_duplicate_are_held_too(session):

@@ -125,14 +125,17 @@ async def test_an_unmapped_analysis_needs_text_to_match_under_when_unmapped_text
     assert _matched_by(included, "medical_condition") == ["unmapped"]
 
 
+WM_KEY = "v3|group_by_condition|activation|hedtsk_n_back|active_condition|"
+
+
 async def test_an_unmapped_contrast_key_is_excluded_unless_included(auth_client, session):
     af.upload(SCHIZOPHRENIA, af.unmap_names(af.record(SCHIZOPHRENIA), "schizophrenia > BDp"))
     db.session.commit()
 
-    bare = await _query(auth_client, {"contrast": {"key": "working_memory_span"}})
+    bare = await _query(auth_client, {"contrast": {"key": WM_KEY + "patients>controls"}})
     included = await _query(
         auth_client,
-        {"contrast": {"key": {"ids": "working_memory_span", "when_unmapped": "include"}}},
+        {"contrast": {"key": {"ids": WM_KEY + "patients>controls", "when_unmapped": "include"}}},
     )
 
     assert _names(bare) == ["schizophrenia > control"]
@@ -141,37 +144,35 @@ async def test_an_unmapped_contrast_key_is_excluded_unless_included(auth_client,
     assert _matched_by(included, "contrast.key") == ["id", "unmapped"]
 
 
-async def test_an_id_matches_its_descendants_unless_told_not_to(auth_client, papers):
-    family = await _query(auth_client, {"contrast": {"set": "working_memory"}})
-    exact = await _query(
-        auth_client, {"contrast": {"set": {"ids": ["working_memory"], "descendants": False}}}
-    )
+async def test_a_task_id_matches_its_family_unless_told_not_to_and_a_key_has_no_family(
+    auth_client, papers
+):
     task_family = await _query(auth_client, {"task": {"ids": ["working_memory_span"]}})
     task_exact = await _query(
         auth_client, {"task": {"ids": ["working_memory_span"], "descendants": False}}
     )
-    key_family = await _query(auth_client, {"contrast": {"key": "reward_and_value_choice"}})
+    # A contrast key is matched whole: its task is not a parent of it.
+    key_part = await _query(auth_client, {"contrast": {"key": "hedtsk_n_back"}})
 
-    assert _names(family) == ["schizophrenia > control"]
-    assert _rows(exact) == []
     assert _papers(task_family, papers) == [CONDUCT, SCHIZOPHRENIA]
     assert _rows(task_exact) == []
-    assert _papers(key_family, papers) == [NICOTINE]
+    assert _rows(key_part) == []
 
 
-async def test_keys_and_sets_are_directional_terms(auth_client, papers):
-    as_stated = await _query(auth_client, {"contrast": {"set": "working_memory#1:reversed"}})
-    the_set_s_way = await _query(auth_client, {"contrast": {"set": "working_memory#1"}})
+async def test_a_key_names_its_direction_and_the_other_direction_is_another_key(
+    auth_client, papers
+):
+    as_stated = await _query(auth_client, {"contrast": {"key": WM_KEY + "patients>controls"}})
+    other_way = await _query(auth_client, {"contrast": {"key": WM_KEY + "controls>patients"}})
     either = await _query(
-        auth_client, {"contrast": {"set": ["working_memory#1", "working_memory#1:reversed"]}}
+        auth_client,
+        {"contrast": {"key": [WM_KEY + "patients>controls", WM_KEY + "controls>patients"]}},
     )
-    reversed_key = await _query(
-        auth_client, {"contrast": {"key": "working_memory_span|load:2|vs:load:0:reversed"}}
-    )
+    undirected = await _query(auth_client, {"contrast": {"key": WM_KEY + "none"}})
 
     assert _names(as_stated) == _names(either) == ["schizophrenia > control"]
-    assert _rows(the_set_s_way) == []
-    assert _rows(reversed_key) == []
+    assert _rows(other_way) == []
+    assert _names(undirected) == ["schizophrenia > BDp"]
 
 
 async def test_the_analysis_name_is_text(auth_client, papers):
@@ -245,8 +246,9 @@ async def test_invalid_queries_are_refused(auth_client, papers):
         "INVALID_VALUE"
     ]
     await _query(auth_client, {"or": [{"medical_condition": "schizophrenia"}]}, status=400)
-    # contrast.set has ids only, and a normalized criterion needs something to match.
-    await _query(auth_client, {"contrast": {"set": {"text": "2-back"}}}, status=400)
+    # contrast.key has ids only, and a normalized criterion needs something to match.
+    await _query(auth_client, {"contrast": {"key": {"text": "2-back"}}}, status=400)
+    await _query(auth_client, {"contrast": {"set": "working_memory#1"}}, status=400)
     await _query(auth_client, {"task": {"when_unmapped": "text"}}, status=400)
     await _query(auth_client, {"task": {"text": "n-back", "when_unmapped": "x"}}, status=400)
     await _query(auth_client, {"contrast": {"positive": {"bogus": True}}}, status=400)
@@ -274,20 +276,20 @@ async def test_criteria_combine_with_and_and_any_all_none(auth_client, papers):
     assert _names(both) == _names(both_ids) == ["schizophrenia > BDp"]
 
 
-async def test_contrast_sides_and_sets(auth_client, papers):
+async def test_contrast_sides_and_kind(auth_client, papers):
     load = await _query(auth_client, {"contrast": {"positive": "2-back", "negative": "0-back"}})
     reversed_ = await _query(auth_client, {"contrast": {"positive": "0-back"}})
-    by_set = await _query(auth_client, {"contrast": {"set": "working_memory#1:reversed"}})
-    by_key = await _query(
-        auth_client, {"contrast": {"key": "working_memory_span|load:2|vs:load:0"}}
-    )
+    by_kind = await _query(auth_client, {"contrast": {"kind": "group_by_condition"}})
+    by_direction = await _query(auth_client, {"contrast": {"direction": "patients>controls"}})
     between = await _query(auth_client, {"contrast": {"groups": "between"}})
     within = await _query(auth_client, {"contrast": {"groups": "within"}})
 
     assert _papers(load, papers) == [SCHIZOPHRENIA]
     assert _rows(reversed_) == []
-    assert _names(by_set) == ["schizophrenia > control"]
-    assert _names(by_key) == ["schizophrenia > BDp", "schizophrenia > control"]
+    assert _names(by_kind) == ["Group difference: immediate–delayed", "schizophrenia > BDp",
+                               "schizophrenia > control"]
+    assert _names(by_direction) == ["Group difference: immediate–delayed",
+                                    "schizophrenia > control"]
     assert _papers(between, papers) == [NICOTINE, SCHIZOPHRENIA]
     assert _papers(within, papers) == [CONDUCT]
 
@@ -393,15 +395,22 @@ async def test_a_side_s_timepoints_arms_and_facets(auth_client, side_papers):
         auth_client,
         {"contrast": {"positive": {"facet": "load:2"}, "negative": {"facet": "load:0"}}},
     )
-    against_a_control_state = await _query(
-        auth_client, {"contrast": {"negative": {"facet": {"any": ["control_state", "rest"]}}}}
+    # Both sides are task states: the kind is shared, not a difference.
+    task_state_on_a_side = await _query(
+        auth_client, {"contrast": {"positive": {"facet": "kind:task_state"}}}
+    )
+    both_task_states = await _query(
+        auth_client, {"contrast": {"shared": {"facet": "kind:task_state"}}}
     )
 
     assert _names(treated_after) == ["Positive FC"]
     assert _papers(after, side_papers) == sorted([DEPRESSION, SOCIAL_ANXIETY])
     assert _names(reappraisal) == ["Inverse FC", "Positive FC"]
     assert _papers(high_load, side_papers) == [SCHIZOPHRENIA]
-    assert _papers(against_a_control_state, side_papers) == [CONDUCT]
+    assert _papers(task_state_on_a_side, side_papers) == []
+    assert _papers(both_task_states, side_papers) == sorted(
+        [NICOTINE, SCHIZOPHRENIA, SOCIAL_ANXIETY]
+    )
 
 
 async def test_what_an_analysis_links_to_is_queryable(auth_client, side_papers):
@@ -468,12 +477,18 @@ async def test_a_side_s_text_is_shorthand_for_its_name(auth_client, papers):
 
 
 async def test_terms_list_each_side_s_facets(auth_client, papers):
-    resp = await auth_client.get("/api/analysis-terms/?field=contrast_negative_facet")
+    negative = await auth_client.get("/api/analysis-terms/?field=contrast_negative_facet")
+    shared = await auth_client.get("/api/analysis-terms/?field=contrast_shared_facet")
 
-    assert resp.status_code == 200, resp.json()
-    by_value = {row["value"]: row for row in resp.json()["results"]}
+    assert negative.status_code == shared.status_code == 200, negative.json()
+    by_value = {row["value"]: row for row in negative.json()["results"]}
     assert (by_value["load:0"]["analyses"], by_value["load:0"]["base_studies"]) == (2, 1)
-    assert by_value["control_state"]["base_studies"] == 1
+    # Only the conduct-disorder paper's analysis has a task state against a control state
+    # (vigilance above SWM); in every other comparison both conditions are task states, so
+    # the kind is shared and on neither side alone.
+    task_state = by_value["kind:task_state"]
+    assert (task_state["analyses"], task_state["base_studies"]) == (1, 1)
+    assert {row["value"] for row in shared.json()["results"]} >= {"kind:task_state"}
 
 
 async def test_when_silent_decides_the_analyses_a_record_says_nothing_about(
@@ -780,7 +795,11 @@ def _paths(schema, schemas, prefix=()):
     """Every leaf property path of ``schema``, through refs, oneOf objects and nesting."""
     if "$ref" in schema:
         name = schema["$ref"].rsplit("/", 1)[-1]
-        if name in ("analysis-query-contrast-side", "analysis-features"):
+        if name in (
+            "analysis-query-contrast-side",
+            "analysis-query-contrast-shared",
+            "analysis-features",
+        ):
             return _paths(schemas[name], schemas, prefix)
         return {prefix}
     for option in schema.get("oneOf", []):
@@ -943,13 +962,12 @@ async def test_terms_list_values_with_counts(auth_client, papers):
         },
     ]
     assert [r["value"] for r in found.json()["results"]] == ["hedtsk_n_back"]
-    sets = await auth_client.get("/api/analysis-terms/?field=contrast_set&search=back")
-    assert [(r["value"], r["label"], r["parent"]) for r in sets.json()["results"]] == [
-        ("working_memory#1:reversed", "0-back > 2-back", "working_memory")
-    ]
+    sets = await auth_client.get("/api/analysis-terms/?field=contrast_set")
+    assert sets.status_code == 400
     families = await auth_client.get("/api/analysis-terms/?field=task_family")
     under = await auth_client.get("/api/analysis-terms/?field=task&parent=working_memory_span")
-    keys = await auth_client.get("/api/analysis-terms/?field=contrast_key&search=load")
+    keys = await auth_client.get("/api/analysis-terms/?field=contrast_key&search=n_back")
+    kinds = await auth_client.get("/api/analysis-terms/?field=contrast_kind")
     assert [(r["value"], r["children"]) for r in families.json()["results"]] == [
         ("working_memory_span", ["hedtsk_n_back", "tct_self_ordered_search"]),
         ("reward_and_value_choice", ["hedtsk_monetary_incentive_delay"]),
@@ -958,8 +976,15 @@ async def test_terms_list_values_with_counts(auth_client, papers):
         "hedtsk_n_back",
         "tct_self_ordered_search",
     ]
-    assert [(r["value"], r["analyses"]) for r in keys.json()["results"]] == [
-        ("working_memory_span|load:2|vs:load:0", 2)
+    # A key has no label, parent or children.
+    found = keys.json()["results"]
+    assert [(r["value"], r["label"], r["parent"], r["analyses"]) for r in found] == [
+        (WM_KEY + "none", WM_KEY + "none", None, 1),
+        (WM_KEY + "patients>controls", WM_KEY + "patients>controls", None, 1),
+    ]
+    assert [(r["value"], r["analyses"]) for r in kinds.json()["results"]] == [
+        ("group_by_condition", 3),
+        ("condition_vs_condition", 2),
     ]
     by_label = await auth_client.get("/api/analysis-terms/?field=medical_condition&search=bipolar")
     scopes = await auth_client.get("/api/analysis-terms/?field=spatial_scope")
@@ -1015,7 +1040,10 @@ async def test_a_query_becomes_a_studyset_and_an_annotation_column(auth_client, 
             "medical_condition": "Conduct disorder in 12 participants: 7 mild and 5 moderate",
             "task": "Self-Ordered Spatial Search (CANTAB SWM)",
             "contrast": "vigilance > SWM",
-            "contrast_key": "working_memory_span|concreteness:abstract|control_state",
+            "contrast_key": (
+                "v3|condition_vs_condition|activation|tct_self_ordered_search|"
+                "active_condition|none"
+            ),
             "n": 72,
         }
     ]
@@ -1031,7 +1059,10 @@ async def test_a_query_becomes_a_studyset_and_an_annotation_column(auth_client, 
     frozen = body["metadata"]["analysis_queries"]["included"]
     assert frozen["analysis_ids"] == sorted(a for a, note in notes.items() if note["included"])
     assert frozen["query"]["spatial_scope"] == {"any": ["whole_brain"], "when_silent": "exclude"}
-    assert frozen["mapping_tools"] == ["fixture: ns-pond build rows (astra_records.json)"]
+    assert frozen["mapping_tools"] == [
+        "fixture: ns-pond build rows (astra_records.json)",
+        "ingestion_workflow.normalization.contrasts",
+    ]
     assert "frozen_at" in frozen
 
 

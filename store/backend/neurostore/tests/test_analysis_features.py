@@ -7,12 +7,16 @@ from alembic.migration import MigrationContext
 
 from neurostore import service_migrations
 from neurostore.database import db
-from neurostore.ingest.analysis_features import backfill_analysis_features, record_features
+from neurostore.ingest.analysis_features import (
+    DIRECTIONS,
+    backfill_analysis_features,
+    record_features,
+)
 from neurostore.ingest.study_schema import STUDY_SOURCE, ingest_upload
 from neurostore.models import Analysis, AnalysisFeature, AnalysisTerm, BaseStudy, Study
 from neurostore.models.data import NORMALIZED_FEATURES
 from neurostore.services.base_study_metadata_enrichment import merge_base_study
-from neurostore.study_schema_tools import schema_errors
+from neurostore.study_schema_tools import record_analysis_keys, schema_errors
 from neurostore.tests import analysis_fixtures as af
 from neurostore.tests import study_schema_fixtures as fx
 
@@ -36,7 +40,9 @@ def _by_name(name):
     document = af.record(name)
     features = record_features(document)
     names = {
-        a["source_table_analysis"]["value"]: a["name"]["value"] for a in document["analyses"]
+        key: analysis["name"]["value"]
+        for analysis, keys in record_analysis_keys(document)
+        for key in keys
     }
     return {names[key]: row for key, row in features.items()}
 
@@ -105,32 +111,17 @@ def test_measure_task_and_contrast_resolve_through_their_ids():
     # Cells name their level; the level's conditions add their own names.
     assert row["contrast_positive"] == "schizophrenia | 2-back"
     assert row["contrast_negative"] == "control | 0-back"
-    assert row["contrast_key_ids"] == ["working_memory_span|load:2|vs:load:0"]
-    # The analysis states the set's contrast the other way round.
-    assert row["contrast_set_ids"] == ["working_memory#1:reversed"]
-    assert row["display"]["contrast_set"] == ["working_memory#1:reversed"]
+    assert row["contrast_key_ids"] == [
+        "v3|group_by_condition|activation|hedtsk_n_back|active_condition|patients>controls"
+    ]
+    assert row["display"]["contrast_key"] == row["contrast_key_ids"]
 
 
-def test_ancestors_add_a_task_or_contrast_s_family():
+def test_ancestors_add_a_task_s_family_and_a_contrast_key_has_none():
     row = _by_name("ya2RC6UYbibC")["schizophrenia > control"]
 
     assert row["task_ancestor_ids"] == ["hedtsk_n_back", "working_memory_span"]
-    assert row["contrast_key_ancestor_ids"] == [
-        "working_memory_span|load:2|vs:load:0",
-        "working_memory_span",
-    ]
-    assert row["contrast_set_ancestor_ids"] == ["working_memory#1:reversed", "working_memory"]
-
-
-def test_a_key_whose_sign_is_negative_is_the_reversed_term():
-    document = af.record("ya2RC6UYbibC")
-    for analysis in document["analyses"]:
-        for entry in analysis["name"]["normalized"]:
-            if entry["vocabulary"] == "astra contrast key":
-                entry["method"] = "reversed; sign -1"
-    row = next(iter(record_features(document).values()))
-
-    assert row["contrast_key_ids"] == ["working_memory_span|load:2|vs:load:0:reversed"]
+    assert "contrast_key_ancestor_ids" not in row
 
 
 def test_roles_qualify_the_medical_condition_ids():
@@ -149,42 +140,19 @@ def test_roles_qualify_the_medical_condition_ids():
     ]
 
 
-def test_a_set_takes_the_orientation_of_its_own_fit():
-    document = af.record("ya2RC6UYbibC")
-    name = document["analyses"][0]["name"]
-    name["normalized"] += [
-        {
-            "vocabulary": "ns-pond contrast set fit-111111111111",
-            "status": "mapped",
-            "value": "working_memory#7",
-            "label": "2-back > 0-back",
-            "mapping_tool": "fixture",
-        },
-        {
-            "vocabulary": "ns-pond contrast set orientation fit-111111111111",
-            "status": "mapped",
-            "value": "same",
-            "mapping_tool": "fixture",
-        },
-    ]
-    row = record_features(document)[af.keys_of(document)[0]]
-
-    assert row["contrast_set_ids"] == ["working_memory#1:reversed", "working_memory#7"]
-
-
 def test_a_role_given_to_one_head_stays_with_that_head():
     document = af.record("ya2RC6UYbibC")
     group = next(
         g for g in document["groups"] if g["medical_condition"]["value"] == ["schizophrenia"]
     )
     group["medical_condition"]["normalized"] = [
-        {"vocabulary": "MONDO", "status": "mapped", "value": "MONDO:1", "item": 0,
+        {"vocabulary": "mondo", "status": "mapped", "value": "MONDO:1", "item": 0,
          "head": "schizophrenia", "mapping_tool": "fixture"},
-        {"vocabulary": "MONDO", "status": "mapped", "value": "MONDO:2", "item": 0,
+        {"vocabulary": "mondo", "status": "mapped", "value": "MONDO:2", "item": 0,
          "head": "depression", "mapping_tool": "fixture"},
-        {"vocabulary": "astra medical role", "status": "mapped", "value": "primary",
+        {"vocabulary": "medical_role", "status": "mapped", "value": "primary",
          "item": 0, "head": "schizophrenia", "mapping_tool": "fixture"},
-        {"vocabulary": "astra medical role", "status": "mapped", "value": "comorbid",
+        {"vocabulary": "medical_role", "status": "mapped", "value": "comorbid",
          "item": 0, "mapping_tool": "fixture"},
     ]
     rows = {row["display"]["name"]: row for row in record_features(document).values()}
@@ -199,14 +167,14 @@ def test_an_item_is_silent_only_when_every_reading_of_it_is_an_absence():
     document = af.record("6SKTGteXbbBs")
     smokers = next(g for g in document["groups"] if g["is_healthy"]["value"] is False)
     smokers["medical_condition"]["normalized"] = [
-        {"vocabulary": "MONDO", "status": "unmapped", "item": 0, "head": "nicotine",
+        {"vocabulary": "mondo", "status": "unmapped", "item": 0, "head": "nicotine",
          "mapping_tool": "fixture"},
-        {"vocabulary": "MONDO", "status": "absent", "item": 0, "head": "no history",
+        {"vocabulary": "mondo", "status": "absent", "item": 0, "head": "no history",
          "mapping_tool": "fixture"},
     ]
     task = document["tasks"][0]
     task["name"]["normalized"] = [
-        {"vocabulary": "astra canonical task", "status": "absent", "mapping_tool": "fixture"}
+        {"vocabulary": "canonical_task", "status": "absent", "mapping_tool": "fixture"}
     ]
     row = record_features(document)[af.keys_of(document)[0]]
 
@@ -216,22 +184,11 @@ def test_an_item_is_silent_only_when_every_reading_of_it_is_an_absence():
     assert row["task_unmapped"] is None
 
 
-def test_a_contrast_key_s_family_is_what_comes_before_its_first_bar():
-    document = af.record("ya2RC6UYbibC")
-    for analysis in document["analyses"]:
-        for entry in analysis["name"]["normalized"]:
-            if entry["vocabulary"] == "astra contrast key":
-                entry["value"] = "working_memory_span|load:#2|vs:load:0"
-    row = record_features(document)[af.keys_of(document)[0]]
-
-    assert row["contrast_key_ancestor_ids"][-1] == "working_memory_span"
-
-
 def test_a_record_that_does_not_name_a_term_s_parent_keeps_the_known_one(session):
     af.upload("ya2RC6UYbibC")
     document = af.record("6SKTGteXbbBs")
     document["tasks"][0]["name"]["normalized"] = [
-        {"vocabulary": "astra canonical task", "status": "mapped", "value": "hedtsk_n_back",
+        {"vocabulary": "canonical_task", "status": "mapped", "value": "hedtsk_n_back",
          "label": "N-Back Task", "mapping_tool": "fixture"}
     ]
     af.upload("6SKTGteXbbBs", document)
@@ -303,71 +260,227 @@ def test_each_side_has_its_levels_arms_and_timepoints():
     }
 
 
-def test_each_side_has_its_contrast_keys_facets():
-    rows = _by_name("ya2RC6UYbibC")
-    conduct = _by_name("AhxosLhYA5YG")
-    regulation = _by_name("myhy8yAbQrAV")["Positive FC"]
+DRUG_CUES, FACE_TASKS, FACE_NAMES = "f44v5izko2g7", "iqk25uuf2n4q", "rt6fpkkljjzk"
+IMMEDIATE = "Subliminal drug cue > neutral cue (amphetamine users)"
 
-    assert _sides(rows["schizophrenia > control"], "facets") == {
-        "facets": (["load:2"], ["load:0"])
+
+def _condition(name, kind, atoms):
+    return {"name": name, "kind": kind, "atoms": atoms}
+
+
+def _cell(sign, term, level, label=None, **carried):
+    return {
+        "sign": sign,
+        "term": term,
+        "term_type": "categorical",
+        "level": level,
+        "label": label,
+        "conditions": [],
+        "groups": [],
+        "timepoints": [],
+        "arms": [],
+        "regions": [],
+        "covariate": None,
+        **carried,
     }
-    assert _sides(regulation, "facets") == {
-        "facets": (["regulation:reappraise"], ["referent:self"])
+
+
+def test_a_comparison_keeps_its_cells_and_puts_each_atom_on_the_side_that_differs():
+    row = _by_name(DRUG_CUES)[IMMEDIATE]
+
+    assert row["display"]["contrast_cells"] == [
+        _cell(
+            "positive",
+            "cue condition",
+            "active with immediate mask",
+            "Subliminal drug cue",
+            conditions=[
+                _condition(
+                    "active with immediate mask",
+                    "task_state",
+                    ["stimulus:drug_cue", "delay:immediate"],
+                )
+            ],
+        ),
+        _cell(
+            "negative",
+            "cue condition",
+            "neutral with immediate mask",
+            "neutral cue",
+            conditions=[
+                _condition(
+                    "neutral with immediate mask",
+                    "control_state",
+                    ["stimulus:nonfood", "delay:immediate"],
+                )
+            ],
+        ),
+    ]
+    # The delay is on both sides: shared, not a difference.
+    assert row["contrast_positive_facets"] == ["stimulus:drug_cue", "kind:task_state"]
+    assert row["contrast_negative_facets"] == ["stimulus:nonfood", "kind:control_state"]
+    assert row["contrast_shared_facets"] == ["delay:immediate"]
+    assert (row["contrast_kind"], row["contrast_direction"]) == (
+        "condition_vs_condition",
+        "none",
+    )
+    assert (row["contrast_measure"], row["contrast_baseline_type"]) == (
+        "activation",
+        "low_level_control",
+    )
+    assert row["contrast_key_ids"] == [
+        "v3|condition_vs_condition|activation|tct_cue_reactivity|low_level_control|none"
+    ]
+
+
+def test_an_interaction_keeps_which_term_each_side_pairs_with():
+    row = _by_name(DRUG_CUES)["Naltrexone > placebo (amphetamine users)"]
+    cells = row["display"]["contrast_cells"]
+
+    assert [(c["sign"], c["term"], c["level"]) for c in cells] == [
+        ("positive", "treatment", "naltrexone"),
+        ("negative", "treatment", "placebo"),
+        ("positive", "cue condition", "active with immediate mask"),
+        ("negative", "cue condition", "neutral with immediate mask"),
+    ]
+    # The arms are carried by the treatment levels, the conditions by the cue levels.
+    assert [(c["arms"], [x["name"] for x in c["conditions"]]) for c in cells] == [
+        (["pharmacological"], []),
+        (["placebo"], []),
+        ([], ["active with immediate mask"]),
+        ([], ["neutral with immediate mask"]),
+    ]
+    assert row["contrast_kind"] == "condition_interaction"
+    assert row["contrast_positive_facets"] == ["stimulus:drug_cue", "kind:task_state"]
+    assert _sides(row, "arm_kinds") == {"arm_kinds": (["pharmacological"], ["placebo"])}
+
+
+def test_a_group_s_cell_carries_its_health_and_medical_condition():
+    document = af.record(DRUG_CUES)
+    patients, controls = document["groups"]
+    term = {
+        "local_id": "trm_cohort",
+        "name": fx.extracted("cohort"),
+        "type": fx.extracted("categorical"),
+        "levels": [
+            {"level": fx.extracted("users"), "groups": [patients["local_id"]]},
+            {"level": fx.extracted("controls"), "groups": [controls["local_id"]]},
+        ],
     }
-    # A baseline of kinds is its kinds.
-    assert [_sides(row, "facets")["facets"] for row in conduct.values()] == [
-        (["concreteness:abstract"], ["control_state"])
-    ] * len(conduct)
+    document["model_estimations"][0]["terms"].append(term)
+    analysis = next(a for a in document["analyses"] if a["name"]["value"] == IMMEDIATE)
+    analysis["effect"]["cells"] += [
+        {"term": "trm_cohort", "level": fx.extracted(level), "direction": fx.extracted(sign)}
+        for level, sign in (("users", "positive"), ("controls", "negative"))
+    ]
+    row = {r["display"]["name"]: r for r in record_features(document).values()}[IMMEDIATE]
+    users, healthy = row["display"]["contrast_cells"][2:]
+
+    assert users["groups"] == [
+        {
+            "name": "Amphetamine users",
+            "healthy": False,
+            # The labels of the terms mapped; the wording of the unmapped items is not shown
+            # beside them.
+            "medical_condition": [
+                "viral hepatitis",
+                "Liver Disease",
+                "nicotine dependence",
+                "Tobacco Use Disorder",
+            ],
+        }
+    ]
+    assert healthy["groups"] == [
+        {"name": "Healthy controls", "healthy": True, "medical_condition": []}
+    ]
+    assert _sides(row, "has_patients", "has_healthy") == {
+        "has_patients": (True, False),
+        "has_healthy": (False, True),
+    }
 
 
-def test_a_key_s_facets_are_its_atoms_or_its_wording_and_a_reversed_key_swaps_them():
-    def sides(*keys):
-        document = af.record("ya2RC6UYbibC")
-        for analysis in document["analyses"]:
-            name = analysis["name"]
-            name["normalized"] = [
-                e for e in name["normalized"] if e["vocabulary"] != "astra contrast key"
-            ] + [
-                {"vocabulary": "astra contrast key", "status": "mapped", "value": key,
-                 "method": method, "mapping_tool": "fixture"}
-                for key, method in keys
-            ]
-        return _sides(next(iter(record_features(document).values())), "facets")["facets"]
+def test_a_baseline_above_a_task_has_the_baseline_on_the_positive_side():
+    document = af.record(FACE_TASKS)
+    document["analyses"] = [
+        a for a in document["analyses"] if a["name"]["value"] == "sgACC (GC)"
+    ]
+    (row,) = record_features(document).values()
 
-    # Keys as ns-pond wrote them on staging's records.
-    assert sides(
-        (
-            "oddball_and_vigilance|memory_outcome:remembered;stimulus:music,valence:positive"
-            "|vs:memory_outcome:forgotten;stimulus:music",
-            "neither; sign +1",
+    assert [(c["sign"], c["level"]) for c in row["display"]["contrast_cells"]] == [
+        ("negative", "Faces"),
+        ("positive", "fixation"),
+    ]
+    assert row["contrast_positive_facets"] == ["kind:fixation"]
+    assert row["contrast_negative_facets"] == ["kind:task_state"]
+    assert row["contrast_shared_facets"] is None
+    assert (row["contrast_kind"], row["contrast_direction"], row["contrast_baseline_type"]) == (
+        "condition_vs_baseline",
+        "baseline>task",
+        "fixation",
+    )
+
+
+def test_a_correlation_has_a_covariate_and_no_facets():
+    rows = _by_name(FACE_NAMES)
+    row = rows[
+        "positive relation between GLx/NAA difference score and mPFC\u2013thalamic connectivity "
+        "(ventral anterior nuclei)"
+    ]
+
+    assert row["display"]["contrast_cells"] == [
+        _cell(
+            "positive",
+            "GLx/NAA difference scores",
+            None,
+            term_type="continuous",
+            covariate="GLx/NAA difference scores",
         )
-    ) == (
-        ["memory_outcome:remembered", "stimulus:music", "valence:positive"],
-        ["memory_outcome:forgotten", "stimulus:music"],
+    ]
+    assert (row["contrast_kind"], row["contrast_direction"], row["contrast_measure"]) == (
+        "correlation",
+        "positive",
+        "connectivity:ppi",
     )
-    assert sides(("motor_performance|~lip licking|fixation", "target>baseline; sign +1")) == (
-        ["~lip licking"],
-        ["fixation"],
-    )
-    assert sides(("motor_performance|~prediction|-", "one_sided; sign +1")) == (
-        ["~prediction"],
-        None,
-    )
-    assert sides(
-        ("perceptual_judgment|engagement:active|vs:engagement:passive", "reversed; sign -1")
-    ) == (["engagement:passive"], ["engagement:active"])
-    assert sides(
-        ("language|stimulus:words|fixation+rest", "target>baseline; sign +1"),
-        ("language|~reading|?", "target>baseline; sign +1"),
-    ) == (["stimulus:words", "~reading"], ["fixation", "rest"])
+    assert row["contrast_positive_facets"] is None and row["contrast_shared_facets"] is None
+
+
+def test_a_cell_held_fixed_is_in_the_cells_and_on_neither_side():
+    document = af.record(DRUG_CUES)
+    analysis = next(a for a in document["analyses"] if a["name"]["value"] == IMMEDIATE)
+    held = analysis["effect"]["cells"][1]
+    held["direction"]["value"] = "held"
+    row = {r["display"]["name"]: r for r in record_features(document).values()}[IMMEDIATE]
+
+    assert [c["sign"] for c in row["display"]["contrast_cells"]] == ["positive", None]
+    assert row["contrast_negative_facets"] is None
+    assert row["contrast_shared_facets"] is None
+    assert row["contrast_positive_facets"] == [
+        "stimulus:drug_cue",
+        "delay:immediate",
+        "kind:task_state",
+    ]
+
+
+def test_every_contrast_direction_has_an_inverse_that_inverts_back():
+    from study_schema.vocabularies import vocabulary
+
+    assert set(DIRECTIONS) == set(vocabulary("contrast_direction").values)
+    assert all(DIRECTIONS[DIRECTIONS[direction]] == direction for direction in DIRECTIONS)
+
+
+def test_an_analysis_no_coordinate_set_lists_has_no_key_and_no_row():
+    document = af.record(FACE_TASKS)
+    features = record_features(document)
+    listed = {a["name"]["value"] for a, keys in record_analysis_keys(document) if keys}
+
+    assert "Control region (GC)" not in listed
+    assert {row["display"]["name"] for row in features.values()} <= listed
 
 
 def test_rows_list_their_terms_with_labels_and_parents():
     row = _by_name("ya2RC6UYbibC")["schizophrenia > control"]
 
     assert sorted(row["terms"]) == [
-        ("contrast_key", "working_memory_span|load:2|vs:load:0", None, "working_memory_span"),
-        ("contrast_set", "working_memory#1:reversed", "0-back > 2-back", "working_memory"),
         ("medical_condition", "MONDO:0005090", "schizophrenia", None),
         ("task", "hedtsk_n_back", "N-Back Task", "working_memory_span"),
         ("task_family", "working_memory_span", "working_memory_span", None),
@@ -378,15 +491,15 @@ def test_rows_list_their_terms_with_labels_and_parents():
 def test_unmapped_is_a_stated_feature_nothing_in_which_mapped():
     mapped = _by_name("ya2RC6UYbibC")["schizophrenia > control"]
     unmapped = _by_name("6SKTGteXbbBs")["Immediate–delayed"]
-    no_set = next(iter(record_features(af.unmap_names(af.record("6SKTGteXbbBs"))).values()))
+    no_key = next(iter(record_features(af.unmap_names(af.record("6SKTGteXbbBs"))).values()))
 
     assert mapped["medical_condition_unmapped"] is False
     assert unmapped["medical_condition_unmapped"] is True
     assert unmapped["task_unmapped"] is False
     assert unmapped["contrast_key_unmapped"] is False
-    # No set normalizer placed or failed to place it: silent.
-    assert unmapped["contrast_set_unmapped"] is None
-    assert no_set["contrast_key_unmapped"] is True and no_set["contrast_key_ids"] is None
+    assert no_key["contrast_key_unmapped"] is True and no_key["contrast_key_ids"] is None
+    # A contrast the normalizer did not read has no kind or direction.
+    assert (no_key["contrast_kind"], no_key["contrast_direction"]) == (None, None)
 
 
 def test_rows_name_the_normalizers_their_ids_came_from():
@@ -395,6 +508,7 @@ def test_rows_name_the_normalizers_their_ids_came_from():
     assert row["mapping_tools"] == [
         "fixture: hand-mapped",
         "fixture: ns-pond build rows (astra_records.json)",
+        "ingestion_workflow.normalization.contrasts",
     ]
 
 
@@ -402,7 +516,7 @@ def test_design_and_scope_come_from_the_record():
     row = _by_name("6SKTGteXbbBs")["Group difference: immediate–delayed"]
 
     assert row["spatial_scope"] == "whole_brain"
-    assert row["effect_kind"] == "interaction"
+    assert row["contrast_kind"] == "group_by_condition"
     assert row["assignment_structure"] == "observational_cohorts"
     assert row["allocation"] == "not_applicable"
     assert row["blinding"] is None
@@ -528,12 +642,13 @@ def test_connectivity_regions_coordinate_sets_and_task_details():
     assert patients["display"]["regions.name"] == ["DMN", "SN", "DAN"]
     assert patients["region_atlas_text"] == "shirer et al., 2012 network templates"
     assert patients["region_types"] == ["network"]
-    # Coordinate sets that name the analysis; the depression paper's anchors name none.
+    # Coordinate sets that list the analysis. The depression paper's analyses were linked
+    # to their sets by `source_table_analysis`, and those sets are anchors.
     assert (treated["coordinate_roles"], treated["result_kinds"]) == (
         ["result"],
         ["connectivity"],
     )
-    assert patients["coordinate_roles"] is None
+    assert patients["coordinate_roles"] == ["anchor"]
     assert treated["response_modalities"] == ["covert_response"]
     assert treated["design_types"] == ["event_related"]
     assert patients["stimulus_text"] is None
@@ -572,7 +687,9 @@ def test_a_new_parse_version_drops_the_rows_of_the_analyses_it_moves_to_history(
     summary = ingest_upload(body)
     kept, dropped = body["coordinate_parse"]["analyses"]
     names = {
-        a["source_table_analysis"]["value"]: a["name"]["value"] for a in body["record"]["analyses"]
+        key: analysis["name"]["value"]
+        for analysis, keys in record_analysis_keys(body["record"])
+        for key in keys
     }
 
     ingest_upload({"coordinate_parse": fx.parse([kept], pmid=af.PMIDS["6SKTGteXbbBs"])})
@@ -632,16 +749,25 @@ def _upload_split(entries):
     original, inverse = _split_pair()
     document = af.record("ya2RC6UYbibC")
     keys = {"original": original["key"], "inverse": inverse["key"]}
-    document["analyses"] = [
-        {**document["analyses"][0], "source_table_analysis": fx.extracted(keys[half])}
-        for half in entries
+    document["analyses"] = [document["analyses"][0]]
+    document["coordinate_sets"] = [
+        {**document["coordinate_sets"][0], "local_id": keys["original"]}
     ]
     if len(entries) == 2:
-        document["analyses"][1] = {
-            **document["analyses"][1],
-            "local_id": "a_inverse",
-            "name": fx.extracted("control > schizophrenia, as extracted"),
-        }
+        document["analyses"].append(
+            {
+                **document["analyses"][0],
+                "local_id": "a_inverse",
+                "name": fx.extracted("control > schizophrenia, as extracted"),
+            }
+        )
+        document["coordinate_sets"].append(
+            {
+                **document["coordinate_sets"][0],
+                "local_id": keys["inverse"],
+                "analyses": ["a_inverse"],
+            }
+        )
     summary = ingest_upload(
         {"coordinate_parse": fx.parse([original, inverse], pmid="20000009"), "record": document}
     )
@@ -665,8 +791,6 @@ def test_the_inverse_half_of_a_sign_split_takes_its_original_reversed(session):
         original.contrast_negative,
         original.contrast_positive,
     )
-    assert original.contrast_set_ids == ["working_memory#1:reversed"]
-    assert inverse.contrast_set_ids == ["working_memory#1"]
     assert (inverse.contrast_positive_has_healthy, inverse.contrast_negative_has_patients) == (
         True,
         True,
@@ -677,13 +801,36 @@ def test_the_inverse_half_of_a_sign_split_takes_its_original_reversed(session):
         ["load:0"],
         ["load:2"],
     )
-    assert inverse.contrast_key_ids == ["working_memory_span|load:2|vs:load:0:reversed"]
-    assert inverse.contrast_key_ancestor_ids[-1] == "working_memory_span"
-    labels = {(t.term, t.label) for t in AnalysisTerm.query.filter_by(field="contrast_set")}
-    assert labels == {
-        ("working_memory#1", "2-back > 0-back"),
-        ("working_memory#1:reversed", "0-back > 2-back"),
-    }
+    assert inverse.contrast_shared_facets == original.contrast_shared_facets == ["kind:task_state"]
+    # The direction, in the row and in its key, is the original's inverse; the rest of the key
+    # and the kind are the same.
+    assert (original.contrast_direction, inverse.contrast_direction) == (
+        "patients>controls",
+        "controls>patients",
+    )
+    assert original.contrast_key_ids == [
+        "v3|group_by_condition|activation|hedtsk_n_back|active_condition|patients>controls"
+    ]
+    assert inverse.contrast_key_ids == [
+        "v3|group_by_condition|activation|hedtsk_n_back|active_condition|controls>patients"
+    ]
+    assert inverse.contrast_kind == original.contrast_kind == "group_by_condition"
+    # Its cells swap sides: a group's, then a condition's.
+    swapped = lambda row: [  # noqa: E731
+        (c["sign"], c["level"]) for c in row.display_row.display["contrast_cells"]
+    ]
+    assert swapped(original) == [
+        ("positive", "SZ"),
+        ("negative", "NC"),
+        ("positive", "2-back"),
+        ("negative", "0-back"),
+    ]
+    assert swapped(inverse) == [
+        ("negative", "SZ"),
+        ("positive", "NC"),
+        ("negative", "2-back"),
+        ("positive", "0-back"),
+    ]
 
 
 def test_an_inverse_half_the_record_describes_keeps_its_own_entry(session):
@@ -812,6 +959,53 @@ def test_the_record_details_migration_adds_their_columns_and_its_downgrade_drops
         assert len(columns()) == 4
         # Rows written before it are silent on them until the backfill.
         assert {row.height_threshold for row in AnalysisFeature.query} == {None}
+        session.remove()
+    finally:
+        service_migrations.upgrade("heads")
+
+
+#: The head before the contrast-cells migration.
+BEFORE_CONTRAST_CELLS_REVISION = "a88cb14fb489"
+
+
+def test_the_contrast_cells_migration_swaps_the_contrast_columns_and_clears_what_they_meant(
+    session,
+):
+    af.upload("ya2RC6UYbibC")
+    session.commit()
+    session.remove()
+    new = {"contrast_kind", "contrast_direction", "contrast_shared_facets"}
+    old = {"effect_kind", "contrast_set_ids", "contrast_key_ancestor_ids"}
+
+    def columns():
+        found = {c["name"] for c in sa.inspect(session.bind).get_columns("analysis_features")}
+        return found & new, found & old
+
+    try:
+        service_migrations.downgrade(BEFORE_CONTRAST_CELLS_REVISION)
+        assert columns() == (set(), old)
+        session.execute(
+            sa.text(
+                "UPDATE analysis_features SET contrast_key_ids = ARRAY['fam|a|vs:b'],"
+                " contrast_positive_facets = ARRAY['a'], effect_kind = 'contrast'"
+            )
+        )
+        session.execute(
+            sa.text(
+                "INSERT INTO analysis_terms (field, term) VALUES ('contrast_set', 'x#1'),"
+                " ('contrast_key', 'fam|a|vs:b'), ('task', 't')"
+            )
+        )
+        session.commit()
+        session.remove()
+        service_migrations.upgrade("heads")
+        assert columns() == (new, set())
+        rows = AnalysisFeature.query.all()
+        assert rows
+        assert {row.contrast_key_ids for row in rows} == {None}
+        assert {row.contrast_positive_facets for row in rows} == {None}
+        kept = AnalysisTerm.query.filter(AnalysisTerm.term.in_(["t", "x#1"]))
+        assert {t.field for t in kept} == {"task"}
         session.remove()
     finally:
         service_migrations.upgrade("heads")

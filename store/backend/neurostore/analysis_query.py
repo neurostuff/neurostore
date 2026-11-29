@@ -9,21 +9,24 @@ Text criteria match whole words, case-insensitively; `*` matches any run of char
 `?` one character, within one item, and a pattern needs three consecutive letters or
 digits so that the trigram index can serve it.
 
-A normalized criterion (medical_condition, task, contrast.key, contrast.set) takes `ids`,
-the terms a normalizer mapped the record's wording to, and `text`, a pattern over that
-wording and the terms' labels; given both, either may match. An id matches its
-descendants (a task family its tasks, a family its contrast keys and sets) unless
-`descendants` is false. `when_unmapped` decides the analyses whose record states the
-feature but maps none of it: `exclude` (the default), `include`, or `text`, matching them
-by their wording alone. Contrast keys and sets have ids only, and are directional: a term
-with `:reversed` is the opposite direction. medical_condition's `role` (primary, comorbid,
-none) narrows its ids to the items with that role. A bare value is `text`, or `ids` where
-the field has no text.
+A normalized criterion (medical_condition, task, contrast.key) takes `ids`, the terms a
+normalizer mapped the record's wording to, and `text`, a pattern over that wording and the
+terms' labels; given both, either may match. An id matches its descendants (a task family
+its tasks) unless `descendants` is false. `when_unmapped` decides the analyses whose record
+states the feature but maps none of it: `exclude` (the default), `include`, or `text`,
+matching them by their wording alone. The contrast key (study_schema's `contrast_identity`,
+`v3|kind|measure|task|baseline type|direction`) has ids only and no hierarchy.
+medical_condition's `role` (primary, comorbid, none) narrows its ids to the items with that
+role. A bare value is `text`, or `ids` where the field has no text.
 
+`contrast.kind`, `contrast.measure`, `contrast.baseline_type` and `contrast.direction` are
+the record's normalized contrast kind, measure, baseline type and direction.
 `contrast.positive` and `contrast.negative` take criteria on one side of the contrast: its
 names (`name`, the text of the side's cell levels and conditions), its groups' health and
 medical conditions, its timepoints' relation to the intervention, its arms' kinds, and its
-contrast keys' facets. A text criterion in their place is shorthand for its `name`.
+facets: the condition atoms and kinds its cells carry and the other side's do not.
+`contrast.shared.facet` takes those both sides carry. A text criterion in place of a side
+is shorthand for its `name`.
 
 `run_query` returns the canonical query, how many studies and analyses it selects, and a
 page of the selected studies (all of them when `paginate` is false), each with its selected
@@ -39,6 +42,8 @@ from itertools import groupby
 
 import orjson
 import sqlalchemy as sa
+
+from study_schema.vocabularies import vocabulary
 
 from neurostore.analysis_vocabulary import FEATURES, SPATIAL_SCOPES
 from neurostore.analysis_vocabulary import GROUPS as DETAIL_GROUPS
@@ -77,8 +82,9 @@ class Field:
 
     kind: str  # text, normalized, value, array_value, groups, boolean, range, number_array
     column: object
-    #: A normalized field's mapped ids, those and their ancestors, and its unmapped flag;
-    #: the same ids as "role|id", where the field has roles.
+    #: A normalized field's mapped ids, those and their ancestors (none where the vocabulary
+    #: has no hierarchy), and its unmapped flag; the same ids as "role|id", where the field
+    #: has roles.
     ids: object = None
     ancestors: object = None
     unmapped: object = None
@@ -112,7 +118,7 @@ def _normalized(name, text=True, roles=False):
         "normalized",
         getattr(AF, f"{name}_text") if text else None,
         ids=getattr(AF, f"{name}_ids"),
-        ancestors=getattr(AF, f"{name}_ancestor_ids"),
+        ancestors=getattr(AF, f"{name}_ancestor_ids", None),
         unmapped=getattr(AF, f"{name}_unmapped"),
         role_ids=getattr(AF, f"{name}_role_ids") if roles else None,
         role_ancestors=getattr(AF, f"{name}_role_ancestor_ids") if roles else None,
@@ -121,14 +127,9 @@ def _normalized(name, text=True, roles=False):
 
 #: The roles ns-pond gives a medical condition's items.
 MEDICAL_ROLES = ("primary", "comorbid", "none")
-EFFECT_KINDS = (
-    "simple_effect",
-    "contrast",
-    "interaction",
-    "parametric_modulation",
-    "cross_subject_regression",
-    "omnibus",
-)
+CONTRAST_KINDS = tuple(vocabulary("contrast_kind").values)
+BASELINE_TYPES = tuple(vocabulary("contrast_baseline_type").values)
+DIRECTIONS = tuple(vocabulary("contrast_direction").values)
 
 
 def _side_fields(side):
@@ -164,8 +165,11 @@ FIELDS = {
     "has_coordinates": Field("boolean", Analysis.has_coordinates),
     "role": Field("value", Analysis.role),
     "contrast.key": _normalized("contrast_key", text=False),
-    "contrast.set": _normalized("contrast_set", text=False),
-    "contrast.kind": Field("value", AF.effect_kind, values=EFFECT_KINDS),
+    "contrast.kind": Field("value", AF.contrast_kind, values=CONTRAST_KINDS),
+    "contrast.measure": Field("value", AF.contrast_measure),
+    "contrast.baseline_type": Field("value", AF.contrast_baseline_type, values=BASELINE_TYPES),
+    "contrast.direction": Field("value", AF.contrast_direction, values=DIRECTIONS),
+    "contrast.shared.facet": Field("array_value", AF.contrast_shared_facets),
     "contrast.groups": Field("groups", AF.group_count, values=("between", "within")),
     **_side_fields("positive"),
     **_side_fields("negative"),
@@ -176,11 +180,11 @@ FIELDS = {
     "design.longitudinal": Field("boolean", AF.longitudinal),
     **{feature.path: _detail(feature) for feature in FEATURES},
 }
-GROUPS = ("contrast", "contrast.positive", "contrast.negative", "design", *DETAIL_GROUPS)
 GROUPS = (
     "contrast",
     "contrast.positive",
     "contrast.negative",
+    "contrast.shared",
     "design",
     *DETAIL_GROUPS,
 )
@@ -467,7 +471,9 @@ def _normalized_form(path, raw, field, errors):
 def _normalized_match(field, form, path, errors):
     """``(matched, by_id, by_text)``: the condition ``form`` puts on ``field`` with its
     unmapped analyses decided, and whether an analysis matched a positive id or text part."""
-    ids_column = field.ancestors if form["descendants"] else field.ids
+    ids_column = field.ids
+    if form["descendants"] and field.ancestors is not None:
+        ids_column = field.ancestors
     roles = form.get("role")
     if roles:
         ids_column = field.role_ancestors if form["descendants"] else field.role_ids
@@ -807,6 +813,8 @@ def _shown():
             shown.append(Shown(keys, field.column, groups=True))
         else:
             shown.append(Shown(keys, field.column))
+    # The effect's cells, as the record states them.
+    shown.append(Shown(("contrast", "cells"), display=("contrast_cells",)))
     return tuple(shown)
 
 
@@ -1026,16 +1034,19 @@ TERM_FIELDS = {
     "medical_condition": "medical_condition",
     "task": "task",
     "contrast_key": "contrast.key",
-    "contrast_set": "contrast.set",
+    "contrast_kind": "contrast.kind",
+    "contrast_measure": "contrast.measure",
+    "contrast_baseline_type": "contrast.baseline_type",
+    "contrast_direction": "contrast.direction",
     "arm_kind": "design.arm_kind",
     "contrast_positive_facet": "contrast.positive.facet",
     "contrast_negative_facet": "contrast.negative.facet",
+    "contrast_shared_facet": "contrast.shared.facet",
     "species": "species",
     "spatial_scope": "spatial_scope",
     "measure_type": "measure_type",
     "measure_family": "measure_family",
     "details_type": "details_type",
-    "effect_kind": "contrast.kind",
     "allocation": "design.allocation",
     "assignment_structure": "design.assignment_structure",
     "blinding": "design.blinding",
@@ -1047,8 +1058,6 @@ CHILD_FIELDS = {
     "medical_condition": "medical_condition",
     "task": "task",
     "task_family": "task",
-    "contrast_key": "contrast_key",
-    "contrast_set": "contrast_set",
 }
 
 
