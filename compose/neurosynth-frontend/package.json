@@ -51,7 +51,7 @@
         "@handsontable/react-wrapper": "^18.0.0",
         "@hello-pangea/dnd": "^18.0.1",
         "@mui/icons-material": "^5.0.1",
-        "@mui/material": "^5.7.0",
+        "@mui/material": "^9.6.0",
         "@mui/styles": "^5.5.1",
         "@mui/system": "^5.5.1",
         "@niivue/niivue": "^0.46.0",
