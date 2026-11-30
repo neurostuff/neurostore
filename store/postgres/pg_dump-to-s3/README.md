@@ -47,7 +47,8 @@ docker compose exec -T store-pgsql17 /bin/bash /home/pg_dump-to-s3.sh neurostore
 
 Examples:
 
-- `APP_ENV=development` resolves to `store_test_db`
+- `APP_ENV=development` resolves to `store_dev_db`
+- `APP_ENV=testing` or `docker_test` resolves to `store_test_db`
 - `APP_ENV=staging` or `APP_ENV=production` resolves to `neurostore`
 
 ## How it works

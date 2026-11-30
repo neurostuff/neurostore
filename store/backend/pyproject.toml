@@ -4,21 +4,21 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "neurostore"
-version = "0.25.2"
+version = "0.26.0"
 description = "neurostore"
 authors = [
     { name = "James Kent", email = "jamesdkent21@gmail.com" }
 ]
 license = { text = "MIT" }
 dependencies = [
-    "auth0-python~=6.10",
+    "auth0-python~=6.11",
     "alembic~=1.20",
     "connexion[swagger-ui,uvicorn]==3.3.0",
     "cachelib~=0.17",
     "gunicorn~=27.0",
     "httpx2~=2.16",
     "uvicorn-worker~=0.4",
-    "ipython~=9.18",
+    "ipython~=9.19",
     "itsdangerous~=2.2",
     "jsonschema~=4.26",
     "marshmallow~=4.4",
@@ -40,7 +40,7 @@ dependencies = [
     "orjson~=3.13",
     "pgvector~=0.5",
     "NiMARE[parquet]==0.22.1",
-    "openai~=3.57",
+    "openai~=3.60",
     "tenacity~=9.2",
     "sentry-sdk~=2.75",
     # A link's registrable domain, from the public suffix list snapshot it ships.
@@ -52,7 +52,7 @@ dependencies = [
     # The shapes, keys, statistic signs and normalize_name the pipeline ingester and
     # entity hashes read, and the vocabulary manifest the analysis features resolve against,
     # pinned to study_schema main at the merge of neurostuff/study_schema#60.
-    "study-schema @ git+https://github.com/neurostuff/study_schema.git@9d438fd69e40aca2b65b136027fc594f26d152ab",
+    "study-schema @ git+https://github.com/neurostuff/study_schema.git@abf53f5192dc088e29c4e4cc0b82400cf9b6f8f7",
 ]
 
 [tool.setuptools.packages.find]

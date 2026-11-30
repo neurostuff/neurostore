@@ -133,7 +133,7 @@ RESTORE_JOBS="${RESTORE_JOBS:-8}"
 
 if [ "${TRACK}" = "dev" ]; then
   FRONTEND_MODE="dev"
-  STORE_DB="store_test_db"
+  STORE_DB="${DEV_DB_NAME:-store_dev_db}"
   COMPOSE_DB="compose_test_db"
 fi
 

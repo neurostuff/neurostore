@@ -36,11 +36,11 @@ Create and migrate databases for both services:
 
 #### Store Database
 
-- `.env` selects the environment with `APP_ENV`; on a fresh volume, the matching default database is created automatically (`store_test_db` for development/testing/docker_test, `neurostore` for staging/production)
+- `.env` selects the environment with `APP_ENV`; on a fresh volume, the matching default database is created automatically (`store_dev_db` for development, `store_test_db` for testing/docker_test, `neurostore` for staging/production; override with `DEV_DB_NAME` and `TEST_DB_NAME` in `store/.env`). The test suite wipes its database, so the two names must differ.
 - `docker compose exec -T neurostore manage db upgrade` -- takes 5-10 seconds
 - `docker compose exec -T neurostore manage ingest-neurosynth --max-rows 100` -- takes 5-10 seconds
 - `docker compose exec -T neurostore manage shell` -- opens IPython with the ASGI app and database
-- The tracked store migrations create `pgvector` automatically. If you are recovering a partially migrated database, `docker compose exec -T store-pgsql17 psql -U postgres -d store_test_db -c "CREATE EXTENSION IF NOT EXISTS vector;"` is still a safe fallback.
+- The tracked store migrations create `pgvector` automatically. If you are recovering a partially migrated database, `docker compose exec -T store-pgsql17 psql -U postgres -d store_dev_db -c "CREATE EXTENSION IF NOT EXISTS vector;"` is still a safe fallback.
 
 #### Compose Database
 
@@ -141,6 +141,7 @@ Both services use similar `.env` configurations:
 ### Docker Configuration Issues
 
 Use `APP_ENV` as the only environment selector. For Docker-based tests, use `APP_ENV=docker_test`.
+
 - `SHARED_PROXY_NETWORK` controls the external cross-stack network name. Leave it as `nginx-proxy` for ordinary local/CI runs, or give dev and staging different values when both tracks must coexist on the same host.
 
 ## Directory Structure Reference
