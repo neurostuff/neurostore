@@ -75,7 +75,7 @@ popd >/dev/null
   --compose-dir "${ROOT_DIR}/store" \
   --bucket "neurostore-backup" \
   --container "store-pgsql17" \
-  --target-database "store_test_db" \
+  --target-database "${DEV_DB_NAME:-store_dev_db}" \
   --cache-dir "${TMPDIR:-/tmp}/neurostore-deploy-state/dev/store-seed" \
   --with-vector-extension
 
