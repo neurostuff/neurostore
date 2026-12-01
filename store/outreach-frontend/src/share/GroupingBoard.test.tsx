@@ -285,36 +285,36 @@ describe('automatic groupings', () => {
         effect('2', '1', keys, over),
     ];
 
-    test('two maps sharing a list sit as siblings under one muted "Automatic Grouping" header', () => {
+    test('two maps sharing a list sit as siblings under one muted "Autogrouped" header', () => {
         renderBoard(view(pair(['a'])));
         const lead = screen.getByText('1.nii.gz').closest('.MuiPaper-root') as HTMLElement;
         expect(lead).not.toContainElement(screen.getByText('2.nii.gz'));
-        expect(screen.getAllByText('Automatic Grouping')).toHaveLength(1);
+        expect(screen.getAllByText('Autogrouped')).toHaveLength(1);
         expect(panel('Faces > Houses').getByText('1.nii.gz')).toBeInTheDocument();
         expect(panel('Faces > Houses').getByText('2.nii.gz')).toBeInTheDocument();
     });
 
     test('the grouping is one container holding its header and every map in it', () => {
         renderBoard(view(pair(['a'])));
-        const container = screen.getByRole('group', { name: 'Automatic Grouping' });
-        expect(container).toContainElement(screen.getByText('Automatic Grouping'));
+        const container = screen.getByRole('group', { name: 'Autogrouped' });
+        expect(container).toContainElement(screen.getByText('Autogrouped'));
         expect(container).toContainElement(screen.getByText('1.nii.gz'));
         expect(container).toContainElement(screen.getByText('2.nii.gz'));
     });
 
     test('a lone map is not wrapped in a container', () => {
         renderBoard(view([upload('1', ['a'])]));
-        expect(screen.queryByRole('group', { name: 'Automatic Grouping' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('group', { name: 'Autogrouped' })).not.toBeInTheDocument();
     });
 
     test('a lone map shows no grouping header, and neither do maps in different lists', () => {
         renderBoard(view([upload('1', ['a']), effect('2', '1', ['b'])]));
-        expect(screen.queryByText('Automatic Grouping')).not.toBeInTheDocument();
+        expect(screen.queryByText('Autogrouped')).not.toBeInTheDocument();
     });
 
     test('the header also shows in Unassigned, with no Confirm or Reject there', () => {
         renderBoard(view(pair([])));
-        expect(screen.getAllByText('Automatic Grouping')).toHaveLength(1);
+        expect(screen.getAllByText('Autogrouped')).toHaveLength(1);
         expect(screen.queryByRole('button', { name: /Confirm/ })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Reject/ })).not.toBeInTheDocument();
     });
@@ -331,7 +331,7 @@ describe('automatic groupings', () => {
 
         test('sit at the bottom of the grouping, after every map, as a tick and a cross beside "Approve this suggestion"', () => {
             renderBoard(view(pair(['a'])));
-            const container = screen.getByRole('group', { name: 'Automatic Grouping' });
+            const container = screen.getByRole('group', { name: 'Autogrouped' });
             const confirm = screen.getByRole('button', { name: 'Confirm grouping' });
             const rejectButton = screen.getByRole('button', { name: 'Reject grouping' });
             expect(container).toContainElement(confirm);
@@ -578,13 +578,13 @@ describe('a map on two analyses', () => {
             },
         });
 
-    test('shows in both analyses, each with a link icon saying where else it is', async () => {
+    test('shows in both analyses, each with a Linked chip saying where else it is', async () => {
         renderBoard(view([both()]));
         expect(panel('Faces > Houses').getByText('1.nii.gz')).toBeInTheDocument();
         expect(panel('Houses > Faces').getByText('1.nii.gz')).toBeInTheDocument();
-        await userEvent.hover(panel('Faces > Houses').getByLabelText('Also on “Houses > Faces”'));
-        expect(await screen.findByRole('tooltip')).toHaveTextContent('Also on “Houses > Faces”');
-        expect(panel('Houses > Faces').getByLabelText('Also on “Faces > Houses”')).toBeInTheDocument();
+        await userEvent.click(panel('Faces > Houses').getByRole('button', { name: 'Linked' }));
+        expect(await screen.findByText('This map is also on “Houses > Faces”.')).toBeInTheDocument();
+        expect(panel('Houses > Faces').getByRole('button', { name: 'Linked' })).toBeInTheDocument();
     });
 
     test('raises no warning for it: the opposite side is a success', () => {
@@ -593,8 +593,8 @@ describe('a map on two analyses', () => {
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
-    test('a map on one analysis has no such icon', () => {
+    test('a map on one analysis has no Linked chip', () => {
         renderBoard(view([upload('1', ['a'])]));
-        expect(screen.queryByLabelText(/Also on/)).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Linked' })).not.toBeInTheDocument();
     });
 });

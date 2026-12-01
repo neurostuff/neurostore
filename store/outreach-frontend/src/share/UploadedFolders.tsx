@@ -55,7 +55,14 @@ function FolderGroup({
                     color="inherit"
                     aria-expanded={open}
                     onClick={() => setOpen(!open)}
-                    sx={{ minWidth: 0, p: 0, textTransform: 'none', justifyContent: 'flex-start', textAlign: 'left' }}
+                    sx={{
+                        minWidth: 0,
+                        p: 0,
+                        textTransform: 'none',
+                        justifyContent: 'flex-start',
+                        textAlign: 'left',
+                        px: 1,
+                    }}
                 >
                     <FolderIcon aria-hidden sx={{ fontSize: 22, mr: 1, color: 'text.secondary' }} />
                     <Typography component="h3" variant="subtitle1" sx={{ fontWeight: 400, overflowWrap: 'anywhere' }}>

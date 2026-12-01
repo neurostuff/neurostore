@@ -5,7 +5,7 @@ The NeuroVault outreach pilot: an author is sent a link, uploads their paper's m
 ## Language
 
 **Automatic Grouping**:
-A set of maps the system thinks belong together, shown as siblings under a "Automatic Grouping" header, only where two or more of them share a list. It exists so the author can move several maps to one analysis at once. It is not an object the author owns: it cannot be created, edited, deleted or assigned to. A grouping reduced to one map in a list shows no grouping.
+A set of maps the system thinks belong together, shown as siblings under an "Autogrouped" header, only where two or more of them share a list. It exists so the author can move several maps to one analysis at once. It is not an object the author owns: it cannot be created, edited, deleted or assigned to. A grouping reduced to one map in a list shows no grouping.
 In code a automatic grouping is a lead with its members. The word is not the author's to create, so never describe it as something they made.
 _Avoid_: Group (as if authored), set
 

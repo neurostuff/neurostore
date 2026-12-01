@@ -19,7 +19,6 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import LinkIcon from '@mui/icons-material/Link';
 import KeyboardDoubleArrowRightIcon from '@mui/icons-material/KeyboardDoubleArrowRight';
 import SwapVertIcon from '@mui/icons-material/SwapVert';
-import LinkOffIcon from '@mui/icons-material/LinkOff';
 import { useState, type MouseEvent } from 'react';
 import { confirm, isSuggestion, type Group } from './grouping';
 import { alerts as buildAlerts, type Alert as AlertItem, type Alerts } from './alerts';
@@ -68,7 +67,6 @@ function MapRow({
         disabled,
         loadingId,
         alerts,
-        view,
         onMenu,
         onKind,
         onUnassign,
@@ -89,12 +87,6 @@ function MapRow({
     const [picked, setPicked] = useState<string | null | undefined>(undefined);
     const shown: AlertItem | undefined =
         picked === undefined ? about.find((alert) => alert.color === 'error') : about.find((alert) => alert.id === picked);
-    const elsewhere = from === null
-        ? ''
-        : upload.analysis_keys
-              .filter((key) => key !== from)
-              .map((key) => `“${view.analyses.find((analysis) => analysis.key === key)?.name ?? key}”`)
-              .join(', ');
     const answerable = lone && from !== null && isSuggestion(upload);
     const dashed = from !== null && isSuggestion(upload);
     return (
@@ -142,30 +134,22 @@ function MapRow({
                     <Box sx={{ minWidth: 0, flexGrow: 1, mx: 1 }}>
                         <Typography
                             variant="subtitle2"
-                            title={upload.path ?? upload.filename}
+                            component="div"
                             sx={{
                                 overflowWrap: 'anywhere',
-                                fontSize: "0.75rem",
+                                fontSize: '0.75rem',
                                 display: '-webkit-box',
                                 WebkitBoxOrient: 'vertical',
                                 WebkitLineClamp: 2,
                                 overflow: 'hidden',
-                                lineHeight: "normal"
+                                lineHeight: 'normal',
                             }}
                         >
-                            {upload.filename}
-                        </Typography>
-                        <Stack direction="row" alignItems="center" spacing={0.5}>
-                            <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.2 }}>
+                            <span title={upload.path ?? upload.filename}>{upload.filename}</span>
+                            <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 0.75 }}>
                                 {formatBytes(upload.size_bytes)}
                             </Typography>
-                            {elsewhere && (
-                                // The same map shows on both its analyses; this says where the other is.
-                                <Tooltip title={`Also on ${elsewhere}`}>
-                                    <LinkIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
-                                </Tooltip>
-                            )}
-                        </Stack>
+                        </Typography>
                     </Box>
                     {loadingId === upload.id ? (
                         <Box sx={{ width: 34, height: 34, flexShrink: 0, display: 'grid', placeItems: 'center' }}>
@@ -196,7 +180,7 @@ function MapRow({
                                     onClick={() => onUnassign(single, from)}
                                     sx={{ width: 34, height: 34 }}
                                 >
-                                    <LinkOffIcon fontSize="small" />
+                                    <CloseIcon fontSize="small" color="error" />
                                 </IconButton>
                             </span>
                         </Tooltip>
@@ -211,7 +195,7 @@ function MapRow({
                     </Stack>
                 )}
                 {about.length > 0 && (
-                    <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                    <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap sx={{ mt: 0.75 }}>
                         {about.map((alert) => (
                             // describeChild keeps the chip named by its label, not the tooltip.
                             <Tooltip key={alert.id} title="Click for more information" describeChild>
@@ -219,6 +203,7 @@ function MapRow({
                                     size="small"
                                     color={alert.color}
                                     label={alert.label}
+                                    icon={alert.linked ? <LinkIcon /> : undefined}
                                     variant={shown?.id === alert.id ? 'filled' : 'outlined'}
                                     aria-expanded={shown?.id === alert.id}
                                     onClick={() => setPicked(shown?.id === alert.id ? null : alert.id)}
@@ -311,7 +296,7 @@ function GroupingHeader({ group, shared }: { group: Group; shared: Shared }) {
     return (
         <Stack direction="row" alignItems="center" spacing={0.5} sx={{ pl: 0.5, minHeight: 34 }}>
             <Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1 }}>
-                Automatic Grouping
+                Autogrouped
             </Typography>
             <Tooltip title={from === null ? 'Assign this grouping' : 'Move this grouping'}>
                 <span style={{ flexShrink: 0 }}>
@@ -323,7 +308,7 @@ function GroupingHeader({ group, shared }: { group: Group; shared: Shared }) {
                         sx={{ width: 34, height: 34 }}
                     >
                         {from === null ? (
-                            <KeyboardDoubleArrowRightIcon fontSize="small" />
+                            <KeyboardDoubleArrowRightIcon />
                         ) : (
                             <SwapVertIcon fontSize="small" />
                         )}
@@ -339,7 +324,7 @@ function GroupingHeader({ group, shared }: { group: Group; shared: Shared }) {
                             onClick={() => onUnassign(group, from)}
                             sx={{ width: 34, height: 34 }}
                         >
-                            <LinkOffIcon fontSize="small" />
+                            <CloseIcon fontSize="small" color="error" />
                         </IconButton>
                     </span>
                 </Tooltip>
@@ -349,7 +334,7 @@ function GroupingHeader({ group, shared }: { group: Group; shared: Shared }) {
 }
 
 /** The groupings on one analysis (``from``), or in Unassigned (null). A lead and its members
- * sit as sibling rows; with two or more of them in a list they share a "Automatic Grouping"
+ * sit as sibling rows; with two or more of them in a list they share an "Autogrouped"
  * container, whose header moves them together and whose foot answers the suggestion. Each row
  * moves on its own. */
 export function MapList({
@@ -406,7 +391,7 @@ export function MapList({
                     <Stack
                         key={group.lead.id}
                         role="group"
-                        aria-label="Automatic Grouping"
+                        aria-label="Autogrouped"
                         spacing={0.5}
                         sx={{
                             p: 1.5,

@@ -16,6 +16,8 @@ export interface Alert {
     /** On a fit alert: which side of the map's sign the analysis sits on, when it sits on one. A
      * map can be on two analyses only when they are its opposite sides. */
     side?: 'positive' | 'negative';
+    /** On the alert saying a map also sits on a second analysis; shown with a link icon. */
+    linked?: boolean;
 }
 
 export interface Alerts {
@@ -132,6 +134,19 @@ export function buildMapAlerts(view: ShareView): Record<string, Alert[]> {
                             matchesStraight(upload),
                         ),
                     );
+            }
+        // A map on two analyses shows on both; each row says where the other is.
+        if (upload.analysis_keys.length === 2)
+            for (const analysisKey of upload.analysis_keys) {
+                const otherKey = upload.analysis_keys.find((key) => key !== analysisKey) ?? analysisKey;
+                mapAlerts.unshift({
+                    id: `${upload.id}:linked:${analysisKey}`,
+                    label: "Linked",
+                    color: "info",
+                    linked: true,
+                    description: `This map is also on “${analysisNames.get(otherKey) ?? otherKey}”.`,
+                    analysisKey,
+                });
             }
         if (upload.thresholded)
             mapAlerts.push({

@@ -77,8 +77,15 @@ describe('a fit alert on a map row', () => {
 test("a map on two analyses, one straight and one on its negative values, is a success on both ends", () => {
     const both = upload('1', ['a', 'b'], { a: fit('match'), b: fit('reversed_sign') });
     expect(onMap(view([both]), '1')).toEqual([
+        ['Linked', 'info'],
+        ['Linked', 'info'],
         ['Peaks match', 'success'],
         ['Matches negative values', 'success'],
+    ]);
+    const linked = alerts(view([both])).map['1'].filter((alert) => alert.linked);
+    expect(linked.map((alert) => [alert.analysisKey, alert.description])).toEqual([
+        ['b', 'This map is also on “Faces > Houses”.'],
+        ['a', 'This map is also on “Houses > Faces”.'],
     ]);
 });
 
