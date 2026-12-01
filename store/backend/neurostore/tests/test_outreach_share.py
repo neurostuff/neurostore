@@ -252,42 +252,135 @@ async def test_a_map_may_sit_on_a_contrast_and_its_reverse(author, session, shar
 
     assert both.status_code == 200
     assert both.json()["uploads"][0]["analysis_keys"] == [_key(draft, FACES), _key(draft, HOUSES)]
-    assert both.json()["uploads"][0]["assigned_by"] == "author"
+    # The one it already held stays as it was; the one the author added is theirs.
+    assert both.json()["uploads"][0]["key_by"][_key(draft, HOUSES)] == "author"
 
 
-async def test_a_flipped_straight_fit_counts_as_the_straight_side(author, session, share_settings):
-    _, _, patch = await _scored_map(author, share_settings, {FACES: "lr_flip", HOUSES: "reversed_sign"})
-    assert (await patch([FACES, HOUSES])).status_code == 200
-
-
-@pytest.mark.parametrize("outcomes", [
-    {FACES: "match", HOUSES: "match"},  # two straight sides
-    {FACES: "reversed_sign", HOUSES: "reversed_sign"},  # two negative sides
-    {FACES: "match", HOUSES: "no_match"},  # the second is not the map's other side
-    {FACES: "match", HOUSES: "cannot_assess"},
-    {FACES: "match"},  # the map was never scored against the second
-])
-async def test_two_analyses_must_be_its_two_sides(outcomes, author, session, share_settings):
-    _, upload_id, patch = await _scored_map(author, share_settings, outcomes)
-    before = (db.session.get(OutreachUpload, upload_id).check_details or {}).get("analysis_keys")
-
-    refused = await patch([FACES, HOUSES])
-
-    assert refused.status_code == 409
-    assert "opposite" in refused.json()["detail"]
-    db.session.expire_all()
-    assert (db.session.get(OutreachUpload, upload_id).check_details or {}).get("analysis_keys") == before
-
-
-async def test_a_map_sits_on_at_most_two_analyses(author, session, share_settings):
-    _, _, patch = await _scored_map(
-        author, share_settings, {FACES: "match", HOUSES: "reversed_sign", SCRAMBLED: "reversed_sign"}
+async def test_a_map_may_sit_on_any_analyses_whatever_the_fits(author, session, share_settings):
+    """The author is the authority on where a map belongs: no limit, and no check on the fits."""
+    draft, _, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "no_match"}
     )
 
-    refused = await patch([FACES, HOUSES, SCRAMBLED])
+    response = await patch([FACES, HOUSES, SCRAMBLED])
 
-    assert refused.status_code == 409
-    assert "two" in refused.json()["detail"]
+    assert response.status_code == 200
+    upload = response.json()["uploads"][0]
+    assert upload["analysis_keys"] == [_key(draft, name) for name in (FACES, HOUSES, SCRAMBLED)]
+    added = [upload["key_by"][_key(draft, name)] for name in (HOUSES, SCRAMBLED)]
+    assert added == ["author", "author"]
+
+
+async def test_a_map_still_goes_only_on_this_drafts_analyses(author, session, share_settings):
+    _, upload_id, _ = await _scored_map(author, share_settings, {})
+    refused = await author.patch(
+        f"/api/share/uploads/{upload_id}", json={"analysis_keys": ["nope"]}
+    )
+    assert refused.status_code >= 400
+
+
+def _suggest_on(draft, upload_id, names):
+    """Leave the map on ``names`` as the system's suggestion, the way an upload does."""
+    row = db.session.get(OutreachUpload, upload_id)
+    details = dict(row.check_details or {})
+    keys = [_key(draft, name) for name in names]
+    details.update(analysis_keys=keys, key_by={key: "suggestion" for key in keys},
+                   assigned_by="suggestion")
+    row.check_details = details
+    row.analysis_key = keys[0]
+    db.session.commit()
+
+
+async def test_each_analysis_is_confirmed_on_its_own(author, session, share_settings):
+    draft, upload_id, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign"})
+    _suggest_on(draft, upload_id, [FACES, HOUSES])
+
+    confirmed = await author.patch(f"/api/share/uploads/{upload_id}",
+                                   json={"confirm_keys": [_key(draft, FACES)]})
+
+    upload = confirmed.json()["uploads"][0]
+    assert upload["key_by"] == {_key(draft, FACES): "author", _key(draft, HOUSES): "suggestion"}
+    assert upload["analysis_keys"] == [_key(draft, FACES), _key(draft, HOUSES)]
+    assert upload["assigned_by"] == "suggestion"  # something is still a suggestion
+
+
+async def test_rejecting_one_analysis_leaves_the_others_as_they_were(
+    author, session, share_settings
+):
+    draft, upload_id, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign"})
+    _suggest_on(draft, upload_id, [FACES, HOUSES])
+
+    rejected = await patch([FACES])  # the clone goes
+
+    upload = rejected.json()["uploads"][0]
+    assert upload["analysis_keys"] == [_key(draft, FACES)]
+    assert upload["key_by"] == {_key(draft, FACES): "suggestion"}
+
+
+async def test_adding_an_analysis_is_the_authors_choice_and_keeps_the_rest(
+    author, session, share_settings
+):
+    draft, upload_id, patch = await _scored_map(author, share_settings, {FACES: "match"})
+    _suggest_on(draft, upload_id, [FACES])
+
+    added = await patch([FACES, HOUSES])
+
+    assert added.json()["uploads"][0]["key_by"] == {
+        _key(draft, FACES): "suggestion", _key(draft, HOUSES): "author"}
+
+
+async def test_a_rejected_analysis_is_not_suggested_again(author, session, share_settings):
+    draft, upload_id, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign"})
+    _suggest_on(draft, upload_id, [FACES, HOUSES])
+    await patch([FACES])  # the author rejects the clone
+
+    retyped = await author.patch(f"/api/share/uploads/{upload_id}", json={"map_type": "t"})
+
+    assert retyped.json()["uploads"][0]["analysis_keys"] == [_key(draft, FACES)]
+
+
+async def test_putting_a_rejected_analysis_back_makes_it_suggestible_again(
+    author, session, share_settings
+):
+    draft, upload_id, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign"})
+    _suggest_on(draft, upload_id, [FACES, HOUSES])
+    await patch([FACES])
+    added = await patch([FACES, HOUSES])  # the author ticks it again
+
+    assert added.json()["uploads"][0]["key_by"][_key(draft, HOUSES)] == "author"
+
+
+async def test_rejecting_every_analysis_stays_rejected_after_a_retype(
+    author, session, share_settings
+):
+    draft, upload_id, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign"})
+    _suggest_on(draft, upload_id, [FACES, HOUSES])
+    await patch([])  # the original is rejected: everything goes
+
+    retyped = await author.patch(f"/api/share/uploads/{upload_id}", json={"map_type": "t"})
+
+    upload = retyped.json()["uploads"][0]
+    assert upload["analysis_keys"] == []
+    assert upload["assigned_by"] == "author"
+
+
+async def test_an_authors_analysis_survives_a_retype_beside_new_suggestions(
+    author, session, share_settings
+):
+    draft, upload_id, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign"})
+    await patch([SCRAMBLED])  # the author's own choice, which the matcher did not suggest
+
+    retyped = await author.patch(f"/api/share/uploads/{upload_id}", json={"map_type": "t"})
+
+    upload = retyped.json()["uploads"][0]
+    assert _key(draft, SCRAMBLED) in upload["analysis_keys"]
+    assert upload["key_by"][_key(draft, SCRAMBLED)] == "author"
 
 
 async def test_a_single_analysis_is_always_allowed(author, session, share_settings):
@@ -320,7 +413,9 @@ def _by_name(view):
     return {u["filename"]: u for u in view["uploads"]}
 
 
-async def test_placing_a_map_does_not_change_another_map_s_suggestion(author, session, share_settings):
+async def test_placing_a_map_does_not_change_another_map_s_suggestion(
+    author, session, share_settings
+):
     draft, token = _sent_draft()
     tmp = share_settings
     await author.post("/api/share/session", json={"token": token})
@@ -338,7 +433,9 @@ async def test_placing_a_map_does_not_change_another_map_s_suggestion(author, se
     assert after["a.nii.gz"]["analysis_keys"] == [faces]  # not bumped by the author's choice
 
 
-async def test_removing_a_map_does_not_hand_its_analysis_to_another(author, session, share_settings):
+async def test_removing_a_map_does_not_hand_its_analysis_to_another(
+    author, session, share_settings
+):
     draft, token = _sent_draft()
     tmp = share_settings
     await author.post("/api/share/session", json={"token": token})
