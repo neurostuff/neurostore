@@ -25,6 +25,7 @@ import { UploadedFolders } from './UploadedFolders';
 import { GroupingBoard } from './GroupingBoard';
 import { defaultSoftware, INSTRUCTIONS } from './instructions';
 import { alerts } from './alerts';
+import type { Change } from './grouping';
 import { commonFolder, ordered, planUpload, shownPath, TYPE_LABELS, usableFiles, type Tone } from './review';
 import { HelpDialog, IssueDialog, ReplyDialog } from './ShareDialogs';
 import { droppedEntries, filesUnder, withPaths } from './files';
@@ -118,10 +119,14 @@ export function SharePage({ api, initial }: { api: ShareApi; initial: ShareView 
 
     /** Moves from the board: a group's maps are set one after another, so the page shows
      * the result of the last. */
-    function assign(changes: { id: string; keys: string[] }[]) {
+    function assign(changes: Change[]) {
         return run(async () => {
             let latest = view;
-            for (const { id, keys } of changes) latest = await api.assign(id, { analysis_keys: keys });
+            for (const { id, keys, confirm } of changes)
+                latest = await api.assign(id, {
+                    ...(keys ? { analysis_keys: keys } : {}),
+                    ...(confirm ? { confirm_keys: confirm } : {}),
+                });
             return latest;
         });
     }
@@ -397,6 +402,7 @@ export function SharePage({ api, initial }: { api: ShareApi; initial: ShareView 
                             disabled={!editable}
                             busy={busy}
                             onAssign={(changes) => void assign(changes)}
+                            onNotice={(text) => setNotice({ tone: 'info', text })}
                             onChange={(id, change) => void run(() => api.assign(id, change))}
                             onRemoveFile={(id) => setPendingRemoval([id])}
                             onIssue={(issue) => setDialog({ issue })}

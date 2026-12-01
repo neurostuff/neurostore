@@ -5,6 +5,7 @@ import {
     Chip,
     CircularProgress,
     IconButton,
+    Link,
     MenuItem,
     Paper,
     Select,
@@ -17,10 +18,11 @@ import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import LinkIcon from '@mui/icons-material/Link';
+import LinkOffIcon from '@mui/icons-material/LinkOff';
 import KeyboardDoubleArrowRightIcon from '@mui/icons-material/KeyboardDoubleArrowRight';
 import SwapVertIcon from '@mui/icons-material/SwapVert';
 import { useState, type MouseEvent } from 'react';
-import { confirm, isSuggestion, type Group } from './grouping';
+import { confirm, isClone, isSuggestionOn, originalKey, type Group } from './grouping';
 import { alerts as buildAlerts, type Alert as AlertItem, type Alerts } from './alerts';
 import { formatBytes, parentFolder, shownPath, TYPE_LABELS } from './review';
 import { MAP_TYPES, type MapType, type ShareUpload, type ShareView } from './types';
@@ -46,23 +48,19 @@ interface Shared {
     onKind: (id: string, type: MapType) => void;
     /** Take these maps off the analysis they are on. */
     onUnassign: (group: Group, from: string) => void;
-    /** The author's answers to the suggestions among these maps. */
-    onConfirm: (group: Group) => void;
-    onReject: (group: Group) => void;
+    /** The author's answers to the suggestions among these maps, on the analysis they sit on. */
+    onConfirm: (group: Group, key: string) => void;
+    onReject: (group: Group, key: string) => void;
 }
 
-function MapRow({
-    upload,
-    lone,
-    shared,
-}: {
-    upload: ShareUpload;
-    /** The only map in its grouping here, so its Confirm and Reject sit on its own row. */
-    lone: boolean;
-    shared: Shared;
-}) {
+/** Take the page to an analysis, from a link in an alert. */
+const scrollToAnalysis = (key: string) =>
+    document.getElementById(`analysis-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+function MapRow({ upload, shared }: { upload: ShareUpload; shared: Shared }) {
     const {
         from,
+        view,
         folder,
         disabled,
         loadingId,
@@ -75,20 +73,23 @@ function MapRow({
     } = shared;
     // Every map moves on its own from its row; the grouping header moves them together.
     const single: Group = { lead: upload, members: [] };
-    // Only a map on an analysis has a last button: it comes off that analysis.
+    // Only a map on an analysis has a last button: it comes off that analysis. A clone's row
+    // cannot be moved, only unlinked; moving goes through the original.
     const canUnassign = from !== null;
+    const clone = isClone(upload, from, view);
     const path = shownPath(upload, folder);
     const inside = parentFolder(upload);
     // Fit alerts are about one analysis, so only the one this row sits on shows.
     const about = (alerts.map[upload.id] ?? []).filter(
         (alert) => alert.analysisKey === undefined || alert.analysisKey === from,
     );
-    // One alert is open at a time. Every one starts closed, but an unreadable file stays open.
+    // One alert is open at a time. Every one starts closed, except those that say they open
+    // (an unreadable file, and the link between a map's rows).
     const [picked, setPicked] = useState<string | null | undefined>(undefined);
     const shown: AlertItem | undefined =
-        picked === undefined ? about.find((alert) => alert.color === 'error') : about.find((alert) => alert.id === picked);
-    const answerable = lone && from !== null && isSuggestion(upload);
-    const dashed = from !== null && isSuggestion(upload);
+        picked === undefined ? about.find((alert) => alert.open) : about.find((alert) => alert.id === picked);
+    const answerable = isSuggestionOn(upload, from);
+    const dashed = answerable;
     return (
         <Paper
             variant="outlined"
@@ -155,7 +156,7 @@ function MapRow({
                         <Box sx={{ width: 34, height: 34, flexShrink: 0, display: 'grid', placeItems: 'center' }}>
                             <CircularProgress size={18} aria-label="Moving" />
                         </Box>
-                    ) : (
+                    ) : clone ? null : (
                         // The span lets the tooltip show on a disabled button too.
                         <Tooltip title={from === null ? 'Assign this map' : 'Move this map'}>
                             <span style={{ flexShrink: 0 }}>
@@ -172,15 +173,19 @@ function MapRow({
                         </Tooltip>
                     )}
                     {canUnassign && (
-                        <Tooltip title="Unassign from analysis">
+                        <Tooltip title={clone ? 'Unlink from this analysis' : 'Unassign from analysis'}>
                             <span style={{ flexShrink: 0 }}>
                                 <IconButton
-                                    aria-label={`Unassign ${path}`}
+                                    aria-label={clone ? `Unlink ${path}` : `Unassign ${path}`}
                                     disabled={disabled || loadingId === upload.id}
                                     onClick={() => onUnassign(single, from)}
                                     sx={{ width: 34, height: 34 }}
                                 >
-                                    <CloseIcon fontSize="small" color="error" />
+                                    {clone ? (
+                                        <LinkOffIcon fontSize="small" color="error" />
+                                    ) : (
+                                        <CloseIcon fontSize="small" color="error" />
+                                    )}
                                 </IconButton>
                             </span>
                         </Tooltip>
@@ -225,14 +230,33 @@ function MapRow({
                         }}
                     >
                         {shown.description}
+                        {shown.links && (
+                            <Box component="span" sx={{ display: 'block' }}>
+                                {shown.linksLabel && `${shown.linksLabel} `}
+                                {shown.links.map((link) => (
+                                    <Box key={link.key} component="span" sx={{ display: 'block' }}>
+                                        <Link
+                                            component="button"
+                                            type="button"
+                                            underline="always"
+                                            variant="caption"
+                                            onClick={() => scrollToAnalysis(link.key)}
+                                            sx={{ textAlign: 'left', verticalAlign: 'baseline' }}
+                                        >
+                                            {link.name}
+                                        </Link>
+                                    </Box>
+                                ))}
+                            </Box>
+                        )}
                     </Alert>
                 )}
-                {answerable && (
+                {answerable && from !== null && (
                     <Answer
                         disabled={disabled}
                         what={path}
-                        onConfirm={() => onConfirm(single)}
-                        onReject={() => onReject(single)}
+                        onConfirm={() => onConfirm(single, from)}
+                        onReject={() => onReject(single, from)}
                     />
                 )}
             </Stack>
@@ -247,20 +271,24 @@ function Answer({
     disabled,
     onConfirm,
     onReject,
+    count,
 }: {
     what: string;
     disabled: boolean;
     onConfirm: () => void;
     onReject: () => void;
+    /** On a container's own pair: how many rows it answers for, so it reads "all". */
+    count?: number;
 }) {
+    const all = count !== undefined;
     return (
         <Stack direction="row" alignItems="center" spacing={0.25} sx={{ mt: 0.5 }}>
-            <Tooltip title="Approve">
+            <Tooltip title={all ? `Approve ${count} ${count === 1 ? 'suggestion' : 'suggestions'}` : 'Approve'}>
                 <span>
                     <IconButton
                         size="small"
                         color="success"
-                        aria-label={`Confirm ${what}`}
+                        aria-label={all ? 'Confirm all' : `Confirm ${what}`}
                         disabled={disabled}
                         onClick={onConfirm}
                     >
@@ -268,12 +296,12 @@ function Answer({
                     </IconButton>
                 </span>
             </Tooltip>
-            <Tooltip title="Reject">
+            <Tooltip title={all ? `Reject ${count} ${count === 1 ? 'suggestion' : 'suggestions'}` : 'Reject'}>
                 <span>
                     <IconButton
                         size="small"
                         color="error"
-                        aria-label={`Reject ${what}`}
+                        aria-label={all ? 'Reject all' : `Reject ${what}`}
                         disabled={disabled}
                         onClick={onReject}
                     >
@@ -282,7 +310,7 @@ function Answer({
                 </span>
             </Tooltip>
             <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5 }}>
-                Approve this suggestion
+                {all ? 'Confirm all / Reject all' : 'Approve this suggestion'}
             </Typography>
         </Stack>
     );
@@ -292,29 +320,35 @@ function Answer({
  * what belongs together. Its arrow moves them all at once, and in an analysis the unlink
  * button after it takes them all off. */
 function GroupingHeader({ group, shared }: { group: Group; shared: Shared }) {
-    const { from, disabled, onMenu, onUnassign } = shared;
+    const { from, view, disabled, onMenu, onUnassign } = shared;
+    // Clones cannot be moved, so a container holding only clones has no arrow.
+    const movable = [group.lead, ...group.members].some(
+        (map) => from === null || originalKey(map, view) === from,
+    );
     return (
         <Stack direction="row" alignItems="center" spacing={0.5} sx={{ pl: 0.5, minHeight: 34 }}>
             <Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1 }}>
                 Autogrouped
             </Typography>
-            <Tooltip title={from === null ? 'Assign this grouping' : 'Move this grouping'}>
-                <span style={{ flexShrink: 0 }}>
-                    <IconButton
-                        aria-label={from === null ? 'Assign this grouping' : 'Move this grouping'}
-                        aria-haspopup="menu"
-                        disabled={disabled}
-                        onClick={(event) => onMenu(event, group, from, false)}
-                        sx={{ width: 34, height: 34 }}
-                    >
-                        {from === null ? (
-                            <KeyboardDoubleArrowRightIcon />
-                        ) : (
-                            <SwapVertIcon fontSize="small" />
-                        )}
-                    </IconButton>
-                </span>
-            </Tooltip>
+            {movable && (
+                <Tooltip title={from === null ? 'Assign this grouping' : 'Move this grouping'}>
+                    <span style={{ flexShrink: 0 }}>
+                        <IconButton
+                            aria-label={from === null ? 'Assign this grouping' : 'Move this grouping'}
+                            aria-haspopup="menu"
+                            disabled={disabled}
+                            onClick={(event) => onMenu(event, group, from, false)}
+                            sx={{ width: 34, height: 34 }}
+                        >
+                            {from === null ? (
+                                <KeyboardDoubleArrowRightIcon />
+                            ) : (
+                                <SwapVertIcon fontSize="small" />
+                            )}
+                        </IconButton>
+                    </span>
+                </Tooltip>
+            )}
             {from !== null && (
                 <Tooltip title="Unassign grouping from analysis">
                     <span style={{ flexShrink: 0 }}>
@@ -382,9 +416,7 @@ export function MapList({
         <Stack spacing={1}>
             {groups.map((group) => {
                 const maps = [group.lead, ...group.members];
-                const rows = maps.map((map) => (
-                    <MapRow key={map.id} upload={map} lone={maps.length === 1} shared={shared} />
-                ));
+                const rows = maps.map((map) => <MapRow key={map.id} upload={map} shared={shared} />);
                 // A lone map is no grouping. Two or more sit together in a container of their own.
                 if (maps.length === 1) return <Box key={group.lead.id}>{rows}</Box>;
                 return (
@@ -404,12 +436,13 @@ export function MapList({
                     >
                         <GroupingHeader group={group} shared={shared} />
                         {rows}
-                        {from !== null && confirm(group).length > 0 && (
+                        {from !== null && confirm(group, from).length > 0 && (
                             <Answer
                                 disabled={disabled}
                                 what="grouping"
-                                onConfirm={() => onConfirm(group)}
-                                onReject={() => onReject(group)}
+                                count={confirm(group, from).length}
+                                onConfirm={() => onConfirm(group, from)}
+                                onReject={() => onReject(group, from)}
                             />
                         )}
                     </Stack>

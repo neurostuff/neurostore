@@ -23,6 +23,7 @@ const upload = (
     thresholded: false,
     analysis_keys: keys,
     assigned_by: 'suggestion',
+    key_by: {},
     map_type: 'z',
     fits,
     ...over,

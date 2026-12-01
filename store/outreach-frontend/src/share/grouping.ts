@@ -47,42 +47,88 @@ export function board(view: ShareView): Board {
     return { unassigned: groupsIn(null), analyses };
 }
 
-/** The analyses to send for a map after the author moves it. ``from`` is the
- * analysis they moved it off (null from Unassigned), ``to`` where it goes (null for the
- * Unassigned, which also covers "remove from analysis"). A map on several analyses keeps the
- * others. An empty list is sent as is: it records the author's choice, so the server
- * does not guess again. */
+/** Who placed ``upload`` on ``key``. Older answers hold one value for every analysis. */
+export const placedBy = (upload: ShareUpload, key: string) => upload.key_by[key] ?? upload.assigned_by;
+
+/** The system's placement on this analysis still stands: the author has not answered it. A
+ * map in Unassigned is never a suggestion. The server may still mark a member that followed
+ * its t/z map as "set"; that is a suggestion too. */
+export const isSuggestionOn = (upload: ShareUpload, key: string | null) =>
+    key !== null && upload.analysis_keys.includes(key) && placedBy(upload, key) !== 'author';
+
+/** The analysis a map's row is the original on: the one it matches straight, else the first of
+ * its analyses in the paper's order. A member's original is the one its t/z map's is, when
+ * it is there too. Its other analyses are clones. Null for a map in Unassigned. */
+export function originalKey(upload: ShareUpload, view: ShareView): string | null {
+    const known = view.analyses.map((analysis) => analysis.key).filter((key) => upload.analysis_keys.includes(key));
+    if (known.length === 0) return null;
+    const lead = upload.partner_id ? view.uploads.find((other) => other.id === upload.partner_id) : undefined;
+    if (lead && lead.id !== upload.id && !lead.partner_id && lead.check_status === 'ok') {
+        const leadKey = originalKey(lead, view);
+        if (leadKey && known.includes(leadKey)) return leadKey;
+    }
+    const outcome = (key: string) => upload.fits[key]?.outcome;
+    return (
+        known.find((key) => outcome(key) === 'match') ??
+        known.find((key) => outcome(key) === 'lr_flip') ??
+        known[0]
+    );
+}
+
+/** The map's row on ``key`` is a clone: it is on several analyses and this is not the original. */
+export const isClone = (upload: ShareUpload, key: string | null, view: ShareView) =>
+    key !== null && upload.analysis_keys.length > 1 && originalKey(upload, view) !== key;
+
+/** The analyses to send for a map after the author moves it. ``from`` is the analysis they
+ * moved it off (null from Unassigned), ``to`` where it goes. A map on several analyses keeps
+ * the others. */
 export function moveKeys(keys: string[], to: string | null, from: string | null): string[] {
     const rest = from ? keys.filter((key) => key !== from) : keys;
     return to === null || rest.includes(to) ? rest : [...rest, to];
 }
 
-/** The calls that move a group out of one list: each map, lead or member, sent the analyses
- * it ends up on. Every map is placed on its own, so each keeps the analyses it has apart
- * from the one it moved off. */
-export function moves(group: Group, to: string | null, from: string | null): { id: string; keys: string[] }[] {
-    return [group.lead, ...group.members].map((upload) => ({
-        id: upload.id,
-        keys: moveKeys(upload.analysis_keys, to, from),
-    }));
+/** What a map is left on when its row on ``from`` goes: the clone alone, or, for the original,
+ * the whole map, since the clones only make sense beside it. An empty list is sent as is: it
+ * records the author's choice, so the server does not guess again. */
+export function unlinkKeys(upload: ShareUpload, from: string, view: ShareView): string[] {
+    return originalKey(upload, view) === from ? [] : upload.analysis_keys.filter((key) => key !== from);
 }
 
-/** A placement the author has not chosen yet: the system put the map on an analysis. A
- * map in Unassigned is never a suggestion. The server may still mark a member that followed
- * its t/z map as "set"; that is a suggestion too. */
-export const isSuggestion = (upload: ShareUpload) =>
-    upload.assigned_by !== 'author' && upload.analysis_keys.length > 0;
+export interface Change {
+    id: string;
+    /** The analyses the map ends up on. */
+    keys?: string[];
+    /** Analyses to confirm as the author's own. */
+    confirm?: string[];
+}
 
-const suggestionsIn = (group: Group) => [group.lead, ...group.members].filter(isSuggestion);
+/** The calls that move a group out of one list. Only the original can be moved: a clone's row
+ * stays where it is, and each map keeps its other analyses. */
+export function moves(group: Group, to: string | null, from: string | null, view: ShareView): Change[] {
+    return [group.lead, ...group.members]
+        .filter((upload) => from === null || originalKey(upload, view) === from)
+        .map((upload) => ({ id: upload.id, keys: moveKeys(upload.analysis_keys, to, from) }));
+}
 
-/** Confirm: the same analyses, sent again as the author's choice. Only the maps in the group
- * that are still suggestions; a map the author already chose is left alone. */
-export const confirm = (group: Group): { id: string; keys: string[] }[] =>
-    suggestionsIn(group).map((upload) => ({ id: upload.id, keys: upload.analysis_keys }));
+/** The calls that take a group off an analysis: each clone goes alone, each original goes with
+ * its clones. */
+export const unlinks = (group: Group, from: string, view: ShareView): Change[] =>
+    [group.lead, ...group.members]
+        .filter((upload) => upload.analysis_keys.includes(from))
+        .map((upload) => ({ id: upload.id, keys: unlinkKeys(upload, from, view) }));
 
-/** Reject: no analysis, as the author's choice, so the map waits in Unassigned. */
-export const reject = (group: Group): { id: string; keys: string[] }[] =>
-    suggestionsIn(group).map((upload) => ({ id: upload.id, keys: [] }));
+const suggestionsOn = (group: Group, key: string) =>
+    [group.lead, ...group.members].filter((upload) => isSuggestionOn(upload, key));
+
+/** Confirm: the placements on ``key`` that are still suggestions become the author's. Nothing
+ * else about the map is touched, so its other analyses stay suggestions. */
+export const confirm = (group: Group, key: string): Change[] =>
+    suggestionsOn(group, key).map((upload) => ({ id: upload.id, confirm: [key] }));
+
+/** Reject: the suggested rows on ``key`` go. A clone goes alone; an original goes with its
+ * clones, and the map waits in Unassigned. */
+export const reject = (group: Group, key: string, view: ShareView): Change[] =>
+    suggestionsOn(group, key).map((upload) => ({ id: upload.id, keys: unlinkKeys(upload, key, view) }));
 
 /** The analyses whose name holds ``query``, for the move menu's search box. */
 export function filterAnalyses<T extends { name: string }>(analyses: T[], query: string): T[] {

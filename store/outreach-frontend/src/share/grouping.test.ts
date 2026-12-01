@@ -1,5 +1,17 @@
-import { board, confirm, filterAnalyses, isSuggestion, moveKeys, moves, reject, summary } from './grouping';
-import type { ShareUpload, ShareView } from './types';
+import {
+    board,
+    confirm,
+    filterAnalyses,
+    isClone,
+    isSuggestionOn,
+    moveKeys,
+    moves,
+    originalKey,
+    reject,
+    summary,
+    unlinks,
+} from './grouping';
+import type { Fit, ShareUpload, ShareView } from './types';
 
 const upload = (id: string, keys: string[], over: Partial<ShareUpload> = {}): ShareUpload => ({
     id,
@@ -17,6 +29,7 @@ const upload = (id: string, keys: string[], over: Partial<ShareUpload> = {}): Sh
     thresholded: false,
     analysis_keys: keys,
     assigned_by: keys.length > 0 ? 'suggestion' : null,
+    key_by: {},
     map_type: 'z',
     fits: {},
     ...over,
@@ -51,6 +64,8 @@ const view = (uploads: ShareUpload[]): ShareView => ({
     submitter_orcid: null,
     limits: { max_files: 9, max_file_bytes: 200 * 1024 * 1024, extensions: ['.nii.gz'], map_types: [] },
 });
+
+const fit = (outcome: Fit['outcome']): Fit => ({ outcome, score: 0.9, reason: null });
 
 const ids = (groups: { lead: ShareUpload; members: ShareUpload[] }[]) =>
     groups.map((group) => [group.lead.id, ...group.members.map((member) => member.id)]);
@@ -178,18 +193,18 @@ test('searching analyses ignores case and spaces, and an empty search keeps them
     expect(filterAnalyses(found, 'zzz')).toEqual([]);
 });
 
-test('moving a group sends each map its own analyses, moved the same way', () => {
-    const lead = upload('1', ['a', 'b']);
+test('moving a group moves each original and leaves a clone where it is', () => {
+    const lead = upload('1', ['a', 'b'], { fits: { a: fit('match'), b: fit('reversed_sign') } });
     const member = effectOf('2', '1', ['a']);
     const group = { lead, members: [member] };
-    expect(moves(group, 'c', 'a')).toEqual([
+    const v = view([lead, member]);
+    expect(moves(group, 'c', 'a', v)).toEqual([
         { id: '1', keys: ['b', 'c'] },
         { id: '2', keys: ['c'] },
     ]);
-    expect(moves(group, null, 'a')).toEqual([
-        { id: '1', keys: ['b'] },
-        { id: '2', keys: [] },
-    ]);
+    // On b the lead is a clone: its row cannot be moved.
+    expect(moves({ lead, members: [] }, 'c', 'b', v)).toEqual([]);
+    expect(moves(group, 'c', null, v).map((change) => change.id)).toEqual(['1', '2']);
 });
 
 test('the summary counts maps, maps still on no analysis, and analyses with and without a map', () => {
@@ -212,40 +227,94 @@ test('with nothing uploaded all three analyses are empty', () => {
     expect(summary(view([]))).toEqual({ uploaded: 0, unassigned: 0, filled: 0, empty: 3 });
 });
 
+describe('original and clone', () => {
+    const v = (uploads: ShareUpload[]) => view(uploads);
+
+    test('the original is the analysis the map matches straight, else the first in the paper order', () => {
+        const straight = upload('1', ['a', 'b'], { fits: { a: fit('reversed_sign'), b: fit('match') } });
+        const flipped = upload('2', ['a', 'b'], { fits: { a: fit('no_match'), b: fit('lr_flip') } });
+        const none = upload('3', ['c', 'b']);
+        const all = v([straight, flipped, none]);
+        expect(originalKey(straight, all)).toBe('b');
+        expect(originalKey(flipped, all)).toBe('b');
+        expect(originalKey(none, all)).toBe('b');
+        expect(originalKey(upload('4', []), all)).toBeNull();
+    });
+
+    test('a member is the original where its t/z map is', () => {
+        const lead = upload('1', ['a', 'b'], { fits: { a: fit('match'), b: fit('reversed_sign') } });
+        const member = effectOf('2', '1', ['a', 'b'], { fits: { a: fit('no_match'), b: fit('match') } });
+        expect(originalKey(member, v([lead, member]))).toBe('a');
+        // Not there with its lead: it falls back on its own fits.
+        const apart = effectOf('3', '1', ['b', 'c'], { fits: { b: fit('match') } });
+        expect(originalKey(apart, v([lead, apart]))).toBe('b');
+    });
+
+    test('a map on one analysis has no clone; on several every row but the original is one', () => {
+        const solo = upload('1', ['a']);
+        const both = upload('2', ['a', 'b'], { fits: { a: fit('match') } });
+        const all = v([solo, both]);
+        expect(isClone(solo, 'a', all)).toBe(false);
+        expect(isClone(both, 'a', all)).toBe(false);
+        expect(isClone(both, 'b', all)).toBe(true);
+        expect(isClone(both, null, all)).toBe(false);
+    });
+
+    test('unlinking a clone takes only it; unlinking the original takes every clone too', () => {
+        const map = upload('1', ['a', 'b', 'c'], { fits: { a: fit('match') } });
+        const all = v([map]);
+        expect(unlinks({ lead: map, members: [] }, 'b', all)).toEqual([{ id: '1', keys: ['a', 'c'] }]);
+        expect(unlinks({ lead: map, members: [] }, 'a', all)).toEqual([{ id: '1', keys: [] }]);
+        expect(unlinks({ lead: map, members: [] }, 'zzz', all)).toEqual([]);
+    });
+});
+
 describe('suggestions and the answers to them', () => {
     const suggested = (id: string, keys: string[], by: ShareUpload['assigned_by'] = 'suggestion') =>
         upload(id, keys, { assigned_by: by });
 
-    test('a placed map is a suggestion unless the author chose it; an unplaced map is not', () => {
-        expect(isSuggestion(suggested('1', ['a']))).toBe(true);
+    test('a placement is a suggestion unless the author chose it; an unplaced map has none', () => {
+        expect(isSuggestionOn(suggested('1', ['a']), 'a')).toBe(true);
         // The server still marks a member that followed its t/z map as "set"; it is a suggestion too.
-        expect(isSuggestion(suggested('2', ['a'], 'set'))).toBe(true);
-        expect(isSuggestion(suggested('3', ['a'], 'author'))).toBe(false);
-        expect(isSuggestion(suggested('4', [], null))).toBe(false);
+        expect(isSuggestionOn(suggested('2', ['a'], 'set'), 'a')).toBe(true);
+        expect(isSuggestionOn(suggested('3', ['a'], 'author'), 'a')).toBe(false);
+        expect(isSuggestionOn(suggested('4', [], null), null)).toBe(false);
+        expect(isSuggestionOn(suggested('5', ['a']), 'b')).toBe(false);
     });
 
+    test('each analysis of a map is answered on its own', () => {
+        const mixed = upload('1', ['a', 'b'], { key_by: { a: 'author', b: 'suggestion' } });
+        expect(isSuggestionOn(mixed, 'a')).toBe(false);
+        expect(isSuggestionOn(mixed, 'b')).toBe(true);
+    });
+
+    const lead = upload('1', ['a', 'b'], { fits: { a: fit('match') } });
     const group = {
-        lead: suggested('1', ['a', 'b']),
+        lead,
         members: [suggested('2', ['a'], 'set'), suggested('3', ['a'], 'author')],
     };
+    const all = view([lead, ...group.members]);
 
-    test('confirming sends the analyses each suggestion is on, and leaves a user choice alone', () => {
-        expect(confirm(group)).toEqual([
-            { id: '1', keys: ['a', 'b'] },
-            { id: '2', keys: ['a'] },
+    test('confirming answers only the suggestions on that analysis, and leaves a user choice alone', () => {
+        expect(confirm(group, 'a')).toEqual([
+            { id: '1', confirm: ['a'] },
+            { id: '2', confirm: ['a'] },
         ]);
+        // The clone is confirmed on its own.
+        expect(confirm(group, 'b')).toEqual([{ id: '1', confirm: ['b'] }]);
     });
 
-    test('rejecting sends each suggestion to no analysis, and leaves a user choice alone', () => {
-        expect(reject(group)).toEqual([
+    test('rejecting the clone drops only it; rejecting the original drops the map', () => {
+        expect(reject(group, 'b', all)).toEqual([{ id: '1', keys: ['a'] }]);
+        expect(reject(group, 'a', all)).toEqual([
             { id: '1', keys: [] },
             { id: '2', keys: [] },
         ]);
     });
 
-    test('with no suggestion in the group there is nothing to answer', () => {
+    test('with no suggestion on the analysis there is nothing to answer', () => {
         const decided = { lead: suggested('1', ['a'], 'author'), members: [] };
-        expect(confirm(decided)).toEqual([]);
-        expect(reject(decided)).toEqual([]);
+        expect(confirm(decided, 'a')).toEqual([]);
+        expect(reject(decided, 'a', all)).toEqual([]);
     });
 });

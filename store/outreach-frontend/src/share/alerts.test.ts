@@ -24,6 +24,7 @@ const upload = (
     thresholded: false,
     analysis_keys: keys,
     assigned_by: 'suggestion',
+    key_by: {},
     map_type: 'z',
     fits,
     ...over,
@@ -74,19 +75,55 @@ describe('a fit alert on a map row', () => {
     });
 });
 
-test("a map on two analyses, one straight and one on its negative values, is a success on both ends", () => {
+describe('a map on several analyses', () => {
     const both = upload('1', ['a', 'b'], { a: fit('match'), b: fit('reversed_sign') });
-    expect(onMap(view([both]), '1')).toEqual([
-        ['Linked', 'info'],
-        ['Linked', 'info'],
-        ['Peaks match', 'success'],
-        ['Matches negative values', 'success'],
-    ]);
-    const linked = alerts(view([both])).map['1'].filter((alert) => alert.linked);
-    expect(linked.map((alert) => [alert.analysisKey, alert.description])).toEqual([
-        ['b', 'This map is also on “Faces > Houses”.'],
-        ['a', 'This map is also on “Houses > Faces”.'],
-    ]);
+    const aboutOn = (v: ShareView, key: string) =>
+        (alerts(v).map['1'] ?? []).filter((alert) => alert.analysisKey === key);
+
+    test('the original row shows an open linked warning naming the other analyses', () => {
+        const [linked, fitted] = aboutOn(view([both]), 'a');
+        expect([linked.label, linked.color, linked.open, linked.linked]).toEqual(['Linked', 'warning', true, true]);
+        expect(linked.description).toBe('This map is also on the following analyses:');
+        expect(linked.links).toEqual([{ key: 'b', name: 'Houses > Faces' }]);
+        // Its own fit stays closed.
+        expect([fitted.label, fitted.open]).toEqual(['Peaks match', undefined]);
+    });
+
+    test("the clone's row opens its own fit alert, which links back to the original", () => {
+        const clone = aboutOn(view([both]), 'b');
+        expect(clone.map((alert) => alert.label)).toEqual(['Matches negative values']);
+        expect(clone[0].open).toBe(true);
+        expect(clone[0].links).toEqual([{ key: 'a', name: 'Faces > Houses' }]);
+        expect(clone[0].linksLabel).toBe('Original:');
+    });
+
+    test('a clone with no fit of its own opens a linked alert to the original instead', () => {
+        const noFit = upload('1', ['a', 'b'], { a: fit('match') });
+        const clone = aboutOn(view([noFit]), 'b');
+        expect(clone.map((alert) => [alert.label, alert.open, alert.color])).toEqual([['Linked', true, 'warning']]);
+        expect(clone[0].description).toBe('The original of this map is on:');
+        expect(clone[0].links).toEqual([{ key: 'a', name: 'Faces > Houses' }]);
+    });
+
+    test('the original lists every clone, and a map on one analysis has no linked alert', () => {
+        const three = view([
+            { ...upload('1', ['a', 'b', 'c'], { a: fit('match') }) },
+            upload('2', ['a'], { a: fit('match') }),
+        ]);
+        three.analyses.push({ key: 'c', name: 'Both', description: null, points: 5 });
+        const [linked] = alerts(three).map['1'].filter((alert) => alert.analysisKey === 'a');
+        expect(linked.links?.map((link) => link.key)).toEqual(['b', 'c']);
+        expect(alerts(three).map['2'].some((alert) => alert.linked)).toBe(false);
+    });
+
+    test('the colour of the reverse reads as success only beside a straight match', () => {
+        expect(onMap(view([both]), '1')).toContainEqual(['Matches negative values', 'success']);
+    });
+});
+
+test('an unreadable file opens its alert', () => {
+    const [alert] = alerts(view([upload('1', [], {}, { check_status: 'problem', problem: 'Not NIfTI.' })])).map['1'];
+    expect(alert.open).toBe(true);
 });
 
 test("the matcher's reason is added to the can't check description", () => {

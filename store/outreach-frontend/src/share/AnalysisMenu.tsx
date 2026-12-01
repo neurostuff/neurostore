@@ -1,4 +1,16 @@
-import { Box, Button, Chip, Divider, ListItemText, Menu, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import {
+    Box,
+    Button,
+    Chip,
+    Divider,
+    Link,
+    ListItemText,
+    Menu,
+    MenuItem,
+    Stack,
+    TextField,
+    Typography,
+} from '@mui/material';
 import CheckBoxIcon from '@mui/icons-material/CheckBox';
 import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank';
 import { useState, type ReactNode } from 'react';
@@ -18,15 +30,17 @@ const sameKeys = (a: string[], b: string[]) => a.length === b.length && a.every(
 /** The inside of the menu. Menu only mounts it while open, so the search starts empty, and
  * the ticks start on where the map is now, each time without any resetting.
  *
- * With ``selected`` the analyses are checkboxes and nothing is sent until Apply: a map can be on
- * two analyses when they are its opposite sides, so the author ticks them and applies the
- * set. Without it a click moves everything to the one analysis chosen. */
+ * A click on an analysis moves the map there. For one map (with ``onApply``) a link in the header
+ * turns the list into checkboxes, and nothing is sent until Apply: the map can sit on any number
+ * of analyses, the first of them its original and the rest clones. A map already on several
+ * opens in the checkbox view. */
 function MenuBody({
     analyses,
     current,
     selected,
     fits,
     title,
+    original,
     onSelect,
     onApply,
     onClose,
@@ -36,22 +50,30 @@ function MenuBody({
     selected?: string[];
     fits: Record<string, Alert | undefined>;
     title: string;
+    /** Which of these analyses the map would be the original on. */
+    original?: (keys: string[]) => string | null;
     onSelect: (key: string) => void;
     onApply?: (keys: string[]) => void;
     onClose: () => void;
 }) {
     const [query, setQuery] = useState('');
     const [picked, setPicked] = useState<string[]>(selected ?? []);
-    const multiple = onApply !== undefined;
+    const [checkboxes, setCheckboxes] = useState((selected?.length ?? 0) > 1);
+    const multiple = onApply !== undefined && checkboxes;
     const shown = filterAnalyses(analyses, query);
     const ordered = analyses.map((analysis) => analysis.key).filter((key) => picked.includes(key));
-    const sides = new Set(ordered.map((key) => fits[key]?.side));
-    // Two analyses are only allowed as opposite sides of the map: one it matches and one on its
-    // negative values.
-    const badPair = ordered.length === 2 && !(sides.has('positive') && sides.has('negative'));
-    const canApply = multiple && ordered.length > 0 && !badPair && !sameKeys(ordered, selected ?? []);
+    const originalNow = original?.(ordered) ?? ordered[0] ?? null;
+    const canApply = multiple && ordered.length > 0 && !sameKeys(ordered, selected ?? []);
+    // The original is the map's place; without it the clones have nothing to be clones of, so
+    // unticking it clears the rest.
     const toggle = (key: string) =>
-        setPicked(picked.includes(key) ? picked.filter((other) => other !== key) : [...picked, key]);
+        setPicked(
+            !picked.includes(key)
+                ? [...picked, key]
+                : key === originalNow
+                  ? []
+                  : picked.filter((other) => other !== key),
+        );
     return (
         <Box>
             <Box
@@ -62,6 +84,18 @@ function MenuBody({
                 <Typography variant="caption" sx={{ display: 'block', mb: 0.5, fontWeight: 600, lineHeight: 1.3 }}>
                     {title}
                 </Typography>
+                {onApply !== undefined && !checkboxes && (
+                    <Link
+                        component="button"
+                        type="button"
+                        variant="caption"
+                        underline="always"
+                        onClick={() => setCheckboxes(true)}
+                        sx={{ display: 'block', mb: 0.5, textAlign: 'left' }}
+                    >
+                        This map is part of other analyses
+                    </Link>
+                )}
                 <TextField
                     size="small"
                     fullWidth
@@ -93,8 +127,6 @@ function MenuBody({
                                       role: 'menuitemcheckbox',
                                       'aria-checked': picked.includes(analysis.key),
                                       selected: picked.includes(analysis.key),
-                                      // Two is the most; the rest wait until one is unticked.
-                                      disabled: picked.length >= 2 && !picked.includes(analysis.key),
                                       onClick: () => toggle(analysis.key),
                                   }
                                 : {
@@ -129,6 +161,14 @@ function MenuBody({
                                                 .join(' · ')}
                                         </Typography>
                                     )}
+                                    {multiple && picked.includes(analysis.key) && (
+                                        <Chip
+                                            size="small"
+                                            label={analysis.key === originalNow ? 'Original' : 'Clone'}
+                                            color={analysis.key === originalNow ? 'primary' : 'default'}
+                                            sx={{ height: 18, fontSize: 11, '& .MuiChip-label': { px: 0.75 } }}
+                                        />
+                                    )}
                                     {fits[analysis.key] && (
                                         <Chip
                                             size="small"
@@ -148,12 +188,9 @@ function MenuBody({
                 <>
                     <Divider />
                     <Stack spacing={0.5} sx={{ px: 2, py: 1 }}>
-                        {badPair && (
-                            <Typography variant="caption" color="error">
-                                Two analyses must be opposite sides of the map: one it matches, and one it matches on its
-                                negative values.
-                            </Typography>
-                        )}
+                        <Typography variant="caption" color="text.secondary">
+                            The first analysis is the original. The others are copies that follow it.
+                        </Typography>
                         <Button
                             size="small"
                             variant="contained"
@@ -183,6 +220,7 @@ export function AnalysisMenu({
     onApply,
     title = 'Assign to analysis',
     fits = {},
+    original,
     movable = true,
     children,
 }: {
@@ -190,7 +228,8 @@ export function AnalysisMenu({
     onClose: () => void;
     analyses: Choice[];
     current: string | null;
-    /** The analyses the map is on now: with it (and ``onApply``) they are ticked and edited. */
+    /** The analyses the map is on now: with ``onApply`` they are ticked and edited once the
+     * author asks for the checkboxes. */
     selected?: string[];
     onSelect: (key: string) => void;
     /** The analyses ticked when the author presses Apply. */
@@ -198,6 +237,8 @@ export function AnalysisMenu({
     title?: string;
     /** The fit alert for each analysis (by key), shown beside it. */
     fits?: Record<string, Alert | undefined>;
+    /** Which of some analyses the map would be the original on. */
+    original?: (keys: string[]) => string | null;
     /** False to hide the list (nothing to choose). */
     movable?: boolean;
     /** What else the author can do to this map, under the analyses. */
@@ -217,6 +258,7 @@ export function AnalysisMenu({
                     selected={selected}
                     fits={fits}
                     title={title}
+                    original={original}
                     onSelect={onSelect}
                     onApply={onApply}
                     onClose={onClose}

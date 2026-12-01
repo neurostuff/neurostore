@@ -5,12 +5,12 @@ import { AnalysisMenu } from './AnalysisMenu';
 import { alerts } from './alerts';
 import type { ShareApi } from './api';
 import { BoardColumn } from './BoardColumn';
-import { board, confirm, moves, reject, type Group } from './grouping';
+import { board, confirm, moves, originalKey, reject, unlinks, type Change, type Group } from './grouping';
 import { shownPath } from './review';
 import type { MapType, ShareView } from './types';
 import { UnassignedColumn } from './UnassignedColumn';
 
-type Change = Parameters<ShareApi['assign']>[1];
+type MapChange = Parameters<ShareApi['assign']>[1];
 
 /** Step 2: the author's maps sorted onto the paper's analyses. A map the server was
  * sure of is already on its analysis; the rest wait in Unassigned for the author to move.
@@ -25,17 +25,20 @@ export function GroupingBoard({
     onChange,
     onRemoveFile,
     onIssue,
+    onNotice,
 }: {
     view: ShareView;
     folder: string;
     disabled: boolean;
     /** A change is going through. */
     busy: boolean;
-    onAssign: (changes: { id: string; keys: string[] }[]) => void;
-    onChange: (id: string, change: Change) => void;
+    onAssign: (changes: Change[]) => void;
+    onChange: (id: string, change: MapChange) => void;
     onRemoveFile: (id: string) => void;
     /** Report a problem with one analysis, or (null) a missing one. */
     onIssue: (analysisKey: string | null) => void;
+    /** Say something short to the author, once a change has gone through. */
+    onNotice?: (text: string) => void;
 }) {
     // The move menu: open for one map (a group of one) or a whole grouping, moving off ``from``.
     const [menu, setMenu] = useState<{
@@ -49,14 +52,27 @@ export function GroupingBoard({
     const { unassigned, analyses } = board(view);
     const problems = view.uploads.filter((upload) => upload.check_status === 'problem');
 
-    function assign(group: Group, to: string | null, from: string | null) {
-        setActing(group.lead.id);
-        onAssign(moves(group, to, from));
-    }
-
-    function answer(group: Group, changes: { id: string; keys: string[] }[]) {
+    function answer(group: Group, changes: Change[]) {
+        if (changes.length === 0) return;
         setActing(group.lead.id);
         onAssign(changes);
+    }
+
+    function assign(group: Group, to: string | null, from: string | null) {
+        answer(group, moves(group, to, from, view));
+    }
+
+    /** Rejecting an original takes its clones with it; say so, since they may be off screen. */
+    function rejectOn(group: Group, key: string) {
+        const changes = reject(group, key, view);
+        const others = changes.reduce((total, change) => {
+            const upload = [group.lead, ...group.members].find((map) => map.id === change.id);
+            return total + (upload ? upload.analysis_keys.filter((other) => other !== key && !change.keys?.includes(other)).length : 0);
+        }, 0);
+        const name = view.analyses.find((analysis) => analysis.key === key)?.name ?? key;
+        answer(group, changes);
+        if (others > 0)
+            onNotice?.(`Removed from “${name}” and ${others} linked ${others === 1 ? 'analysis' : 'analyses'}.`);
     }
 
     const list = {
@@ -67,9 +83,9 @@ export function GroupingBoard({
         onMenu: (event: MouseEvent<HTMLElement>, group: Group, from: string | null, single: boolean) =>
             setMenu({ el: event.currentTarget, group, from, single }),
         onKind: (id: string, map_type: MapType) => onChange(id, { map_type }),
-        onUnassign: (group: Group, from: string) => assign(group, null, from),
-        onConfirm: (group: Group) => answer(group, confirm(group)),
-        onReject: (group: Group) => answer(group, reject(group)),
+        onUnassign: (group: Group, from: string) => answer(group, unlinks(group, from, view)),
+        onConfirm: (group: Group, key: string) => answer(group, confirm(group, key)),
+        onReject: rejectOn,
     };
 
     return (
@@ -139,11 +155,17 @@ export function GroupingBoard({
                 }))}
                 current={menu?.from ?? null}
                 fits={menu ? alerts(view).analysisOption[menu.group.lead.id] : undefined}
+                original={
+                    menu?.single
+                        ? (keys) => originalKey({ ...menu.group.lead, analysis_keys: keys }, view)
+                        : undefined
+                }
                 selected={menu?.single ? menu.group.lead.analysis_keys.filter((key) => analyses.has(key)) : undefined}
                 onApply={
                     menu?.single
                         ? (keys) => {
-                              answer(menu.group, [{ id: menu.group.lead.id, keys }]);
+                              // The author chose each of these, the ones it already held too.
+                              answer(menu.group, [{ id: menu.group.lead.id, keys, confirm: keys }]);
                               setMenu(null);
                           }
                         : undefined

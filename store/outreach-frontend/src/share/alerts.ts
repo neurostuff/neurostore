@@ -1,3 +1,4 @@
+import { originalKey } from "./grouping";
 import type { Fit, ShareUpload, ShareView } from "./types";
 
 export type AlertColor = "success" | "warning" | "info" | "error";
@@ -14,10 +15,16 @@ export interface Alert {
     /** The map it is about, on a submit reminder that is about one. */
     uploadId?: string;
     /** On a fit alert: which side of the map's sign the analysis sits on, when it sits on one. A
-     * map can be on two analyses only when they are its opposite sides. */
+     * map's original is the one it matches straight. */
     side?: 'positive' | 'negative';
-    /** On the alert saying a map also sits on a second analysis; shown with a link icon. */
+    /** On the alert saying a map also sits on other analyses; shown with a link icon. */
     linked?: boolean;
+    /** Starts open, where the author should read it without asking. Only one alert shows at a time. */
+    open?: boolean;
+    /** Analyses the description points to, each shown as a link that scrolls to it. */
+    links?: { key: string; name: string }[];
+    /** What comes before the links, when the description does not already say. */
+    linksLabel?: string;
 }
 
 export interface Alerts {
@@ -112,6 +119,7 @@ export function buildMapAlerts(view: ShareView): Record<string, Alert[]> {
                     id: `${upload.id}:unreadable`,
                     label: "Unreadable",
                     color: "error",
+                    open: true,
                     description: upload.problem ?? "This file cannot be used.",
                 },
             ];
@@ -135,19 +143,42 @@ export function buildMapAlerts(view: ShareView): Record<string, Alert[]> {
                         ),
                     );
             }
-        // A map on two analyses shows on both; each row says where the other is.
-        if (upload.analysis_keys.length === 2)
-            for (const analysisKey of upload.analysis_keys) {
-                const otherKey = upload.analysis_keys.find((key) => key !== analysisKey) ?? analysisKey;
-                mapAlerts.unshift({
-                    id: `${upload.id}:linked:${analysisKey}`,
-                    label: "Linked",
-                    color: "info",
-                    linked: true,
-                    description: `This map is also on “${analysisNames.get(otherKey) ?? otherKey}”.`,
-                    analysisKey,
-                });
+        // A map on several analyses shows on each. The original's row says where its clones are.
+        // A clone's row opens its own fit alert, which points back to the original; with no fit
+        // to carry that, it opens a linked alert of its own.
+        const original = originalKey(upload, view);
+        if (original && upload.analysis_keys.length > 1) {
+            const named = (key: string) => ({ key, name: analysisNames.get(key) ?? key });
+            const clones = upload.analysis_keys.filter((key) => key !== original);
+            mapAlerts.unshift({
+                id: `${upload.id}:linked:${original}`,
+                label: "Linked",
+                color: "warning",
+                linked: true,
+                open: true,
+                description: "This map is also on the following analyses:",
+                links: clones.map(named),
+                analysisKey: original,
+            });
+            for (const key of clones) {
+                const fitted = mapAlerts.find((alert) => alert.analysisKey === key && alert.id.includes(":fit:"));
+                if (fitted) {
+                    fitted.open = true;
+                    fitted.links = [named(original)];
+                    fitted.linksLabel = "Original:";
+                } else
+                    mapAlerts.unshift({
+                        id: `${upload.id}:linked:${key}`,
+                        label: "Linked",
+                        color: "warning",
+                        linked: true,
+                        open: true,
+                        description: "The original of this map is on:",
+                        links: [named(original)],
+                        analysisKey: key,
+                    });
             }
+        }
         if (upload.thresholded)
             mapAlerts.push({
                 id: `${upload.id}:thresholded`,

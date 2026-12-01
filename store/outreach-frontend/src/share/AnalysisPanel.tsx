@@ -22,6 +22,7 @@ export function AnalysisPanel({
     const count = groups.reduce((total, group) => total + 1 + group.members.length, 0);
     return (
         <Accordion
+            id={`analysis-${analysis.key}`}
             square
             disableGutters
             defaultExpanded
