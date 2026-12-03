@@ -139,6 +139,34 @@ def _keys(upload):
     return list((upload.check_details or {}).get("analysis_keys") or [])
 
 
+def _key_by(upload):
+    return _held(upload.check_details or {})
+
+
+def _held(details):
+    """Who placed the map on each of its analyses: "suggestion" or "set" (the system) or "author".
+    Rows saved before placements were kept per analysis hold one answer for them all."""
+    keys = list(details.get("analysis_keys") or [])
+    stored = details.get("key_by")
+    if isinstance(stored, dict):
+        return {key: stored.get(key) or "suggestion" for key in keys}
+    return {key: details.get("assigned_by") or "suggestion" for key in keys}
+
+
+def _store_keys(details, keys, key_by):
+    """Save a map's analyses with who placed it on each. ``assigned_by`` sums them up: the
+    author's when they all are, a suggestion while any is."""
+    details["analysis_keys"] = keys
+    details["key_by"] = {key: key_by[key] for key in keys}
+    held = set(details["key_by"].values())
+    if not keys:
+        details["assigned_by"] = "author" if details.get("cleared") else None
+    elif held == {"author"}:
+        details["assigned_by"] = "author"
+    else:
+        details["assigned_by"] = "suggestion" if "suggestion" in held else "set"
+
+
 def _pair(upload, key):
     """The matcher's reading of ``upload`` against analysis ``key``, for the page."""
     scores = (upload.check_details or {}).get("scores") or {}
@@ -327,35 +355,28 @@ def suggest(draft):
         ],
         lambda a, b: matching.fingerprint_correlation(stored[a], stored[b]),
     )
-    partners = {}
-    for upload in uploads:
-        details = upload.check_details or {}
-        if details.get("partner_by") == "author":
-            if details.get("partner_id") in by_id:
-                partners[upload.id] = {"partner_id": details["partner_id"], "r": None,
-                                       "by": "author", "reversed": False}
-        elif upload.id in automatic:
-            partners[upload.id] = automatic[upload.id]
+    partners = {u.id: automatic[u.id] for u in uploads if u.id in automatic}
 
     leaders = [u for u in uploads if u.id not in partners]
     keys = [analysis["key"] for analysis in draft.analyses]
     assignment = matching.assign([stored[u.id] for u in leaders], keys)
-    taken = {key for u in leaders if (u.check_details or {}).get("assigned_by") == "author"
-             for key in _keys(u)}
+    taken = {key for u in leaders for key, by in _key_by(u).items() if by == "author"}
     for upload in leaders:
         details = dict(upload.check_details or {})
-        if details.get("partner_by") != "author":
-            for field in ("partner_id", "partner_r", "partner_by", "reversed"):
-                details.pop(field, None)
-        if details.get("assigned_by") != "author":
+        for field in ("partner_id", "partner_r", "partner_by", "reversed"):
+            details.pop(field, None)
+        held = _key_by(upload)
+        mine = [key for key in _keys(upload) if held[key] == "author"]
+        suggested = []
+        if not details.get("cleared"):
+            skip = set(details.get("rejected_keys") or []) | set(mine)
             suggested = [
                 pair.analysis_id for pair in assignment.analyses_for(upload.id)
-                if pair.analysis_id not in taken
+                if pair.analysis_id not in taken and pair.analysis_id not in skip
             ]
-            details["analysis_keys"] = suggested
-            details["assigned_by"] = "suggestion" if suggested else None
+        by = {**{key: "author" for key in mine}, **{key: "suggestion" for key in suggested}}
+        _store_keys(details, mine + suggested, by)
         upload.check_details = details
-        upload.analysis_key = (_keys(upload) or [None])[0]
     for upload in uploads:
         if upload.id not in partners:
             continue
@@ -363,11 +384,15 @@ def suggest(draft):
         details = dict(upload.check_details or {})
         details.update(partner_id=found["partner_id"], partner_r=found["r"],
                        partner_by=found["by"], reversed=found["reversed"])
-        if details.get("assigned_by") != "author":
-            details["analysis_keys"] = _keys(by_id[found["partner_id"]])
-            details["assigned_by"] = "set" if details["analysis_keys"] else None
+        held = _key_by(upload)
+        mine = [key for key in _keys(upload) if held[key] == "author"]
+        followed = []
+        if not details.get("cleared"):
+            skip = set(details.get("rejected_keys") or []) | set(mine)
+            followed = [key for key in _keys(by_id[found["partner_id"]]) if key not in skip]
+        _store_keys(details, mine + followed,
+                    {**{key: "author" for key in mine}, **{key: "set" for key in followed}})
         upload.check_details = details
-        upload.analysis_key = (_keys(upload) or [None])[0]
     return assignment
 
 
