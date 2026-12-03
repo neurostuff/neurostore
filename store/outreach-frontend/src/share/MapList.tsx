@@ -60,6 +60,7 @@ function MapRow({ upload, shared }: { upload: ShareUpload; shared: RowListProps 
     const dashed = answerable;
     return (
         <Paper
+            data-testid="map-row"
             variant="outlined"
             elevation={0}
             sx={{
