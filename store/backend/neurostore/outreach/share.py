@@ -10,9 +10,10 @@ page records "opened" only when someone clicks to start, and files arrive one re
 each. A preview link (an admin's look at the page) records and keeps nothing.
 
 Files are saved as they arrive, checked, and scored against the draft's analyses by
-``neurostore.outreach.matching``; ``/match`` then suggests which file goes with which
-analysis. The author confirms or changes that, may say an analysis is wrong, and
-submits. Nothing reaches NeuroVault until an admin approves the submission.
+``neurostore.outreach.matching``, which suggests which file goes with which analysis (on
+upload, and again when the author retypes a map). The author confirms or changes that, may
+say an analysis is wrong, and submits. Nothing reaches NeuroVault until an admin approves the
+submission.
 """
 
 from __future__ import annotations
@@ -56,8 +57,8 @@ MAX_FILE_BYTES = 200 * 1024 * 1024
 #: client_max_body_size of location /api/share/ in store/nginx/nginx.conf.
 MAX_BODY_BYTES = MAX_FILE_BYTES
 EXTENSIONS = (".nii.gz", ".nii")
-#: At most this many files per analysis the draft lists: its t/z, effect and variance map.
-FILES_PER_ANALYSIS = 3
+#: At most this many files per draft, however many analyses it lists.
+MAX_FILES = 100
 MAP_TYPES = map_sets.MAP_TYPES
 #: Statuses whose draft the author can still upload to and change.
 OPEN = ("draft", "checked", "contacted", "opened", "uploading", "declined")
@@ -194,7 +195,7 @@ def upload_view(upload, analysis_keys):
         "thresholded": (details.get("scores") or {}).get("thresholded"),
         "analysis_keys": _keys(upload),
         "assigned_by": details.get("assigned_by"),
-        "label": upload.label,
+        "key_by": _key_by(upload),
         "map_type": upload.map_type,
         "fits": {key: _pair(upload, key) for key in analysis_keys},
     }
@@ -243,16 +244,12 @@ def view(link, draft):
         "submitter_name": draft.submitter_name,
         "submitter_orcid": draft.submitter_orcid,
         "limits": {
-            "max_files": max_files(draft),
+            "max_files": MAX_FILES,
             "max_file_bytes": MAX_FILE_BYTES,
             "extensions": list(EXTENSIONS),
             "map_types": list(MAP_TYPES),
         },
     }
-
-
-def max_files(draft):
-    return max(1, FILES_PER_ANALYSIS * len(draft.analyses))
 
 
 # checking and scoring a file
@@ -476,9 +473,9 @@ async def upload(request: Request):
     def _start():
         link, draft = _session(request)
         _writable(link, draft)
-        if len(_uploads(draft.id)) >= max_files(draft):
+        if len(_uploads(draft.id)) >= MAX_FILES:
             raise HTTPException(
-                409, f"This paper takes at most {max_files(draft)} files; remove one first."
+                409, f"This paper takes at most {MAX_FILES} files; remove one first."
             )
         return link.id, draft.id
 
@@ -538,23 +535,43 @@ def _upload_of(draft, upload_id):
     return row
 
 
+def _strings(value):
+    """Whether ``value`` is a list of strings (the only shape a list of keys can take)."""
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
 def _assign(link, draft, body, request):
-    """The author says which analyses a file is for, labels a file the paper has none
-    for, says what kind of map it is, or which statistic map an effect or variance map
-    goes with (null to unpair it)."""
+    """The author says which analyses a file is for, or what kind of map it is."""
     _writable(link, draft)
     row = _upload_of(draft, request.path_params["upload_id"])
     details = dict(row.check_details or {})
     if "analysis_keys" in body:
-        keys = body["analysis_keys"] or []
+        keys = [] if body["analysis_keys"] is None else body["analysis_keys"]
         known = {analysis["key"] for analysis in draft.analyses}
-        if not isinstance(keys, list) or not set(keys) <= known:
+        if not _strings(keys) or not set(keys) <= known:
             raise DraftError("analysis_keys must name this draft's analyses")
-        details["analysis_keys"] = keys
-        details["assigned_by"] = "author"
-        row.analysis_key = keys[0] if keys else None
-    if "label" in body:
-        row.label = (body["label"] or "").strip()[:300] or None
+        keys = list(dict.fromkeys(keys))
+        before, held = _keys(row), _key_by(row)
+        # Sending back exactly the analyses the map already holds makes every row the
+        # author's. That is intended, and kept as a hook for a future approve-everything
+        # action; the page approves rows one at a time with ``confirm_keys``. Any other list
+        # leaves the analyses it keeps as they were, and each one added is the author's. An
+        # analysis taken off is the author's choice of no analysis for it, so the matcher
+        # leaves it off; an empty list does that for the whole map.
+        same = set(keys) == set(before)
+        placed = {key: "author" if same or key not in held else held[key] for key in keys}
+        dropped = set(before) - set(keys)
+        rejected = (set(details.get("rejected_keys") or []) | dropped) - set(keys)
+        details["rejected_keys"] = sorted(rejected)
+        details["cleared"] = not keys
+        _store_keys(details, keys, placed)
+    if "confirm_keys" in body:
+        confirm = body["confirm_keys"]
+        held = _held(details)
+        if not _strings(confirm) or not set(confirm) <= set(held):
+            raise DraftError("confirm_keys must name analyses the map is on")
+        _store_keys(details, list(held),
+                    {key: "author" if key in confirm else by for key, by in held.items()})
     if "map_type" in body:
         if body["map_type"] not in MAP_TYPES:
             raise DraftError(f"map_type must be one of {', '.join(MAP_TYPES)}")
@@ -565,21 +582,15 @@ def _assign(link, draft, body, request):
             image, _ = check_file(Path(row.path))
             if image is not None:
                 details["scores"] = score(draft, row, image)
-    if "partner_id" in body:
-        partner = body["partner_id"]
-        if partner is not None:
-            other = _upload_of(draft, partner)
-            if map_sets.KIND.get(other.map_type) != map_sets.STATISTIC or other.id == row.id:
-                raise DraftError("a map can only go with a t, z or F map")
-        details["partner_id"], details["partner_by"] = partner, "author"
-        details["partner_r"], details["reversed"] = None, False
-        if details.get("assigned_by") == "set":
-            details["assigned_by"] = None
     row.check_details = details
-    suggest(draft)
+    # Only a retype can change what goes with what, or what fits where: new pairings may
+    # appear and other suggestions are recomputed. Any other edit stands as the author made
+    # it, and nothing else moves because of it.
+    if "map_type" in body:
+        suggest(draft)
     _act(link, draft, "file_assigned", {
-        "upload_id": row.id, "analysis_keys": _keys(row), "label": row.label,
-        "map_type": row.map_type, "partner_id": (row.check_details or {}).get("partner_id"),
+        "upload_id": row.id, "analysis_keys": _keys(row),
+        "map_type": row.map_type,
     })
 
 
@@ -591,12 +602,6 @@ def _remove(link, draft, _body, request):
         Path(row.path).unlink(missing_ok=True)
         row.path = None
     _act(link, draft, "file_removed", {"upload_id": row.id, "filename": row.filename})
-    suggest(draft)
-
-
-def _rematch(link, draft, _body, _request):
-    _writable(link, draft)
-    suggest(draft)
 
 
 def _issue(link, draft, body, _request):
@@ -676,9 +681,16 @@ def _submit(link, draft, body, _request):
     orcid = (body.get("orcid") or "").strip() or None
     if orcid is not None and not re.fullmatch(r"\d{4}-\d{4}-\d{4}-\d{3}[\dX]", orcid):
         raise DraftError("An ORCID iD looks like 0000-0002-1825-0097.")
+    upload_unassigned = body.get("upload_unassigned", True)
+    if not isinstance(upload_unassigned, bool):
+        raise DraftError("upload_unassigned must be true or false.")
     draft.submitter_name, draft.submitter_orcid = name[:300], orcid
+    draft.upload_unassigned = upload_unassigned
     draft.submitter_orcid_verified = False
-    _act(link, draft, "submitted", {"files": len(_uploads(draft.id))})
+    _act(link, draft, "submitted", {
+        "files": len(_uploads(draft.id)),
+        "upload_unassigned": upload_unassigned,
+    })
 
 
 async def _http_error(request, exc):
@@ -694,7 +706,6 @@ def share_app():
             Route("/uploads", upload, methods=["POST"]),
             Route("/uploads/{upload_id}", _route(_assign, body=True), methods=["PATCH"]),
             Route("/uploads/{upload_id}/remove", _route(_remove), methods=["POST"]),
-            Route("/match", _route(_rematch), methods=["POST"]),
             Route("/issues", _route(_issue, body=True), methods=["POST"]),
             Route("/reply", _route(_reply, body=True), methods=["POST"]),
             Route("/metadata", _route(_metadata, body=True), methods=["PATCH"]),

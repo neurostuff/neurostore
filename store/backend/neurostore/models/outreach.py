@@ -111,6 +111,12 @@ class OutreachDraft(BaseMixin, db.Model):
     submitter_user_id = db.Column(
         db.Text, db.ForeignKey("users.external_id", ondelete="SET NULL"), nullable=True
     )
+    #: The author's choice at submit: whether maps they left unassigned go to the NeuroVault
+    #: collection too. Read when the collection is made. Either way the maps stay on our server;
+    #: submitting discards nothing.
+    upload_unassigned = db.Column(
+        db.Boolean, nullable=False, default=True, server_default=sa.true()
+    )
     neurovault_collection_id = db.Column(db.Integer, nullable=True)
 
     __table_args__ = (
@@ -195,10 +201,6 @@ class OutreachUpload(BaseMixin, db.Model):
     path = db.Column(db.Text, nullable=True)
     size_bytes = db.Column(db.BigInteger, nullable=False)
     sha256 = db.Column(db.String(64), nullable=False)
-    #: The draft analysis it is matched to; null for a file the author left unlinked.
-    analysis_key = db.Column(db.Text, nullable=True)
-    #: The author's own label for an unlinked file.
-    label = db.Column(db.Text, nullable=True)
     map_type = db.Column(db.Text, nullable=True)
     check_status = db.Column(db.Text, nullable=True)
     check_details = db.Column(JSONB, nullable=True)
