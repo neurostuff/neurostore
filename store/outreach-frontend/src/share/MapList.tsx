@@ -5,7 +5,6 @@ import {
     Button,
     Chip,
     CircularProgress,
-    IconButton,
     Link,
     MenuItem,
     Paper,
@@ -24,6 +23,7 @@ import { useState, type MouseEvent } from 'react';
 import { confirm, isSuggestionOn, type Group } from './grouping';
 import { alerts as buildAlerts, type Alert as AlertItem, type Alerts } from './alerts';
 import { fileColor } from './fileColor';
+import { TooltipIconButton } from './TooltipIconButton';
 import { formatBytes, parentFolder, shownPath, TYPE_LABELS } from './review';
 import { MAP_TYPES, type MapType, type ShareUpload, type ShareView } from './types';
 
@@ -167,33 +167,25 @@ function MapRow({ upload, shared }: { upload: ShareUpload; shared: RowListProps 
                         </Box>
                     ) : (
                         // The span lets the tooltip show on a disabled button too.
-                        <Tooltip title={from === null ? 'Assign this map' : 'Move this map'}>
-                            <span style={{ flexShrink: 0 }}>
-                                <IconButton
-                                    aria-label={`Options for ${path}`}
-                                    aria-haspopup="menu"
-                                    disabled={disabled}
-                                    onClick={(event) => onMenu(event, single, from, true)}
-                                    sx={{ width: 34, height: 34 }}
-                                >
-                                    {from === null ? <ArrowForwardIcon fontSize="small" /> : <SwapVertIcon fontSize="small" />}
-                                </IconButton>
-                            </span>
-                        </Tooltip>
+                        <TooltipIconButton
+                            title={from === null ? 'Assign this map' : 'Move this map'}
+                            label={`Options for ${path}`}
+                            popup
+                            disabled={disabled}
+                            onClick={(event) => onMenu(event, single, from, true)}
+                        >
+                            {from === null ? <ArrowForwardIcon fontSize="small" /> : <SwapVertIcon fontSize="small" />}
+                        </TooltipIconButton>
                     )}
                     {from !== null && (
-                        <Tooltip title="Unassign from analysis">
-                            <span style={{ flexShrink: 0 }}>
-                                <IconButton
-                                    aria-label={`Unassign ${path}`}
-                                    disabled={disabled || loadingId === upload.id}
-                                    onClick={() => onUnassign(single, from)}
-                                    sx={{ width: 34, height: 34 }}
-                                >
-                                    <CloseIcon fontSize="small" color="error" />
-                                </IconButton>
-                            </span>
-                        </Tooltip>
+                        <TooltipIconButton
+                            title="Unassign from analysis"
+                            label={`Unassign ${path}`}
+                            disabled={disabled || loadingId === upload.id}
+                            onClick={() => onUnassign(single, from)}
+                        >
+                            <CloseIcon fontSize="small" color="error" />
+                        </TooltipIconButton>
                     )}
                 </Stack>
                 {inside && (
@@ -380,32 +372,23 @@ function GroupingHeader({ group, shared }: { group: Group; shared: RowListProps 
             <Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1 }}>
                 Autogrouped
             </Typography>
-            <Tooltip title={from === null ? 'Assign this grouping' : 'Move this grouping'}>
-                <span style={{ flexShrink: 0 }}>
-                    <IconButton
-                        aria-label={from === null ? 'Assign this grouping' : 'Move this grouping'}
-                        aria-haspopup="menu"
-                        disabled={disabled}
-                        onClick={(event) => onMenu(event, group, from, false)}
-                        sx={{ width: 34, height: 34 }}
-                    >
-                        {from === null ? <KeyboardDoubleArrowRightIcon /> : <SwapVertIcon fontSize="small" />}
-                    </IconButton>
-                </span>
-            </Tooltip>
+            <TooltipIconButton
+                title={from === null ? 'Assign this grouping' : 'Move this grouping'}
+                popup
+                disabled={disabled}
+                onClick={(event) => onMenu(event, group, from, false)}
+            >
+                {from === null ? <KeyboardDoubleArrowRightIcon /> : <SwapVertIcon fontSize="small" />}
+            </TooltipIconButton>
             {from !== null && (
-                <Tooltip title="Unassign grouping from analysis">
-                    <span style={{ flexShrink: 0 }}>
-                        <IconButton
-                            aria-label="Unassign this grouping"
-                            disabled={disabled}
-                            onClick={() => onUnassign(group, from)}
-                            sx={{ width: 34, height: 34 }}
-                        >
-                            <CloseIcon fontSize="small" color="error" />
-                        </IconButton>
-                    </span>
-                </Tooltip>
+                <TooltipIconButton
+                    title="Unassign grouping from analysis"
+                    label="Unassign this grouping"
+                    disabled={disabled}
+                    onClick={() => onUnassign(group, from)}
+                >
+                    <CloseIcon fontSize="small" color="error" />
+                </TooltipIconButton>
             )}
         </Stack>
     );
