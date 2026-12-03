@@ -700,6 +700,47 @@ jobs:
       name: Build
       run: npm run build
 
+  outreach_frontend_e2e:
+    # The author's share page against a mocked API (cy.intercept): no Docker, no database.
+    runs-on: ubuntu-latest
+    steps:
+    -
+      name: Checkout
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.pr_number && format('refs/pull/{0}/head', inputs.pr_number) || github.ref }}
+    -
+      name: Set up Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: store/outreach-frontend/package-lock.json
+    # Same Chrome pin as neurosynth_compose_cypress_tests: Chrome 155 intermittently never fires the page load event in CI
+    -
+      name: Install Chrome 154
+      id: setup-chrome
+      uses: browser-actions/setup-chrome@v1
+      with:
+        chrome-version: 154
+    -
+      name: Share page Cypress E2E Tests
+      uses: cypress-io/github-action@v7
+      with:
+        working-directory: store/outreach-frontend
+        start: npm run start:share
+        wait-on: http://localhost:3003/share/
+        browser: ${{ steps.setup-chrome.outputs.chrome-path }}
+        record: false
+    -
+      name: Upload Cypress screenshots
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: outreach-frontend-e2e-screenshots
+        path: store/outreach-frontend/cypress/screenshots
+        if-no-files-found: ignore
+
   neurosynth_compose_cypress_tests:
     runs-on: ubuntu-latest
     needs:
