@@ -1,23 +1,10 @@
-import {
-    Alert,
-    Box,
-    Button,
-    Dialog,
-    DialogActions,
-    DialogContent,
-    DialogContentText,
-    DialogTitle,
-    Link,
-    MenuItem,
-    Snackbar,
-    Stack,
-    TextField,
-    Typography,
-} from '@mui/material';
+import { Alert, Box, Button, Link, MenuItem, Snackbar, Stack, TextField, Typography } from '@mui/material';
 import { useCallback, useRef, useState, type DragEvent } from 'react';
 import type { ShareApi } from './api';
 import { CollectionDetails } from './CollectionDetails';
 import { PaperCard } from './PaperCard';
+import { RemoveDialog } from './RemoveDialog';
+import { Sent } from './Sent';
 import { StepCard } from './StepCard';
 import { SubmitForm } from './SubmitForm';
 import { SubmitSummary } from './SubmitSummary';
@@ -26,7 +13,7 @@ import { GroupingBoard } from './GroupingBoard';
 import { defaultSoftware, INSTRUCTIONS } from './instructions';
 import { alerts, countMapsWithWarning } from './alerts';
 import type { Change } from './grouping';
-import { commonFolder, ordered, planUpload, shownPath, TYPE_LABELS, usableFiles, type Tone } from './review';
+import { commonFolder, planUpload, usableFiles, type Tone } from './review';
 import { HelpDialog, IssueDialog, ReplyDialog } from './ShareDialogs';
 import { droppedEntries, filesUnder, withPaths } from './files';
 import type { ShareView } from './types';
@@ -36,47 +23,6 @@ const NOT_STARTED = ['draft', 'checked', 'contacted'];
 interface Queued {
     name: string;
     error: string | null;
-}
-
-/** What the author submitted: each file and what it is for, so the thank-you page is
- * not the last they see of it. */
-function Sent({ view, folder }: { view: ShareView; folder: string }) {
-    const names = (keys: string[]) => keys.map((key) => view.analyses.find((a) => a.key === key)?.name).join(', ');
-    const files = ordered(view).filter((upload) => upload.check_status === 'ok');
-    const issues = view.issues.filter((issue) => issue.kind === 'extraction_error').length;
-    return (
-        <StepCard title="What you sent">
-            <Stack spacing={0.75}>
-                {files.map((upload) => {
-                    const partner = view.uploads.find((other) => other.id === upload.partner_id);
-                    const what =
-                        upload.analysis_keys.length > 0
-                            ? names(upload.analysis_keys)
-                            : partner
-                              ? `with ${shownPath(partner, folder)}`
-                              : 'no analysis';
-                    return (
-                        <Typography
-                            key={upload.id}
-                            variant="body2"
-                            sx={{ overflowWrap: 'anywhere', pl: partner ? 2 : 0 }}
-                        >
-                            {shownPath(upload, folder)}{' '}
-                            <Typography component="span" variant="body2" color="text.secondary">
-                                · {TYPE_LABELS[upload.map_type ?? 'other']} · {what}
-                            </Typography>
-                        </Typography>
-                    );
-                })}
-                {issues > 0 && (
-                    <Typography variant="body2" color="text.secondary">
-                        You also told us about {issues} {issues === 1 ? 'problem' : 'problems'} with the analyses we
-                        found. Thank you.
-                    </Typography>
-                )}
-            </Stack>
-        </StepCard>
-    );
 }
 
 export function SharePage({ api, initial }: { api: ShareApi; initial: ShareView }) {
@@ -463,31 +409,14 @@ export function SharePage({ api, initial }: { api: ShareApi; initial: ShareView 
                 </Stack>
             )}
 
-            <Dialog open={pendingRemoval !== null} onClose={() => setPendingRemoval(null)}>
-                <DialogTitle>
-                    Delete {pendingRemoval && pendingRemoval.length > 1 ? 'these maps' : 'this map'}?
-                </DialogTitle>
-                <DialogContent>
-                    <DialogContentText>
-                        {pendingRemoval && pendingRemoval.length > 1
-                            ? `Are you sure you want to delete these ${pendingRemoval.length} maps?`
-                            : 'Are you sure you want to delete this map?'}
-                    </DialogContentText>
-                </DialogContent>
-                <DialogActions>
-                    <Button onClick={() => setPendingRemoval(null)}>Cancel</Button>
-                    <Button
-                        color="error"
-                        onClick={() => {
-                            const ids = pendingRemoval ?? [];
-                            setPendingRemoval(null);
-                            void removeAll(ids);
-                        }}
-                    >
-                        Delete
-                    </Button>
-                </DialogActions>
-            </Dialog>
+            <RemoveDialog
+                ids={pendingRemoval}
+                onCancel={() => setPendingRemoval(null)}
+                onDelete={(ids) => {
+                    setPendingRemoval(null);
+                    void removeAll(ids);
+                }}
+            />
             <IssueDialog
                 key={`issue-${told}`}
                 open={typeof dialog === 'object' && dialog !== null}
