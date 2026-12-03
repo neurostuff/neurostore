@@ -42,7 +42,8 @@ describe('moving a map', () => {
         cy.get('[role=menu]').within(() => {
             cy.get('[role=menuitem]').should('have.length', 1).and('contain', 'Working memory load');
         });
-        cy.get('input[aria-label="Filter analyses"]').clear().type('zzz');
+        cy.get('input[aria-label="Filter analyses"]').clear();
+        cy.get('input[aria-label="Filter analyses"]').type('zzz');
         cy.get('[role=menu]').should('contain', 'No matching analyses');
     });
 
