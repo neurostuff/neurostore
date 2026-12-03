@@ -132,12 +132,11 @@ export function SharePage({ api, initial }: { api: ShareApi; initial: ShareView 
         });
     }
 
-    /** Takes files off the draft one after another, as a whole folder's go together. */
+    /** Takes files off the draft one after another, as a whole folder's go together. The page
+     * shows each result as it comes, so a failure part way leaves it showing what did go through. */
     function removeAll(ids: string[]) {
-        return run(async () => {
-            let latest = view;
-            for (const id of ids) latest = await api.remove(id);
-            return latest;
+        return run(async (show) => {
+            for (const id of ids) show(await api.remove(id));
         });
     }
 
