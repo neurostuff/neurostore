@@ -3,9 +3,10 @@ import teslint from 'typescript-eslint';
 import eslintHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import eslintReactRefresh from 'eslint-plugin-react-refresh';
+import eslintCypress from 'eslint-plugin-cypress/flat';
 
 export default [
-    { ignores: ['dist', 'dist-share'] },
+    { ignores: ['dist', 'dist-share', 'cypress/screenshots', 'cypress/downloads'] },
     eslint.configs.recommended,
     ...teslint.configs.recommended,
     {
@@ -26,5 +27,9 @@ export default [
             'react-hooks/exhaustive-deps': 'warn',
             'react-refresh/only-export-components': 'warn',
         },
+    },
+    {
+        files: ['cypress/**/*.ts'],
+        ...eslintCypress.configs.recommended,
     },
 ];
