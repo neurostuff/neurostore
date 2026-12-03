@@ -65,13 +65,10 @@ export function installFake(papers: Scenario | Record<string, Scenario>): Fake {
         const url = new URL(req.url);
         const path = url.pathname.replace(/^.*\/api\/share/, '');
         const query = Object.fromEntries(url.searchParams);
-        const isJson = typeof req.body === 'object' && req.body !== null && !(req.body instanceof ArrayBuffer);
-        const bytes =
-            req.body === undefined || req.body === null || isJson
-                ? null
-                : typeof req.body === 'string'
-                  ? req.body.length
-                  : ((req.body as ArrayBuffer).byteLength ?? null);
+        const isJson = String(req.headers['content-type'] ?? '').includes('json');
+        // A file goes as the raw body; its size is the content-length the browser sent.
+        const length = Number(req.headers['content-length']);
+        const bytes = isJson || Number.isNaN(length) ? null : length;
         requests.push({ method: req.method, path, query, body: isJson ? (req.body as Record<string, unknown>) : null, bytes });
 
         const ok = (view: ShareView, statusCode = 200) => req.reply({ statusCode, body: view });
