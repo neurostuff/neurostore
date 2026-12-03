@@ -37,7 +37,12 @@ export function shareApi(base: string) {
             }),
         assign: (
             uploadId: string,
-            change: { analysis_keys?: string[]; label?: string; map_type?: MapType; partner_id?: string | null }
+            change: {
+                analysis_keys?: string[];
+                /** Analyses to confirm as the author's own, without touching the rest. */
+                confirm_keys?: string[];
+                map_type?: MapType;
+            }
         ) =>
             request(`/uploads/${uploadId}`, { method: 'PATCH', body: JSON.stringify(change) }),
         remove: (uploadId: string) => post(`/uploads/${uploadId}/remove`),
@@ -46,7 +51,7 @@ export function shareApi(base: string) {
         reply: (reply: { kind: AuthorReply; note?: string; link?: string }) => post('/reply', reply),
         metadata: (collection: Record<string, string>) =>
             request('/metadata', { method: 'PATCH', body: JSON.stringify({ collection }) }),
-        submit: (submitter: { name: string; orcid?: string }) => post('/submit', submitter),
+        submit: (submitter: { name: string; orcid?: string; upload_unassigned: boolean }) => post('/submit', submitter),
     };
 }
 
