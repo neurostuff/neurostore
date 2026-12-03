@@ -64,7 +64,7 @@ How it is laid out, under `cypress/`:
 - `support/files.ts`: choosing files. Cypress cannot set `webkitRelativePath`, so `chooseFolder`
   builds the `File` objects in the page's window, defines `webkitRelativePath` on each, fills the
   real `<input webkitdirectory>` through a `DataTransfer` and fires `change`; the page's own
-  picker code and upload code then run unchanged. `chooseLoose` does the same for loose files
+  folder handling and upload code then run unchanged. `chooseLoose` does the same for loose files
   and can fake a file's `size` (the 200 MB refusal is client-side, so no big file is created).
 
 ## Scripts
