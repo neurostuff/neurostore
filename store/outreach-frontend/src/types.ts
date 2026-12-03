@@ -138,7 +138,6 @@ export interface AdminUpload {
     thresholded: boolean | null;
     analysis_keys: string[];
     assigned_by: string | null;
-    label: string | null;
     fits: Record<string, { outcome: string; score: number | null; reason: string | null } | null>;
     created_at: string;
     deleted_at: string | null;
