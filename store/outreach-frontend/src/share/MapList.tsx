@@ -1,26 +1,24 @@
 import { alpha, type Theme } from '@mui/material/styles';
 import {
     Box,
-    Button,
     CircularProgress,
     MenuItem,
     Paper,
     Select,
     Stack,
-    Tooltip,
     Typography,
 } from '@mui/material';
 import FolderIcon from '@mui/icons-material/Folder';
-import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
-import KeyboardDoubleArrowRightIcon from '@mui/icons-material/KeyboardDoubleArrowRight';
 import SwapVertIcon from '@mui/icons-material/SwapVert';
-import type { MouseEvent } from 'react';
 import { confirm, isSuggestionOn, type Group } from './grouping';
-import { alerts as buildAlerts, type Alerts } from './alerts';
+import { alerts as buildAlerts } from './alerts';
 import { fileColor } from './fileColor';
+import { Answer } from './Answer';
+import { GroupingHeader } from './GroupingHeader';
 import { MapAlerts } from './MapAlerts';
+import type { RowListProps } from './rowList';
 import { TooltipIconButton } from './TooltipIconButton';
 import { formatBytes, parentFolder, shownPath, TYPE_LABELS } from './review';
 import { MAP_TYPES, type MapType, type ShareUpload, type ShareView } from './types';
@@ -31,24 +29,6 @@ function kindColor(theme: Theme, type: MapType | null) {
     if (type === 't' || type === 'z' || type === 'f') return theme.palette.primary.main;
     if (type === 'effect' || type === 'variance') return theme.palette.secondary.main;
     return theme.palette.grey[600];
-}
-
-/** What every row of one list has in common. */
-interface RowListProps {
-    from: string | null;
-    view: ShareView;
-    folder: string;
-    disabled: boolean;
-    loadingId: string | null;
-    alerts: Alerts;
-    /** Open the move menu for these maps: one map, or a whole group. */
-    onMenu: (event: MouseEvent<HTMLElement>, group: Group, from: string | null, single: boolean) => void;
-    onKind: (id: string, type: MapType) => void;
-    /** Take these maps off the analysis they are on. */
-    onUnassign: (group: Group, from: string) => void;
-    /** The author's answers to the suggestions among these maps, on the analysis they sit on. */
-    onConfirm: (group: Group, key: string) => void;
-    onReject: (group: Group, key: string) => void;
 }
 
 function MapRow({ upload, shared }: { upload: ShareUpload; shared: RowListProps }) {
@@ -189,114 +169,6 @@ function MapRow({ upload, shared }: { upload: ShareUpload; shared: RowListProps 
                 )}
             </Stack>
         </Paper>
-    );
-}
-
-/** The author's answer to a suggestion: a tick to approve it and a cross to reject it. ``what``
- * names the maps for screen readers ("grouping" or a file). */
-function Answer({
-    what,
-    disabled,
-    onConfirm,
-    onReject,
-    count,
-}: {
-    what: string;
-    disabled: boolean;
-    onConfirm: () => void;
-    onReject: () => void;
-    /** On a container's own pair: how many rows it answers for, so it reads "all". */
-    count?: number;
-}) {
-    const all = count !== undefined;
-    const noun = count === 1 ? 'suggestion' : 'suggestions';
-    const text = {
-        textTransform: 'none',
-        fontSize: '0.75rem',
-        lineHeight: 1.5,
-        whiteSpace: 'nowrap',
-        minWidth: 0,
-        minHeight: 0,
-        py: 0,
-        px: 0.5,
-        '& .MuiButton-startIcon': { mr: 0.25, ml: 0, '& svg': { fontSize: 14 } },
-    } as const;
-    const approve = (
-        <Button
-            size="small"
-            color="success"
-            startIcon={<CheckIcon />}
-            aria-label={all ? 'Approve all' : `Approve ${what}`}
-            disabled={disabled}
-            onClick={onConfirm}
-            sx={text}
-        >
-            {all ? 'Approve all' : 'Approve'}
-        </Button>
-    );
-    const reject = (
-        <Button
-            size="small"
-            color="error"
-            startIcon={<CloseIcon />}
-            aria-label={all ? 'Reject all' : `Reject ${what}`}
-            disabled={disabled}
-            onClick={onReject}
-            sx={text}
-        >
-            {all ? 'Reject all' : 'Reject'}
-        </Button>
-    );
-    return (
-        <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-            {all ? (
-                <>
-                    <Tooltip title={`Approve ${count} ${noun}`}>
-                        <span>{approve}</span>
-                    </Tooltip>
-                    <Tooltip title={`Reject ${count} ${noun}`}>
-                        <span>{reject}</span>
-                    </Tooltip>
-                </>
-            ) : (
-                <>
-                    {approve}
-                    {reject}
-                </>
-            )}
-        </Stack>
-    );
-}
-
-/** The line above two or more maps that share a list: they are the system's recommendation of
- * what belongs together. Its arrow moves them all at once, and in an analysis the unlink
- * button after it takes them all off. */
-function GroupingHeader({ group, shared }: { group: Group; shared: RowListProps }) {
-    const { from, disabled, onMenu, onUnassign } = shared;
-    return (
-        <Stack direction="row" alignItems="center" spacing={0.5} sx={{ pl: 0.5, minHeight: 34 }}>
-            <Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1 }}>
-                Autogrouped
-            </Typography>
-            <TooltipIconButton
-                title={from === null ? 'Assign this grouping' : 'Move this grouping'}
-                popup
-                disabled={disabled}
-                onClick={(event) => onMenu(event, group, from, false)}
-            >
-                {from === null ? <KeyboardDoubleArrowRightIcon /> : <SwapVertIcon fontSize="small" />}
-            </TooltipIconButton>
-            {from !== null && (
-                <TooltipIconButton
-                    title="Unassign grouping from analysis"
-                    label="Unassign this grouping"
-                    disabled={disabled}
-                    onClick={() => onUnassign(group, from)}
-                >
-                    <CloseIcon fontSize="small" color="error" />
-                </TooltipIconButton>
-            )}
-        </Stack>
     );
 }
 
