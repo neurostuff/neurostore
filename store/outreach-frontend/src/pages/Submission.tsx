@@ -103,14 +103,11 @@ export function Uploads({
                                         {partner && upload.assigned_by !== 'author' && ', as its t/z map is'}
                                     </Typography>
                                 )}
-                                {upload.analysis_keys.length === 0 &&
-                                    (upload.label ? (
-                                        <Chip size="small" color="info" variant="outlined" label={`author's label: “${upload.label}”`} />
-                                    ) : (
-                                        <Typography variant="caption" color="text.secondary">
-                                            no analysis
-                                        </Typography>
-                                    ))}
+                                {upload.analysis_keys.length === 0 && (
+                                    <Typography variant="caption" color="text.secondary">
+                                        no analysis
+                                    </Typography>
+                                )}
                             </Stack>
                             <Typography variant="caption" color="text.secondary">
                                 {partner &&

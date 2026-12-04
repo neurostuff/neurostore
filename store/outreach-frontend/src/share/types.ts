@@ -31,8 +31,8 @@ export interface ShareUpload {
     problem: string | null;
     thresholded: boolean | null;
     analysis_keys: string[];
-    assigned_by: 'author' | 'suggestion' | 'set' | null;
-    label: string | null;
+    /** Who placed the map on each of its analyses: the author, or the system's suggestion. */
+    key_by: Record<string, 'author' | 'suggestion' | 'set'>;
     map_type: MapType | null;
     /** The matcher's reading of this file against each analysis. */
     fits: Record<string, Fit | null>;

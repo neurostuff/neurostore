@@ -66,7 +66,7 @@ export function IssueDialog({
         <Frame
             open={open}
             title={analysis ? `Something's wrong with “${analysis.name}”` : 'An analysis is missing'}
-            confirm="Tell us"
+            confirm="Submit"
             canSend={chosen !== 'other' || note.trim() !== ''}
             onClose={onClose}
             onSend={() => onSend({ kind: 'extraction_error', analysis_key: analysis?.key, reason: chosen, note: note || undefined })}
@@ -91,7 +91,7 @@ export function IssueDialog({
                 onChange={(e) => setNote(e.target.value)}
             />
             <DialogContentText variant="body2">
-                You can still upload your maps: a map for an analysis we missed can be described in its own row.
+                You can still upload your maps.
             </DialogContentText>
         </Frame>
     );
