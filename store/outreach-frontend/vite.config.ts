@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 // In development the API is proxied, so the panel and the API share an origin and the
@@ -19,5 +19,7 @@ export default defineConfig({
         globals: true,
         environment: 'jsdom',
         setupFiles: 'src/test/setup.ts',
+        // Cypress specs run under cypress, not vitest.
+        exclude: [...configDefaults.exclude, 'cypress/**'],
     },
 });

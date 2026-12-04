@@ -8,10 +8,15 @@
         "build": "tsc --noEmit && vite build && vite build --config vite.share.config.ts",
         "preview": "vite preview",
         "test": "vitest run",
-        "typecheck": "tsc --noEmit",
+        "typecheck": "tsc --noEmit && tsc --noEmit -p cypress",
         "lint": "eslint .",
         "format": "prettier --write .",
-        "start:share": "vite --config vite.share.config.ts"
+        "start:share": "vite --config vite.share.config.ts",
+        "cy:e2e-headless": "cypress run",
+        "cy:e2e-headless-single": "cypress run --spec",
+        "cy:e2e-browser": "cypress open -b chrome --e2e",
+        "cy:play": "cypress open -b chrome --e2e --config specPattern=cypress/scenarios/playground/*.cy.ts",
+        "cy:install": "cypress install"
     },
     "dependencies": {
         "@auth0/auth0-react": "^2.21.0",
@@ -35,7 +40,9 @@
         "@types/react": "^19.2.7",
         "@types/react-dom": "^19.2.3",
         "@vitejs/plugin-react": "^4.7.0",
+        "cypress": "^15.21.2",
         "eslint": "^9.39.5",
+        "eslint-plugin-cypress": "^4.3.0",
         "eslint-plugin-react-hooks": "^7.1.1",
         "eslint-plugin-react-refresh": "^0.4.26",
         "globals": "^15.15.0",

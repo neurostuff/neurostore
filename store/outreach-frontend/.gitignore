@@ -3,3 +3,6 @@ dist/
 dist-share/
 .env*
 !.env.example
+cypress/screenshots/
+cypress/downloads/
+cypress/videos/
