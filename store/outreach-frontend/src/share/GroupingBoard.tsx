@@ -103,7 +103,14 @@ export function GroupingBoard({
                     title="Analyses"
                     flush
                     action={
-                        <Link component="button" variant="body2" disabled={view.preview} onClick={() => onIssue(null)}>
+                        <Link
+                            component="button"
+                            variant="body2"
+                            color="inherit"
+                            underline="always"
+                            disabled={view.preview}
+                            onClick={() => onIssue(null)}
+                        >
                             An analysis is missing
                         </Link>
                     }

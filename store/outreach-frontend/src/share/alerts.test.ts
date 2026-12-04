@@ -61,8 +61,8 @@ describe('a fit alert on a map row', () => {
         ['left and right swapped', fit('lr_flip'), ['Left/right swapped', 'warning']],
         ['peaks not found', fit('no_match'), ['Peaks not found', 'warning']],
         ['cannot be checked', fit('cannot_assess'), ["Can't check", 'warning']],
-        // Alone on its analysis, a reversed map is only a hint that it holds the negative values.
-        ['negative values, on that analysis alone', fit('reversed_sign'), ['Matches negative values', 'info']],
+        // A reversed map is green whether or not it also matches another analysis straight.
+        ['negative peaks, on that analysis alone', fit('reversed_sign'), ['Negative peaks match', 'success']],
     ];
     test.each(cases)('%s', (_name, fitted, expected) => {
         expect(onMap(view([upload('1', ['a'], { a: fitted })]), '1')).toEqual([expected]);
@@ -82,10 +82,10 @@ describe('a map on several analyses', () => {
 
     test('every row carries the same-file chip first, naming the other analyses', () => {
         const [onA] = aboutOn(view([both]), 'a');
-        expect(onA.label).toBe('Same map assigned to 2 analyses');
+        expect(onA.label).toBe('Map assigned to 2 analyses');
         expect(onA.links).toEqual([{ key: 'b', name: 'Houses > Faces' }]);
         const [onB] = aboutOn(view([both]), 'b');
-        expect(onB.label).toBe('Same map assigned to 2 analyses');
+        expect(onB.label).toBe('Map assigned to 2 analyses');
         expect(onB.links).toEqual([{ key: 'a', name: 'Faces > Houses' }]);
     });
 
@@ -100,7 +100,7 @@ describe('a map on several analyses', () => {
     test('each row keeps its own fit alert, closed, with no link back', () => {
         for (const [key, label] of [
             ['a', 'Peaks match'],
-            ['b', 'Matches negative values'],
+            ['b', 'Negative peaks match'],
         ]) {
             const fitted = aboutOn(view([both]), key).filter((alert) => alert.id.includes(':fit:'));
             expect(fitted.map((alert) => alert.label)).toEqual([label]);
@@ -112,7 +112,7 @@ describe('a map on several analyses', () => {
     test('a row with no fit still carries the chip, and nothing is forced open', () => {
         const noFit = upload('1', ['a', 'b'], { a: fit('match') });
         const onB = aboutOn(view([noFit]), 'b');
-        expect(onB.map((alert) => alert.label)).toEqual(['Same map assigned to 2 analyses']);
+        expect(onB.map((alert) => alert.label)).toEqual(['Map assigned to 2 analyses']);
         expect(alerts(view([noFit])).map['1'].some((alert) => alert.open)).toBe(false);
     });
 
@@ -120,7 +120,7 @@ describe('a map on several analyses', () => {
         const three = view([upload('1', ['a', 'b', 'c'], { a: fit('match') }), upload('2', ['a'], { a: fit('match') })]);
         three.analyses.push({ key: 'c', name: 'Both', description: null, points: 5 });
         const [chip] = alerts(three).map['1'].filter((alert) => alert.analysisKey === 'a');
-        expect(chip.label).toBe('Same map assigned to 3 analyses');
+        expect(chip.label).toBe('Map assigned to 3 analyses');
         expect(chip.links?.map((link) => link.key)).toEqual(['b', 'c']);
         expect(alerts(three).map['2'].some((alert) => alert.swatch)).toBe(false);
     });
@@ -129,8 +129,8 @@ describe('a map on several analyses', () => {
         expect(alerts(view([upload('1', ['a', 'zzz'], { a: fit('match') })])).map['1'].some((alert) => alert.swatch)).toBe(false);
     });
 
-    test('the colour of the reverse reads as success only beside a straight match', () => {
-        expect(onMap(view([both]), '1')).toContainEqual(['Matches negative values', 'success']);
+    test('the reverse reads as success beside a straight match too', () => {
+        expect(onMap(view([both]), '1')).toContainEqual(['Negative peaks match', 'success']);
     });
 });
 
@@ -293,7 +293,7 @@ describe('submit reminders', () => {
 describe('maps with a warning at submit', () => {
     const count = (uploads: ShareUpload[]) => countMapsWithWarning(alerts(view(uploads)).map);
     test('a map with only info chips is not counted', () => {
-        // On two analyses it carries the info chip "Same map assigned to 2 analyses".
+        // On two analyses it carries the info chip "Map assigned to 2 analyses".
         const two = upload('1', ['a', 'b'], { a: fit('match'), b: fit('match') });
         expect(alerts(view([two])).map['1'].some((alert) => alert.color === 'info')).toBe(true);
         expect(count([two])).toBe(0);

@@ -1,3 +1,4 @@
+import { usableFiles } from './review';
 import type { ShareUpload, ShareView } from './types';
 
 /** A t/z map with the effect and variance maps that go with it: the unit the author moves.
@@ -21,7 +22,7 @@ export interface Board {
  * alerts never move a map. Files that could not be read are left off, as they cannot go on
  * an analysis (the page lists them with their error instead). */
 export function board(view: ShareView): Board {
-    const usable = view.uploads.filter((upload) => upload.check_status === 'ok');
+    const usable = usableFiles(view);
     const byId = new Map(usable.map((upload) => [upload.id, upload]));
     const known = new Set(view.analyses.map((analysis) => analysis.key));
     // The lists a map is in: its analyses, or Unassigned (null) when it has none.
@@ -113,7 +114,7 @@ export function filterAnalyses<T extends { name: string }>(analyses: T[], query:
  * counted, as they cannot be dealt with here. */
 export function progress(view: ShareView): { done: number; total: number } {
     const known = new Set(view.analyses.map((analysis) => analysis.key));
-    const usable = view.uploads.filter((upload) => upload.check_status === 'ok');
+    const usable = usableFiles(view);
     return {
         done: usable.filter((upload) => upload.analysis_keys.some((key) => known.has(key))).length,
         total: usable.length,
@@ -124,8 +125,9 @@ export function progress(view: ShareView): { done: number; total: number } {
  * and how many of the paper's analyses have a map and how many are still empty. */
 export function summary(view: ShareView): { uploaded: number; unassigned: number; filled: number; empty: number } {
     const { done, total } = progress(view);
+    const usable = usableFiles(view);
     const filled = view.analyses.filter((analysis) =>
-        view.uploads.some((upload) => upload.check_status === 'ok' && upload.analysis_keys.includes(analysis.key))
+        usable.some((upload) => upload.analysis_keys.includes(analysis.key)),
     ).length;
     return { uploaded: total, unassigned: total - done, filled, empty: view.analyses.length - filled };
 }

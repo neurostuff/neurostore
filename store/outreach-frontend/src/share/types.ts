@@ -12,6 +12,9 @@ export type MapKind = 'statistic' | 'effect' | 'variance' | 'other';
 export const MAP_TYPES = ['t', 'z', 'f', 'effect', 'variance', 'other'] as const;
 export type MapType = (typeof MAP_TYPES)[number];
 
+/** Who put a map on an analysis: the author, or the system as a suggestion or a firm set. */
+export type PlacedBy = 'author' | 'suggestion' | 'set';
+
 export interface ShareUpload {
     id: string;
     filename: string;
@@ -32,7 +35,7 @@ export interface ShareUpload {
     thresholded: boolean | null;
     analysis_keys: string[];
     /** Who placed the map on each of its analyses: the author, or the system's suggestion. */
-    key_by: Record<string, 'author' | 'suggestion' | 'set'>;
+    key_by: Record<string, PlacedBy>;
     map_type: MapType | null;
     /** The matcher's reading of this file against each analysis. */
     fits: Record<string, Fit | null>;

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import type { ShareApi } from './api';
 import { SharePage } from './SharePage';
-import type { ShareView } from './types';
+import type { ShareUpload, ShareView } from './types';
 
 const view = (over: Partial<ShareView> = {}): ShareView => ({
     preview: false,
@@ -219,4 +219,37 @@ describe('moving a group whose changes go through one after another', () => {
         expect(within(analysis).getByText('1.nii.gz')).toBeInTheDocument();
         expect(within(analysis).queryByText('2.nii.gz')).not.toBeInTheDocument();
     });
+});
+
+const file = (id: string): ShareUpload => ({
+    id,
+    filename: `${id}.nii.gz`,
+    path: `study/${id}.nii.gz`,
+    kind: 'statistic',
+    map_type_by: 'name',
+    partner_id: null,
+    partner_r: null,
+    partner_by: null,
+    reversed: false,
+    size_bytes: 1000,
+    check_status: 'ok',
+    problem: null,
+    thresholded: false,
+    analysis_keys: [],
+    key_by: {},
+    map_type: 'z',
+    fits: {},
+});
+
+test('deleting a folder that fails part way still shows the files that were removed', async () => {
+    const both = view({ uploads: [file('one'), file('two')] });
+    const remove = vi
+        .fn()
+        .mockResolvedValueOnce(view({ uploads: [file('two')] }))
+        .mockRejectedValueOnce(new Error('network down'));
+    render(<SharePage api={{ remove } as unknown as ShareApi} initial={both} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove study' }));
+    expect(await screen.findByText('network down')).toBeInTheDocument();
+    expect(screen.queryAllByText(/one\.nii\.gz/)).toHaveLength(0);
+    expect(screen.queryAllByText(/two\.nii\.gz/).length).toBeGreaterThan(0);
 });
