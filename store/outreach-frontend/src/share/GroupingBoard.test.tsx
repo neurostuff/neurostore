@@ -271,12 +271,18 @@ describe('alerts on a map row', () => {
             ]),
         );
 
-    test('every alert starts closed, as a chip', () => {
+    test('the first warning starts open and the other alerts start closed, as chips', () => {
         renderFlagged();
-        expect(screen.getByRole('button', { name: 'Peaks not found' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Thresholded' })).toBeInTheDocument();
-        expect(screen.queryByText(noMatch)).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Peaks not found' })).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('button', { name: 'Thresholded' })).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.getByText(noMatch)).toBeInTheDocument();
         expect(screen.queryByText(thresholded)).not.toBeInTheDocument();
+    });
+
+    test('a map with nothing but a success chip starts with nothing open', () => {
+        renderBoard(view([upload('1', ['a'], { fits: { a: { outcome: 'match', score: 0.9, reason: null } } })]));
+        expect(screen.getByRole('button', { name: 'Peaks match' })).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByText(/line up with this map/)).not.toBeInTheDocument();
     });
 
     test('hovering a chip says to click it for more information, and keeps its own name', async () => {
@@ -286,17 +292,16 @@ describe('alerts on a map row', () => {
         expect(await screen.findByRole('tooltip')).toHaveTextContent('Click for more information');
     });
 
-    test('clicking a chip opens its description, and clicking it again closes it', async () => {
+    test('clicking the open chip closes its description, and clicking it again opens it', async () => {
         renderFlagged();
         await userEvent.click(screen.getByRole('button', { name: 'Peaks not found' }));
-        expect(screen.getByText(noMatch)).toBeInTheDocument();
-        await userEvent.click(screen.getByRole('button', { name: 'Peaks not found' }));
         expect(screen.queryByText(noMatch)).not.toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Peaks not found' }));
+        expect(screen.getByText(noMatch)).toBeInTheDocument();
     });
 
     test('a row shows one open alert: clicking another chip replaces it', async () => {
         renderFlagged();
-        await userEvent.click(screen.getByRole('button', { name: 'Peaks not found' }));
         await userEvent.click(screen.getByRole('button', { name: 'Thresholded' }));
         expect(screen.getByText(thresholded)).toBeInTheDocument();
         expect(screen.queryByText(noMatch)).not.toBeInTheDocument();
@@ -727,14 +732,40 @@ describe('a file on several analyses', () => {
         const colour = fileColor(v, '1')!;
         for (const name of ['Faces > Houses', 'Houses > Faces']) {
             expect(paperIn(name)).toHaveStyle({ borderLeftWidth: '4px', borderLeftStyle: 'solid', borderLeftColor: colour });
-            const chip = rowIn(name).getByRole('button', { name: 'Same map assigned to 2 analyses' });
+            const chip = rowIn(name).getByRole('button', { name: 'Map assigned to 2 analyses' });
             expect(chip.querySelector('.MuiChip-icon')).toHaveStyle({ backgroundColor: colour });
         }
     });
 
+    test('the chip is an info chip: filled while open, outlined once closed, the dot the file\'s colour either way', async () => {
+        const v = view([both()]);
+        renderBoard(v);
+        const colour = fileColor(v, '1')!;
+        const chip = rowIn('Faces > Houses').getByRole('button', { name: 'Map assigned to 2 analyses' });
+        expect(chip).toHaveAttribute('aria-expanded', 'true');
+        expect(chip).toHaveClass('MuiChip-filledInfo');
+        expect(chip.querySelector('.MuiChip-icon')).toHaveStyle({ backgroundColor: colour });
+        await userEvent.click(chip);
+        expect(chip).toHaveAttribute('aria-expanded', 'false');
+        expect(chip).toHaveClass('MuiChip-outlinedInfo');
+        expect(chip.querySelector('.MuiChip-icon')).toHaveStyle({ backgroundColor: colour });
+    });
+
+    test('a warning on the file opens before the same-map note', () => {
+        renderBoard(
+            view([both({ thresholded: true })]),
+        );
+        const row = rowIn('Faces > Houses');
+        expect(row.getByRole('button', { name: 'Thresholded' })).toHaveAttribute('aria-expanded', 'true');
+        expect(row.getByRole('button', { name: 'Map assigned to 2 analyses' })).toHaveAttribute(
+            'aria-expanded',
+            'false',
+        );
+    });
+
     test('a file on one analysis, or none, has no band and no chip', () => {
         renderBoard(view([upload('1', ['a']), upload('2', [])]));
-        expect(screen.queryByRole('button', { name: /Same map assigned to/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Map assigned to/ })).not.toBeInTheDocument();
         expect(panel('Faces > Houses').getByText('1.nii.gz').closest('.MuiPaper-root')).toHaveStyle({
             borderLeftWidth: '1px',
         });
@@ -742,17 +773,16 @@ describe('a file on several analyses', () => {
 
     test('hovering the chip names the file and the other analyses', async () => {
         renderBoard(view([both()]));
-        await userEvent.hover(rowIn('Faces > Houses').getByRole('button', { name: 'Same map assigned to 2 analyses' }));
+        await userEvent.hover(rowIn('Faces > Houses').getByRole('button', { name: 'Map assigned to 2 analyses' }));
         expect(await screen.findByRole('tooltip')).toHaveTextContent('1.nii.gz is also assigned to: Houses > Faces');
     });
 
-    test('opening the chip lists the other analyses as links that scroll to them', async () => {
+    test('the open chip lists the other analyses as links that scroll to them', async () => {
         const scroll = vi.fn();
         window.HTMLElement.prototype.scrollIntoView = scroll;
         renderBoard(view([both()]));
         const row = rowIn('Faces > Houses');
-        expect(row.queryByRole('button', { name: 'Houses > Faces' })).not.toBeInTheDocument();
-        await userEvent.click(row.getByRole('button', { name: 'Same map assigned to 2 analyses' }));
+        // Open by default, so the links are already there.
         await userEvent.click(row.getByRole('button', { name: 'Houses > Faces' }));
         expect(scroll).toHaveBeenCalled();
         expect(scroll.mock.instances[0]).toBe(document.getElementById('analysis-b'));

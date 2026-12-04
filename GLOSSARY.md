@@ -44,7 +44,7 @@ _Avoid_: Confirm (in author-facing text)
 One file placed on several analyses, for example because it holds both directions of a contrast. It is one map, not a map with copies: it shows as an identical, fully editable row on each of its analyses, and each row is placed, approved, rejected and removed on its own. There is no original row and no clone.
 _Avoid_: Original, clone, linked map, copy, two-analysis map, reversed map, flipped map
 
-**Same map assigned to N analyses**:
+**Map assigned to N analyses**:
 The info-colour chip on every row of a shared map, giving how many analyses the map is on; expanding it lists the other analyses as links. The rows also share a colour band, a hash of the upload id, which means only "this file appears more than once"; a file on one analysis has no colour.
 _Avoid_: Linked chip, clone tag
 

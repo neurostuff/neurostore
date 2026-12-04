@@ -22,11 +22,15 @@ export function MapAlerts({ about }: { about: AlertItem[] }) {
                     : '0.625rem',
         '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' },
     };
-    // One alert is open at a time. Every one starts closed, except those that say they open
-    // (an unreadable file).
+    // One alert is open at a time. Until the author picks one, the first that needs a look is open: one
+    // that says it opens (an unreadable file), then a warning or an error, then the note that the file sits
+    // on several analyses. Clicking the open chip closes it.
     const [picked, setPicked] = useState<string | null | undefined>(undefined);
-    const shown: AlertItem | undefined =
-        picked === undefined ? about.find((alert) => alert.open) : about.find((alert) => alert.id === picked);
+    const firstOpen =
+        about.find((alert) => alert.open) ??
+        about.find((alert) => alert.color === 'warning' || alert.color === 'error') ??
+        about.find((alert) => alert.swatch);
+    const shown: AlertItem | undefined = picked === undefined ? firstOpen : about.find((alert) => alert.id === picked);
     return (
         <>
             {about.length > 0 && (
@@ -51,21 +55,20 @@ export function MapAlerts({ about }: { about: AlertItem[] }) {
                                     alert.swatch ? (
                                         <Box
                                             component="span"
-                                            sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: alert.swatch }}
+                                            sx={{
+                                                width: 10,
+                                                height: 10,
+                                                borderRadius: '50%',
+                                                // The file's colour, the same as the band on its rows. A white ring keeps
+                                                // the dot visible on the filled chip.
+                                                bgcolor: alert.swatch,
+                                                boxShadow: shown?.id === alert.id ? '0 0 0 1.5px #fff' : 'none',
+                                            }}
                                         />
                                     ) : undefined
                                 }
-                                // The file's chip stays outlined and greys when open, so its text stays readable.
-                                variant={!alert.swatch && shown?.id === alert.id ? 'filled' : 'outlined'}
-                                sx={
-                                    alert.swatch
-                                        ? {
-                                              bgcolor: shown?.id === alert.id ? 'action.selected' : 'transparent',
-                                              '& .MuiChip-icon': { ml: 1, mr: -0.25 },
-                                              ...chipFit,
-                                          }
-                                        : chipFit
-                                }
+                                variant={shown?.id === alert.id ? 'filled' : 'outlined'}
+                                sx={alert.swatch ? { '& .MuiChip-icon': { ml: 1, mr: -0.25 }, ...chipFit } : chipFit}
                                 aria-expanded={shown?.id === alert.id}
                                 onClick={() => setPicked(shown?.id === alert.id ? null : alert.id)}
                             />

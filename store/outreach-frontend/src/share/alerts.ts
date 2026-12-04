@@ -123,7 +123,7 @@ export function buildMapAlerts(view: ShareView): Record<string, Alert[]> {
             for (const key of placed)
                 mapAlerts.unshift({
                     id: `${upload.id}:same-file:${key}`,
-                    label: `Same map assigned to ${placed.length} analyses`,
+                    label: `Map assigned to ${placed.length} analyses`,
                     color: 'info',
                     description: 'This is one map, assigned to multiple analyses. This map is also assigned to:',
                     links: placed
