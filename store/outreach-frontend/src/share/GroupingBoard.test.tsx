@@ -104,7 +104,7 @@ test('moving a suggested map to another analysis replaces the suggestion', async
 test('ticking and unticking the analysis a map is on changes nothing, and Apply stays off', async () => {
     const { onAssign } = renderBoard(view([upload('1', ['a'])]));
     await userEvent.click(screen.getByRole('button', { name: 'Options for 1.nii.gz' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Put this file on several analyses' }));
+    await userEvent.click(screen.getByRole('button', { name: 'This map belongs to multiple analyses' }));
     await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Faces > Houses/ }));
     await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Faces > Houses/ }));
     expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
@@ -546,7 +546,7 @@ describe('the move menu for one map', () => {
     const open = async (id = '1') =>
         userEvent.click(screen.getByRole('button', { name: `Options for ${id}.nii.gz` }));
     const toCheckboxes = () =>
-        userEvent.click(screen.getByRole('button', { name: 'Put this file on several analyses' }));
+        userEvent.click(screen.getByRole('button', { name: 'This map belongs to multiple analyses' }));
     const apply = () => screen.getByRole('button', { name: 'Apply' });
 
     test('starts as a single choice: one click moves the map, with no checkboxes', async () => {
@@ -554,7 +554,7 @@ describe('the move menu for one map', () => {
         await open();
         expect(screen.queryByRole('menuitemcheckbox')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Put this file on several analyses' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'This map belongs to multiple analyses' })).toBeInTheDocument();
     });
 
     test('the link in the header turns the list into checkboxes, ticked where the map is now', async () => {
@@ -563,7 +563,7 @@ describe('the move menu for one map', () => {
         await toCheckboxes();
         expect(screen.getByRole('menuitemcheckbox', { name: /Faces > Houses/ })).toBeChecked();
         expect(screen.getByRole('menuitemcheckbox', { name: /Houses > Faces/ })).not.toBeChecked();
-        expect(screen.queryByRole('button', { name: 'Put this file on several analyses' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'This map belongs to multiple analyses' })).not.toBeInTheDocument();
     });
 
     test('a map already on several analyses opens straight in the checkbox view', async () => {
@@ -576,7 +576,7 @@ describe('the move menu for one map', () => {
         const effect = upload('2', [], { kind: 'effect', map_type: 'effect', partner_id: '1' });
         renderBoard(view([upload('1', []), effect]));
         await userEvent.click(screen.getByRole('button', { name: 'Assign this grouping' }));
-        expect(screen.queryByRole('button', { name: 'Put this file on several analyses' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'This map belongs to multiple analyses' })).not.toBeInTheDocument();
     });
 
     test('nothing is sent until Apply, and Apply waits for a change', async () => {
@@ -626,7 +626,7 @@ describe('the move menu for one map', () => {
         await userEvent.click(screen.getAllByRole('button', { name: 'Options for 1.nii.gz' })[0]);
         expect(screen.queryByText('Original')).not.toBeInTheDocument();
         expect(screen.queryByText('Clone')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Put this file on several analyses' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'This map belongs to multiple analyses' })).not.toBeInTheDocument();
         expect(screen.getByRole('menuitemcheckbox', { name: /Faces > Houses/ })).toBeChecked();
         expect(screen.getByRole('menuitemcheckbox', { name: /Houses > Faces/ })).toBeChecked();
     });
@@ -636,7 +636,7 @@ describe('the move menu for one map', () => {
             renderBoard(view([upload('1', keys, { fits: straight })]));
             await open();
             expect(screen.queryByRole('menuitemcheckbox')).not.toBeInTheDocument();
-            expect(screen.getByRole('button', { name: 'Put this file on several analyses' })).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'This map belongs to multiple analyses' })).toBeInTheDocument();
             cleanup();
         }
     });
@@ -761,7 +761,7 @@ describe('a file on several analyses', () => {
     test('the fit alert is a chip on every row, opened by a click', async () => {
         renderBoard(view([both()]));
         const row = rowIn('Houses > Faces');
-        await userEvent.click(row.getByRole('button', { name: 'Matches negative values' }));
+        await userEvent.click(row.getByRole('button', { name: 'Negative peaks match' }));
         expect(row.getByText(/match the negative values of this map/)).toBeInTheDocument();
     });
 

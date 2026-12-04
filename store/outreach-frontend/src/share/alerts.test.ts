@@ -61,8 +61,8 @@ describe('a fit alert on a map row', () => {
         ['left and right swapped', fit('lr_flip'), ['Left/right swapped', 'warning']],
         ['peaks not found', fit('no_match'), ['Peaks not found', 'warning']],
         ['cannot be checked', fit('cannot_assess'), ["Can't check", 'warning']],
-        // Alone on its analysis, a reversed map is only a hint that it holds the negative values.
-        ['negative values, on that analysis alone', fit('reversed_sign'), ['Matches negative values', 'info']],
+        // A reversed map is green whether or not it also matches another analysis straight.
+        ['negative peaks, on that analysis alone', fit('reversed_sign'), ['Negative peaks match', 'success']],
     ];
     test.each(cases)('%s', (_name, fitted, expected) => {
         expect(onMap(view([upload('1', ['a'], { a: fitted })]), '1')).toEqual([expected]);
@@ -100,7 +100,7 @@ describe('a map on several analyses', () => {
     test('each row keeps its own fit alert, closed, with no link back', () => {
         for (const [key, label] of [
             ['a', 'Peaks match'],
-            ['b', 'Matches negative values'],
+            ['b', 'Negative peaks match'],
         ]) {
             const fitted = aboutOn(view([both]), key).filter((alert) => alert.id.includes(':fit:'));
             expect(fitted.map((alert) => alert.label)).toEqual([label]);
@@ -129,8 +129,8 @@ describe('a map on several analyses', () => {
         expect(alerts(view([upload('1', ['a', 'zzz'], { a: fit('match') })])).map['1'].some((alert) => alert.swatch)).toBe(false);
     });
 
-    test('the colour of the reverse reads as success only beside a straight match', () => {
-        expect(onMap(view([both]), '1')).toContainEqual(['Matches negative values', 'success']);
+    test('the reverse reads as success beside a straight match too', () => {
+        expect(onMap(view([both]), '1')).toContainEqual(['Negative peaks match', 'success']);
     });
 });
 

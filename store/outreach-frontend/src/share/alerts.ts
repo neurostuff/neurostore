@@ -31,15 +31,8 @@ export interface Alerts {
     submit: Alert[];
 }
 
-/** How one map reads against one analysis. ``alsoMatchesStraight``: the map is also on an analysis
- * it matches straight, so its negative values are the reverse contrast, as meant. */
-function fitAlert(
-    upload: ShareUpload,
-    analysisKey: string,
-    analysisName: string,
-    fit: Fit,
-    alsoMatchesStraight: boolean,
-): Alert {
+/** How one map reads against one analysis. */
+function fitAlert(upload: ShareUpload, analysisKey: string, analysisName: string, fit: Fit): Alert {
     const quotedName = `“${analysisName}”`;
     const base = { id: `${upload.id}:fit:${analysisKey}`, analysisKey };
     switch (fit.outcome) {
@@ -53,8 +46,8 @@ function fitAlert(
         case 'reversed_sign':
             return {
                 ...base,
-                label: 'Matches negative values',
-                color: alsoMatchesStraight ? 'success' : 'info',
+                label: 'Negative peaks match',
+                color: 'success',
                 description: `The peaks of ${quotedName} match the negative values of this map.`,
             };
         case 'lr_flip':
@@ -93,11 +86,6 @@ const hasStatistic = (view: ShareView, analysisKey: string) =>
 const createAnalysisKeyToNameMap = (view: ShareView) =>
     new Map(view.analyses.map((analysis) => [analysis.key, analysis.name]));
 
-/** The map is also on an analysis it matches straight, so its negative values are the
- * reverse contrast, as meant. */
-const matchesStraight = (upload: ShareUpload) =>
-    upload.analysis_keys.some((assignedKey) => upload.fits[assignedKey]?.outcome === 'match');
-
 /** Every alert on each map's row, by upload id. */
 export function buildMapAlerts(view: ShareView): Record<string, Alert[]> {
     const analysisNames = createAnalysisKeyToNameMap(view);
@@ -125,15 +113,7 @@ export function buildMapAlerts(view: ShareView): Record<string, Alert[]> {
             for (const analysisKey of upload.analysis_keys) {
                 const fit = upload.fits[analysisKey];
                 if (fit)
-                    mapAlerts.push(
-                        fitAlert(
-                            upload,
-                            analysisKey,
-                            analysisNames.get(analysisKey) ?? analysisKey,
-                            fit,
-                            matchesStraight(upload),
-                        ),
-                    );
+                    mapAlerts.push(fitAlert(upload, analysisKey, analysisNames.get(analysisKey) ?? analysisKey, fit));
             }
         // A file on several analyses is one map, shown as the same row on each. Every row carries
         // a chip in the file's colour, naming the file's other analyses.
@@ -145,7 +125,7 @@ export function buildMapAlerts(view: ShareView): Record<string, Alert[]> {
                     id: `${upload.id}:same-file:${key}`,
                     label: `Same map assigned to ${placed.length} analyses`,
                     color: 'info',
-                    description: 'This is one map, assigned to multiple analyses.\nThis map is also assigned to:',
+                    description: 'This is one map, assigned to multiple analyses. This map is also assigned to:',
                     links: placed
                         .filter((other) => other !== key)
                         .map((other) => ({ key: other, name: analysisNames.get(other) ?? other })),
@@ -193,13 +173,7 @@ export function buildAnalysisOptionAlerts(view: ShareView): Record<string, Recor
         const analysisKeyToAlert: Record<string, Alert> = {};
         for (const [analysisKey, fit] of Object.entries(upload.fits))
             if (fit && analysisKeyToName.has(analysisKey))
-                analysisKeyToAlert[analysisKey] = fitAlert(
-                    upload,
-                    analysisKey,
-                    analysisKeyToName.get(analysisKey)!,
-                    fit,
-                    matchesStraight(upload),
-                );
+                analysisKeyToAlert[analysisKey] = fitAlert(upload, analysisKey, analysisKeyToName.get(analysisKey)!, fit);
         byUpload[upload.id] = analysisKeyToAlert;
     }
     return byUpload;

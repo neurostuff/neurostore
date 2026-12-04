@@ -69,18 +69,6 @@ function MenuBody({
                 <Typography variant="caption" sx={{ display: 'block', mb: 0.5, fontWeight: 600, lineHeight: 1.3 }}>
                     Assign to analysis
                 </Typography>
-                {onApply !== undefined && !checkboxes && (
-                    <Link
-                        component="button"
-                        type="button"
-                        variant="caption"
-                        underline="always"
-                        onClick={() => setCheckboxes(true)}
-                        sx={{ display: 'block', mb: 0.5, textAlign: 'left' }}
-                    >
-                        Put this file on several analyses
-                    </Link>
-                )}
                 <TextField
                     size="small"
                     fullWidth
@@ -91,6 +79,18 @@ function MenuBody({
                     inputProps={{ 'aria-label': 'Filter analyses' }}
                     sx={{ '& .MuiInputBase-input': { py: 0.5, px: 1, fontSize: 13 } }}
                 />
+                {onApply !== undefined && !checkboxes && (
+                    <Link
+                        component="button"
+                        type="button"
+                        variant="caption"
+                        underline="always"
+                        onClick={() => setCheckboxes(true)}
+                        sx={{ display: 'block', mt: 0.75, textAlign: 'left' }}
+                    >
+                        This map belongs to multiple analyses
+                    </Link>
+                )}
             </Box>
             <Divider />
             <Box sx={{ maxHeight: 300, overflow: 'auto', py: 0.5 }}>

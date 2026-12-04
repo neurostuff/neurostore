@@ -53,5 +53,5 @@ A short flag about one map or one analysis. It has a label, a longer description
 _Avoid_: Warning, chip and alert as separate things, note, prompt
 
 **Fit**:
-How well a map's peaks line up with an analysis's reported coordinates: peaks match, matches negative values, left/right swapped, peaks not found, or can't check. A fit is the system's reading, not a decision, and it never moves a map.
+How well a map's peaks line up with an analysis's reported coordinates: peaks match, negative peaks match, left/right swapped, peaks not found, or can't check. A fit is the system's reading, not a decision, and it never moves a map.
 _Avoid_: Outcome, score
