@@ -49,6 +49,9 @@ If port 3003 is taken, start the server on another port and pass it in:
 `npx cypress run --config baseUrl=http://localhost:3004`. In an embedded terminal where Cypress
 fails with `bad option: --smoke-test`, prefix the command with `env -u ELECTRON_RUN_AS_NODE`.
 
+To try the page by hand on ready-made cases (a map on several analyses, every alert at once, and more),
+see [cypress/scenarios/README.md](cypress/scenarios/README.md): `npm run cy:play`.
+
 How it is laid out, under `cypress/`:
 
 - `e2e/*.cy.ts`: one spec per area of the page (landing and links, folder upload, loose files,

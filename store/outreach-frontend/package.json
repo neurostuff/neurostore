@@ -15,6 +15,7 @@
         "cy:e2e-headless": "cypress run",
         "cy:e2e-headless-single": "cypress run --spec",
         "cy:e2e-browser": "cypress open -b chrome --e2e",
+        "cy:play": "cypress open -b chrome --e2e --config specPattern=cypress/scenarios/playground/*.cy.ts",
         "cy:install": "cypress install"
     },
     "dependencies": {
