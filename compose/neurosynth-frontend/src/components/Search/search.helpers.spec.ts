@@ -187,4 +187,38 @@ describe('search.helpers', () => {
             expect(getSearchResultRowNumber(0, 10, 0)).toBe(1);
         });
     });
+    describe('modality', () => {
+        it('defaults to no modalities', () => {
+            expect(getSearchCriteriaFromURL('').modality).toEqual([]);
+        });
+
+        it('reads repeated modality params into an array', () => {
+            expect(getSearchCriteriaFromURL('?modality=fMRI&modality=EEG').modality).toEqual(['fMRI', 'EEG']);
+        });
+
+        it('drops values that are not a known modality', () => {
+            expect(getSearchCriteriaFromURL('?modality=fMRI&modality=banana').modality).toEqual(['fMRI']);
+        });
+
+        it('writes each modality as its own repeated param', () => {
+            expect(getURLFromSearchCriteria({ genericSearchStr: 'pain', modality: ['fMRI', 'EEG'] })).toBe(
+                'genericSearchStr=pain&modality=fMRI&modality=EEG'
+            );
+        });
+
+        it('leaves modality out of the URL when none are selected', () => {
+            expect(getURLFromSearchCriteria({ genericSearchStr: 'pain', modality: [] })).toBe('genericSearchStr=pain');
+        });
+
+        it('round-trips through the URL', () => {
+            const url = getURLFromSearchCriteria({ modality: ['MRI', 'PET'], pageSize: 25 });
+            expect(getSearchCriteriaFromURL(url).modality).toEqual(['MRI', 'PET']);
+        });
+
+        it('keeps the modality params when another param is changed', () => {
+            const url = addKVPToSearch('modality=fMRI&modality=EEG&pageOfResults=2', 'pageOfResults', '3');
+            expect(new URLSearchParams(url).getAll('modality')).toEqual(['fMRI', 'EEG']);
+            expect(new URLSearchParams(url).get('pageOfResults')).toBe('3');
+        });
+    });
 });

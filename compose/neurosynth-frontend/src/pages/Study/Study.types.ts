@@ -81,6 +81,7 @@ export class SearchCriteria {
         public doi: string | undefined = undefined,
         public flat: boolean | undefined = true,
         public info: boolean | undefined = true,
-        public IBMAMapType: EMapType | undefined = EMapType.ANY
+        public IBMAMapType: EMapType | undefined = EMapType.ANY,
+        public modality: string[] = []
     ) {}
 }
