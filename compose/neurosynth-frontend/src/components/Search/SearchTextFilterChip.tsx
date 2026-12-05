@@ -12,7 +12,7 @@ interface ISearchTextFilterChip {
     onRemove: () => void;
 }
 
-const TextFilterEditor: React.FC<Omit<ISearchTextFilterChip, 'field'> & { field: string; close: () => void }> = ({
+const TextFilterEditor: React.FC<ISearchTextFilterChip & { close: () => void }> = ({
     field,
     value,
     onApply,
