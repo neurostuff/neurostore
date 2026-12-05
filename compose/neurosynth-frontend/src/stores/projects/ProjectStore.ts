@@ -1,10 +1,7 @@
 import { useAuth0 } from '@auth0/auth0-react';
-import * as Sentry from '@sentry/react';
-import { setUnloadHandler, unsetUnloadHandler } from 'helpers/BeforeUnload.helpers';
 import useGetProjectById from 'hooks/projects/useGetProjectById';
-import { EAnalysisType, INeurosynthProject, INeurosynthProjectReturn } from 'hooks/projects/Project.types';
+import { EAnalysisType, INeurosynthProjectReturn } from 'hooks/projects/Project.types';
 import { ISource, ITag } from 'pages/Curation/Curation.types';
-import useUpdateProject from 'hooks/projects/useUpdateProject';
 import { useSnackbar } from 'notistack';
 import {
     addNewStubsHelper,
@@ -24,14 +21,55 @@ import {
     updateExclusionTagHelper,
     updateStubFieldHelper,
 } from 'stores/projects/ProjectStore.helpers';
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import API from 'api/api.config';
 import { create } from 'zustand';
 import { TProjectStore } from 'stores/projects/ProjectStore.types';
+import { autosave } from 'stores/middleware/autosave';
+import {
+    disposeProjectSaveQueueIfIdle,
+    getProjectSaveQueue,
+    peekProjectSaveQueue,
+} from 'stores/projects/ProjectStore.saveQueue';
+import { SaveQueueSnapshot } from 'helpers/SaveQueue';
 
-const useProjectStore = create<TProjectStore>()((set, get) => {
+// Actions that change saved project data. The autosave middleware queues a save after each of them.
+// Anything not listed here (loading, clearing, metadata) never saves.
+const SAVING_ACTIONS = [
+    'initCuration',
+    'updateProjectName',
+    'updateProjectIsPublic',
+    'updateProjectDescription',
+    'allowEditMetaAnalyses',
+    'handleDrag',
+    'createNewExclusion',
+    'createNewInfoTag',
+    'addTagToStub',
+    'createNewIdentificationSource',
+    'addNewStubs',
+    'updateExclusionTag',
+    'updateStubField',
+    'removeTagFromStub',
+    'setExclusionForStub',
+    'promoteStub',
+    'demoteStub',
+    'promoteAllUncategorized',
+    'updateExtractionMetadata',
+    'addOrUpdateStudyListStatus',
+    'removeStudyListStatus',
+    'replaceStudyListStatusId',
+    'setGivenStudyStatusesAsComplete',
+    'updateCurationColumns',
+    'createNewCurationImport',
+    'updateCurationImportName',
+    'deleteCurationImport',
+] as const;
+
+export const useProjectStore = create<TProjectStore>()(
+    autosave(
+        (set, get) => {
     return {
         // project
         name: '',
@@ -76,15 +114,10 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
 
         metadata: {
             enqueueSnackbar: undefined,
-            updateProject: undefined,
             logout: undefined,
-            debounceTimeout: undefined,
-            prevUpdatedProjectId: undefined,
             getProjectIsLoading: false,
-            updateProjectIsLoading: false,
             isError: false,
             error: undefined,
-            hasUnsavedChanges: false,
             queryClient: undefined,
         },
 
@@ -144,157 +177,11 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                 meta_analyses: meta_analyses,
             }));
         },
-        updateProjectInDBDebounced: () => {
-            const updateProject = get().metadata.updateProject;
-            if (!updateProject) return;
-
-            const oldDebouncedStoreData = get() as unknown as TProjectStore;
-            if (!oldDebouncedStoreData.id) return;
-
-            const existingTimeout = get().metadata.debounceTimeout;
-            const prevId = get().metadata.prevUpdatedProjectId;
-
-            if (existingTimeout && oldDebouncedStoreData.id === prevId) clearTimeout(existingTimeout);
-            setUnloadHandler('project');
-
-            const newTimeout = setTimeout(async () => {
-                let enqueueSnackbar = oldDebouncedStoreData.metadata.enqueueSnackbar;
-                if (!enqueueSnackbar) {
-                    // set some noop if func does not exist
-                    // note: this should never happen - something has gone wrong!
-                    enqueueSnackbar = (m: any, o: any) => 0;
-                    console.error('no snackbar function defined!');
-                }
-
-                try {
-                    const { data } = await API.NeurosynthServices.ProjectsService.projectsIdGet(
-                        oldDebouncedStoreData.id as string
-                    );
-
-                    // we use the latest data instead of oldDebouncedStoreData because we don't care whether
-                    // the debounced last_updated is up to date, we just care that the overall store is up to date.
-
-                    // This fixes a bug where we would get "out of sync" errors when a user updated the curation UI just as
-                    // the anonymous setTimeout function executed from a previous update (probably during the GET above): the serverLastUpdated value was compared
-                    // to the just recently out of date oldDebouncedStoreData last updated value which then caused the "out of sync" snackbar to appear
-                    const latestStoreDataLastUpdated = get().updated_at;
-                    const serverLastUpdated = data.updated_at;
-
-                    if (
-                        serverLastUpdated &&
-                        latestStoreDataLastUpdated &&
-                        new Date(latestStoreDataLastUpdated).getTime() !== new Date(serverLastUpdated).getTime()
-                    ) {
-                        const enqueueSnackbar = oldDebouncedStoreData.metadata.enqueueSnackbar;
-                        if (enqueueSnackbar) {
-                            enqueueSnackbar(
-                                'You are out of sync with the server and your changes will not be saved. Please refresh the page to get the latest data.',
-                                { variant: 'error', persist: true }
-                            );
-                        }
-                        unsetUnloadHandler('project');
-                        return;
-                    }
-
-                    const update: INeurosynthProject = {
-                        name: oldDebouncedStoreData.name,
-                        description: oldDebouncedStoreData.description,
-                        public: oldDebouncedStoreData.public,
-                        neurostore_studyset_id: oldDebouncedStoreData.neurostore_studyset_id,
-                        neurostore_annotation_id: oldDebouncedStoreData.neurostore_annotation_id,
-                        provenance: {
-                            ...oldDebouncedStoreData.provenance,
-                        },
-                    };
-
-                    updateProject(
-                        { projectId: oldDebouncedStoreData.id as string, project: update },
-                        {
-                            onSuccess: (res) => {
-                                set((state) => ({
-                                    ...state,
-                                    updated_at: res.data.updated_at,
-                                    metadata: {
-                                        ...state.metadata,
-                                        hasUnsavedChanges: false,
-                                    },
-                                }));
-                            },
-                            onError: (err) => {
-                                if (err?.response?.data?.code && err?.response?.data?.code === 'token_expired') {
-                                    enqueueSnackbar('Your login session has expired. We will now log you out.', {
-                                        variant: 'error',
-                                    });
-
-                                    setTimeout(() => {
-                                        const logout = oldDebouncedStoreData.metadata.logout;
-                                        if (logout) logout();
-                                    }, 2000);
-                                } else if (err?.response?.data?.status && err?.response?.data?.status === 401) {
-                                    enqueueSnackbar('You must log in to make changes. Please log in and try again', {
-                                        variant: 'error',
-                                    });
-                                } else {
-                                    // Do not throw here: onError runs asynchronously inside react-query, so a
-                                    // thrown error becomes an unhandled rejection and bypasses the catch below.
-                                    // Network errors also have no response, which produced an empty message.
-                                    const errorMessage = err?.response?.data?.message || err?.message;
-                                    console.error(err);
-                                    Sentry.captureException(err, {
-                                        tags: { projectId: oldDebouncedStoreData.id as string },
-                                    });
-                                    enqueueSnackbar(
-                                        `There was an error updating the project${
-                                            errorMessage ? `: ${errorMessage}` : ''
-                                        }. Please refresh the page, otherwise your changes will not be saved`,
-                                        { variant: 'error' }
-                                    );
-                                    set((state) => ({
-                                        ...state,
-                                        metadata: {
-                                            ...state.metadata,
-                                            isError: true,
-                                            hasUnsavedChanges: true,
-                                        },
-                                    }));
-                                }
-                            },
-                            onSettled: () => {
-                                unsetUnloadHandler('project');
-                            },
-                        }
-                    );
-                } catch (e) {
-                    enqueueSnackbar(
-                        'There was an error updating the project. Please refresh the page, otherwise your changes will not be saved',
-                        { variant: 'error' }
-                    );
-
-                    set((state) => ({
-                        ...state,
-                        metadata: {
-                            ...state.metadata,
-                            isError: true,
-                            hasUnsavedChanges: true,
-                        },
-                    }));
-
-                    console.error(e);
-                }
-            }, 2500);
-
-            set((state) => ({
-                ...state,
-                metadata: {
-                    ...state.metadata,
-                    prevUpdatedProjectId: oldDebouncedStoreData.id,
-                    debounceTimeout: newTimeout,
-                    hasUnsavedChanges: true,
-                },
-            }));
-        },
         initProjectStore: async (project: INeurosynthProjectReturn | undefined) => {
             if (!project) return;
+
+            // create the queue before the id lands in the store, so components that read its state can subscribe
+            if (project.id) getProjectSaveQueue(project.id, { get, set });
 
             set((state) => ({
                 ...state,
@@ -311,6 +198,8 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
             }));
         },
         clearProjectStore: () => {
+            // a queue that still holds unsent edits is kept
+            disposeProjectSaveQueueIfIdle(get().id);
             set(() => ({
                 name: '',
                 id: undefined,
@@ -354,14 +243,9 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                 metadata: {
                     enqueueSnackbar: undefined,
                     logout: undefined,
-                    updateProject: undefined,
-                    debounceTimeout: undefined,
-                    prevUpdatedProjectId: undefined,
                     getProjectIsLoading: false,
-                    updateProjectIsLoading: false,
                     isError: false,
                     error: undefined,
-                    hasUnsavedChanges: false,
                     queryClient: undefined,
                 },
             }));
@@ -377,32 +261,24 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         updateProjectName: (name: string) => {
             set((state) => ({
                 ...state,
                 name: name,
             }));
-
-            get().updateProjectInDBDebounced();
         },
         updateProjectIsPublic: (isPublic: boolean) => {
             set((state) => ({
                 ...state,
                 public: isPublic,
             }));
-
-            get().updateProjectInDBDebounced();
         },
         updateProjectDescription: (description: string) => {
             set((state) => ({
                 ...state,
                 description: description,
             }));
-
-            get().updateProjectInDBDebounced();
         },
         allowEditMetaAnalyses: (allowed: boolean) => {
             set((state) => ({
@@ -415,8 +291,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         handleDrag: (result, provided) => {
             set((state) => ({
@@ -429,8 +303,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         createNewExclusion: (newExclusion, phase) => {
             set((state) => ({
@@ -442,8 +314,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         createNewInfoTag: (newTag: ITag) => {
             set((state) => ({
@@ -456,8 +326,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         addTagToStub: (columnIndex, stubId, newTag) => {
             set((state) => ({
@@ -475,8 +343,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         createNewIdentificationSource: (newSource: ISource) => {
             set((state) => ({
@@ -492,8 +358,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         addNewStubs: (stubs) => {
             set((state) => ({
@@ -506,8 +370,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         updateCurationColumns(columns) {
             set((state) => ({
@@ -520,8 +382,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         createNewCurationImport(newCurationImport) {
             set((state) => ({
@@ -534,8 +394,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         updateCurationImportName(curationImportId, name) {
             set((state) => ({
@@ -550,8 +408,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         updateExclusionTag: (exclusionIdToUpdate, newName) => {
             set((state) => {
@@ -560,8 +416,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     provenance: updateExclusionTagHelper(state.provenance, exclusionIdToUpdate, newName),
                 };
             });
-
-            get().updateProjectInDBDebounced();
         },
         deleteCurationImport(importId) {
             set((state) => ({
@@ -580,8 +434,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         updateStubField: (columnIndex, stubId, field, value) => {
             set((state) => ({
@@ -600,8 +452,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         removeTagFromStub: (columnIndex, stubId, tagId) => {
             set((state) => ({
@@ -619,8 +469,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         setExclusionForStub: (columnIndex, stubId, exclusionId) => {
             set((state) => ({
@@ -638,8 +486,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         promoteStub: (columnIndex, stubId) => {
             set((state) => ({
@@ -652,8 +498,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         demoteStub: (columnIndex, stubId) => {
             set((state) => ({
@@ -666,8 +510,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         promoteAllUncategorized: () => {
             set((state) => ({
@@ -680,8 +522,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         updateExtractionMetadata: (metadata) => {
             set((state) => ({
@@ -696,8 +536,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         addOrUpdateStudyListStatus: (id, status) => {
             set((state) => ({
@@ -716,8 +554,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         removeStudyListStatus: (id) => {
             set((state) => ({
@@ -730,8 +566,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
         replaceStudyListStatusId: (idToFindAndReplace, replaceWithId) => {
             set((state) => ({
@@ -750,7 +584,6 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-            get().updateProjectInDBDebounced();
         },
         setGivenStudyStatusesAsComplete: (studyIdList: string[]) => {
             set((state) => ({
@@ -763,14 +596,33 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                     },
                 },
             }));
-
-            get().updateProjectInDBDebounced();
         },
     };
-});
+        },
+        {
+            actions: SAVING_ACTIONS,
+            onSave: ({ get, set }) => {
+                const projectId = get().id;
+                if (!projectId) return;
+                getProjectSaveQueue(projectId, { get, set }).enqueue('save');
+            },
+        }
+    )
+);
 
 // project metadata retrieval hooks
-export const useProjectMetadataHasUnsavedchanges = () => useProjectStore((state) => state.metadata.hasUnsavedChanges);
+const IDLE_SNAPSHOT: SaveQueueSnapshot = { status: 'idle', pendingCount: 0, error: undefined };
+const NO_UNSUBSCRIBE = () => undefined;
+const noSubscribe = () => NO_UNSUBSCRIBE;
+
+/** The save queue state of the project in the store. Idle when no project is loaded. */
+export const useProjectSaveQueueSnapshot = (): SaveQueueSnapshot => {
+    const projectId = useProjectStore((state) => state.id);
+    const queue = peekProjectSaveQueue(projectId);
+    return useSyncExternalStore(queue ? queue.subscribe : noSubscribe, queue ? queue.getSnapshot : () => IDLE_SNAPSHOT);
+};
+
+export const useProjectMetadataHasUnsavedchanges = () => useProjectSaveQueueSnapshot().status !== 'idle';
 
 // higher level project retrieval hooks
 export const useProjectAnalysisType = () => useProjectStore((state) => state.provenance.type);
@@ -784,8 +636,15 @@ export const useProjectType = () => useProjectStore((state) => state.type);
 export const useProjectDescription = () => useProjectStore((state) => state.description);
 export const useProjectProvenance = () => useProjectStore((state) => state.provenance);
 export const useGetProjectIsLoading = () => useProjectStore((state) => state.metadata.getProjectIsLoading);
-export const useUpdateProjectIsLoading = () => useProjectStore((state) => state.metadata.updateProjectIsLoading);
-export const useProjectIsError = () => useProjectStore((state) => state.metadata.isError);
+export const useUpdateProjectIsLoading = () => {
+    const { status } = useProjectSaveQueueSnapshot();
+    return status === 'flushing' || status === 'retrying';
+};
+export const useProjectIsError = () => {
+    const { status } = useProjectSaveQueueSnapshot();
+    const loadFailed = useProjectStore((state) => state.metadata.isError);
+    return loadFailed || status === 'failed' || status === 'conflict';
+};
 export const useProjectUser = () => useProjectStore((state) => state.user);
 export const useProjectUsername = () => useProjectStore((state) => state.username);
 export const useProjectMetaAnalyses = () => useProjectStore((state) => state.meta_analyses);
@@ -890,30 +749,24 @@ export const useInitProjectStoreIfRequired = (projectIdOverride?: string) => {
     const projectId = projectIdOverride || projectIdFromParams;
     const queryClient = useQueryClient();
 
-    const { mutate, isPending: useUpdateProjectIsLoading, isError: useUpdateProjectIsError } = useUpdateProject();
     const { data, isLoading: getProjectIsLoading, isError: getProjectIsError } = useGetProjectById(projectId);
 
-    const isError = useUpdateProjectIsError || getProjectIsError;
 
     useEffect(() => {
         if (projectId && projectId !== projectIdFromProject && data) {
             clearProjectStore();
             initProjectStore(data);
             updateProjectMetadata({
-                updateProject: mutate,
                 logout: logout,
                 enqueueSnackbar: enqueueSnackbar,
                 getProjectIsLoading: getProjectIsLoading,
-                updateProjectIsLoading: useUpdateProjectIsLoading,
-                isError: isError,
+                isError: getProjectIsError,
                 queryClient: queryClient,
             });
         } else {
             updateProjectMetadata({
-                updateProject: mutate, // must pass in mutate func as it gets redefined when component unmounts
                 getProjectIsLoading: getProjectIsLoading,
-                updateProjectIsLoading: useUpdateProjectIsLoading,
-                isError: isError,
+                isError: getProjectIsError,
                 queryClient: queryClient,
             });
         }
@@ -922,14 +775,12 @@ export const useInitProjectStoreIfRequired = (projectIdOverride?: string) => {
         enqueueSnackbar,
         initProjectStore,
         logout,
-        mutate,
         updateProjectMetadata,
         data,
         getProjectIsLoading,
-        isError,
+        getProjectIsError,
         projectId,
         projectIdFromProject,
-        useUpdateProjectIsLoading,
         queryClient,
     ]);
 };
