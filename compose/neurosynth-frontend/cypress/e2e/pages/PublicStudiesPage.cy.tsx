@@ -48,4 +48,29 @@ describe(PAGE_NAME, () => {
             cy.url().should('not.include', 'dataType=');
         });
     });
+    describe('modality filter', () => {
+        beforeEach(() => {
+            cy.intercept('GET', '**/api/base-studies/**', {
+                fixture: 'baseStudies/baseStudiesWithResults',
+            }).as('studiesRequest');
+        });
+
+        it('sends the modalities in the URL to the backend as repeated params', () => {
+            cy.visit(`${PATH}?modality=fMRI&modality=EEG`);
+            cy.wait('@studiesRequest')
+                .its('request.url')
+                .should('match', /modality=fMRI/)
+                .and('match', /modality=EEG/);
+        });
+
+        it('puts the ticked modalities in the URL once the popper closes', () => {
+            cy.visit(PATH);
+            cy.wait('@studiesRequest');
+            cy.contains('Modality (any of)').click();
+            cy.contains('label', 'fMRI').click();
+            cy.contains('label', 'EEG').click();
+            cy.get('body').type('{esc}');
+            cy.url().should('include', 'modality=fMRI').and('include', 'modality=EEG');
+        });
+    });
 });

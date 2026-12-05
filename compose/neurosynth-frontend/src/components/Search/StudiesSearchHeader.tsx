@@ -1,24 +1,22 @@
-import { Alert, Box, Button, InputBase, Paper } from '@mui/material';
-import SearchBarStyles from 'components/Search/SearchBar.styles';
+import { Search } from '@mui/icons-material';
+import { Alert, Box, Button, Divider, InputBase, MenuItem, Paper } from '@mui/material';
+import { getSearchCriteriaFromURL } from 'components/Search/search.helpers';
+import { SearchBy, SearchByMapping } from 'components/Search/search.types';
+import { EAnalysisType } from 'hooks/projects/Project.types';
 import {
     EMapType,
     SearchCriteria,
     SearchDataType,
     SearchDataTypeEnumToString,
     SortBy,
-    SortByEnumToString,
     Source,
-    STUDY_SORT_OPTIONS,
 } from 'pages/Study/Study.types';
-import { getSearchCriteriaFromURL } from 'components/Search/search.helpers';
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import SearchBarFilters from './SearchBarFilters';
-import SearchFilterChip from './SearchFilterChip';
-import SearchSelectSortChip from './SearchSelectSortChip';
-import { SearchBy, SearchByMapping } from 'components/Search/search.types';
-import { EAnalysisType } from 'hooks/projects/Project.types';
-import { Search } from '@mui/icons-material';
+import SearchModalityChip from './SearchModalityChip';
+import SearchPopperChip from './SearchPopperChip';
+import SearchTextFilterChip from './SearchTextFilterChip';
+import StudiesSearchSortButton from './StudiesSearchSortButton';
 
 const searchPlaceholderExamples = [
     'Try: smoking -marijuana',
@@ -27,6 +25,26 @@ const searchPlaceholderExamples = [
     'Try: adolescents OR children OR infants',
     'Try: "working memory" OR "spatial memory"',
 ];
+
+const TEXT_FILTERS = [SearchBy.AUTHORS, SearchBy.JOURNAL, SearchBy.DESCRIPTION, SearchBy.TITLE];
+
+const DATA_TYPE_OPTIONS = [SearchDataType.ALL, SearchDataType.COORDINATE, SearchDataType.IMAGE];
+
+const DEFAULT_SEARCH_STATE: Partial<SearchCriteria> = {
+    genericSearchStr: undefined,
+    dataType: SearchDataType.ALL,
+    source: Source.ALL,
+    sortBy: SortBy.RELEVANCE,
+    descOrder: true,
+    nameSearch: undefined,
+    descriptionSearch: undefined,
+    journalSearch: undefined,
+    authorSearch: undefined,
+    IBMAMapType: EMapType.ANY,
+    modality: [],
+};
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export interface IStudiesSearchHeader {
     onSearch: (searchArgs: Partial<SearchCriteria>) => void;
@@ -39,18 +57,7 @@ const StudiesSearchHeader: React.FC<IStudiesSearchHeader> = ({ onSearch, searchB
     const [placeholder, setPlaceholder] = useState(searchPlaceholderExamples[0]);
     const location = useLocation();
 
-    const [searchState, setSearchState] = useState<Partial<SearchCriteria>>({
-        genericSearchStr: undefined,
-        dataType: SearchDataType.ALL,
-        source: Source.ALL,
-        sortBy: SortBy.RELEVANCE,
-        descOrder: true,
-        nameSearch: undefined,
-        descriptionSearch: undefined,
-        journalSearch: undefined,
-        authorSearch: undefined,
-        IBMAMapType: EMapType.ANY,
-    });
+    const [searchState, setSearchState] = useState<Partial<SearchCriteria>>(DEFAULT_SEARCH_STATE);
 
     useEffect(() => {
         setPlaceholder(searchPlaceholderExamples[Math.floor(Math.random() * searchPlaceholderExamples.length)]);
@@ -69,150 +76,136 @@ const StudiesSearchHeader: React.FC<IStudiesSearchHeader> = ({ onSearch, searchB
             journalSearch: searchCriteria.journalSearch,
             authorSearch: searchCriteria.authorSearch,
             IBMAMapType: searchCriteria.IBMAMapType || EMapType.ANY,
+            modality: searchCriteria.modality,
         });
     }, [location.search]);
 
-    const handleReset = () => {
-        onSearch({
-            genericSearchStr: undefined,
-            dataType: SearchDataType.ALL,
-            source: Source.ALL,
-            sortBy: SortBy.RELEVANCE,
-            descOrder: true,
-            nameSearch: undefined,
-            descriptionSearch: undefined,
-            journalSearch: undefined,
-            authorSearch: undefined,
-            IBMAMapType: EMapType.ANY,
-        });
-    };
+    // every control except the text input applies immediately; the input applies on submit.
+    // onSearch builds a new URL from these args, which also resets the page of results to 1.
+    const applyChange = (patch: Partial<SearchCriteria>) => onSearch({ ...searchState, ...patch });
 
     const handleOnSubmit = (event: React.FormEvent) => {
         event.preventDefault();
         onSearch(searchState);
     };
 
-    const handleAddFilter = (newFilter: { filter: SearchBy; value: string }) => {
-        onSearch({
-            ...searchState,
-            [SearchByMapping[newFilter.filter]]: newFilter.value,
-        });
-    };
-
-    const handleRemoveFilter = (filterToRemove: { filter: SearchBy; value: string }) => {
-        onSearch({
-            ...searchState,
-            [SearchByMapping[filterToRemove.filter]]: undefined,
-        });
-    };
-
     return (
-        <Box sx={{ display: 'flex', margin: '1rem 0' }}>
-            <Box sx={{ flexGrow: 1 }}>
-                <Box component="form" sx={{ width: '100%' }} onSubmit={handleOnSubmit}>
-                    <Box sx={SearchBarStyles.searchContainer}>
-                        <Paper sx={SearchBarStyles.paper} variant="outlined">
-                            <InputBase
-                                value={searchState.genericSearchStr || ''}
-                                onChange={(event) =>
-                                    setSearchState((prev) => ({
-                                        ...prev,
-                                        genericSearchStr: event.target.value as string,
-                                    }))
-                                }
-                                placeholder={placeholder}
-                                sx={SearchBarStyles.textfield}
-                            />
-                        </Paper>
-                        <Button
-                            disableElevation
-                            type="submit"
-                            sx={{
-                                borderTopLeftRadius: '0px',
-                                borderBottomLeftRadius: '0px',
-                                backgroundColor: searchButtonColor,
-                                width: '150px',
-                            }}
-                            variant="contained"
-                            startIcon={<Search />}
-                        >
-                            Search
-                        </Button>
-                        <Button
-                            onClick={handleReset}
-                            sx={{
-                                borderTopLeftRadius: '0px',
-                                borderBottomLeftRadius: '0px',
-                                borderLeft: '0px !important',
-                                width: '100px',
-                                color: searchButtonColor,
-                            }}
-                            disableElevation
-                            variant="text"
-                        >
-                            Reset
-                        </Button>
-                    </Box>
-                    {error && (
-                        <Alert
-                            style={{
-                                borderTopLeftRadius: 0,
-                                borderTopRightRadius: 0,
-                                width: `calc(100% - 150px + 18px)`,
-                            }}
-                            severity="error"
-                        >
-                            {error}
-                        </Alert>
-                    )}
-                </Box>
-                <Box sx={{ marginTop: '10px' }}>
-                    <SearchFilterChip
-                        chipLabel={`Study Data Type: ${
-                            SearchDataTypeEnumToString[searchState.dataType as SearchDataType]
-                        }`}
-                        onSelectSearch={(selectedDataType) =>
-                            onSearch({
-                                ...searchState,
-                                dataType: selectedDataType,
-                                IBMAMapType: selectedDataType === SearchDataType.COORDINATE ? undefined : EMapType.ANY,
-                            })
-                        }
-                        options={[
-                            { value: SearchDataType.ALL, label: 'All' },
-                            { value: SearchDataType.COORDINATE, label: 'Coordinates' },
-                            { value: SearchDataType.IMAGE, label: 'Images' },
-                        ]}
-                    />
-                    {searchState.dataType === SearchDataType.IMAGE && (
-                        <SearchFilterChip
-                            chipLabel={`Map Type: ${searchState.IBMAMapType}`}
-                            onSelectSearch={(selectedMapType) =>
-                                onSearch({ ...searchState, IBMAMapType: selectedMapType })
+        <Box sx={{ margin: '1rem 0' }}>
+            <Box component="form" onSubmit={handleOnSubmit}>
+                <Box sx={{ display: 'flex', alignItems: 'stretch', width: '100%' }}>
+                    <Paper
+                        variant="outlined"
+                        sx={{
+                            flexGrow: 1,
+                            display: 'flex',
+                            alignItems: 'stretch',
+                            padding: '4px',
+                            borderRadius: '8px 0 0 8px',
+                            borderRight: 0,
+                        }}
+                    >
+                        <InputBase
+                            value={searchState.genericSearchStr || ''}
+                            onChange={(event) =>
+                                setSearchState((prev) => ({ ...prev, genericSearchStr: event.target.value }))
                             }
-                            options={Object.values(EMapType).map((mapType) => ({
-                                value: mapType,
-                                label: `${mapType} Map`,
-                            }))}
+                            placeholder={placeholder}
+                            sx={{ flexGrow: 1, padding: '5px 15px' }}
                         />
-                    )}
-                    <SearchSelectSortChip
-                        options={STUDY_SORT_OPTIONS}
-                        chipLabel={`Sort By: ${SortByEnumToString[searchState.sortBy as SortBy]}`}
-                        descOrderChipLabel={searchState.descOrder ? 'DESC' : 'ASC'}
-                        onSelectDescOrder={(descOrder) => onSearch({ ...searchState, descOrder })}
-                        onSelectSort={(sortBy) => onSearch({ ...searchState, sortBy })}
-                    />
-                    <SearchBarFilters
-                        searchMode="study-search"
-                        nameSearch={searchState.nameSearch}
-                        descriptionSearch={searchState.descriptionSearch}
-                        journalSearch={searchState.journalSearch}
-                        authorSearch={searchState.authorSearch}
-                        onAddFilter={handleAddFilter}
-                        onRemoveFilter={handleRemoveFilter}
-                    />
+                        <Divider orientation="vertical" flexItem sx={{ margin: '4px 0' }} />
+                        <StudiesSearchSortButton
+                            sortBy={searchState.sortBy as SortBy}
+                            descOrder={!!searchState.descOrder}
+                            onSelectSort={(sortBy) => applyChange({ sortBy })}
+                            onSelectDescOrder={(descOrder) => applyChange({ descOrder })}
+                        />
+                    </Paper>
+                    <Button
+                        disableElevation
+                        type="submit"
+                        variant="contained"
+                        startIcon={<Search />}
+                        sx={{
+                            borderRadius: '0 8px 8px 0',
+                            backgroundColor: searchButtonColor,
+                            width: '150px',
+                            boxShadow: 'none',
+                        }}
+                    >
+                        Search
+                    </Button>
+                    <Button
+                        disableElevation
+                        variant="text"
+                        onClick={() => onSearch({ ...DEFAULT_SEARCH_STATE })}
+                        sx={{ width: '100px', color: searchButtonColor }}
+                    >
+                        Reset
+                    </Button>
                 </Box>
+                {error && (
+                    <Alert severity="error" sx={{ marginTop: '4px' }}>
+                        {error}
+                    </Alert>
+                )}
+            </Box>
+            <Box sx={{ marginTop: '12px', display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+                <SearchPopperChip
+                    label={`Contains: ${SearchDataTypeEnumToString[searchState.dataType as SearchDataType]}`}
+                >
+                    {(close) =>
+                        DATA_TYPE_OPTIONS.map((dataType) => (
+                            <MenuItem
+                                key={dataType}
+                                selected={searchState.dataType === dataType}
+                                onClick={() => {
+                                    close();
+                                    applyChange({
+                                        dataType,
+                                        IBMAMapType: dataType === SearchDataType.COORDINATE ? undefined : EMapType.ANY,
+                                    });
+                                }}
+                            >
+                                {SearchDataTypeEnumToString[dataType]}
+                            </MenuItem>
+                        ))
+                    }
+                </SearchPopperChip>
+                {searchState.dataType === SearchDataType.IMAGE && (
+                    <SearchPopperChip label={`Map Type: ${searchState.IBMAMapType}`}>
+                        {(close) =>
+                            Object.values(EMapType).map((mapType) => (
+                                <MenuItem
+                                    key={mapType}
+                                    selected={searchState.IBMAMapType === mapType}
+                                    onClick={() => {
+                                        close();
+                                        applyChange({ IBMAMapType: mapType });
+                                    }}
+                                >
+                                    {`${mapType} Map`}
+                                </MenuItem>
+                            ))
+                        }
+                    </SearchPopperChip>
+                )}
+                <SearchModalityChip
+                    value={searchState.modality ?? []}
+                    onApply={(modality) => applyChange({ modality })}
+                />
+                {TEXT_FILTERS.map((filter) => {
+                    const key = SearchByMapping[filter] as
+                        'authorSearch' | 'journalSearch' | 'descriptionSearch' | 'nameSearch';
+                    return (
+                        <SearchTextFilterChip
+                            key={filter}
+                            field={capitalize(filter)}
+                            value={searchState[key]}
+                            onApply={(value) => applyChange({ [key]: value })}
+                            onRemove={() => applyChange({ [key]: undefined })}
+                        />
+                    );
+                })}
             </Box>
         </Box>
     );

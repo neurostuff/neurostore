@@ -51,6 +51,16 @@ describe('positional SDK calls', () => {
         expect(mocks.analysesIdGet).toHaveBeenLastCalledWith('a1', undefined, true);
     });
 
+    it('passes the selected modalities to the modality parameter', async () => {
+        await baseStudiesSearchHelper({ modality: ['fMRI', 'EEG'] });
+        expect(mocks.baseStudiesGet.mock.calls[0][8]).toEqual(['fMRI', 'EEG']);
+    });
+
+    it('leaves the modality parameter out when none are selected', async () => {
+        await baseStudiesSearchHelper({ modality: [] });
+        expect(mocks.baseStudiesGet.mock.calls[0][8]).toBeUndefined();
+    });
+
     it('passes the base study search criteria to the right parameters', async () => {
         await baseStudiesSearchHelper({
             isNested: true,

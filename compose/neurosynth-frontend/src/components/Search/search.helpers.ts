@@ -1,3 +1,4 @@
+import { isModality } from 'components/Search/modalities';
 import { SearchCriteria } from 'pages/Study/Study.types';
 
 export const getSearchCriteriaFromURL = (locationURL?: string): SearchCriteria => {
@@ -13,6 +14,9 @@ export const getSearchCriteriaFromURL = (locationURL?: string): SearchCriteria =
             } else if (key === 'descOrder' || key === 'showUnique') {
                 const parsedValue = value === 'true';
                 searchCriteriaObj[key] = parsedValue;
+            } else if (key === 'modality') {
+                // repeated param. Values the backend would refuse are dropped here
+                searchCriteriaObj[key] = search.getAll(key).filter(isModality);
             } else if (key in newSearchCriteria) {
                 searchCriteriaObj[key] = value;
             }
@@ -26,12 +30,13 @@ export const getSearchCriteriaFromURL = (locationURL?: string): SearchCriteria =
 };
 
 export const getURLFromSearchCriteria = (searchCriteria: Partial<SearchCriteria>) => {
-    let stringifiedValueSearch: Record<string, string> = {};
-    for (let [key, value] of Object.entries(searchCriteria)) {
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(searchCriteria)) {
         if (value === undefined) continue;
-        stringifiedValueSearch[key] = `${value}`;
+        // arrays are repeated params (modality=fMRI&modality=EEG); an empty one is left out
+        if (Array.isArray(value)) value.forEach((item) => search.append(key, `${item}`));
+        else search.append(key, `${value}`);
     }
-    const search = new URLSearchParams(stringifiedValueSearch);
     return search.toString();
 };
 
