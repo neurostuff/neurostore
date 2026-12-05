@@ -222,7 +222,7 @@ export const studyAnalysesToStoreAnalyses = (
     return sortByOrder(studyAnalyses);
 };
 
-export const storeAnalysesToStudyAnalyses = (analyses?: IStoreAnalysis[]): AnalysisReturn[] => {
+export const storeAnalysesToStudyAnalyses = (analyses?: IStoreAnalysis[]): AnalysisRequest[] => {
     // the backend API complains when we give an analysis ID that does not exist.
     // we therefore need to scrub the id from the analysis if it was newly created by us.
     // we also need to remove the readonly attributes and any attributes we added

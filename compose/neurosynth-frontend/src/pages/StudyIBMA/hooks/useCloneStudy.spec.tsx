@@ -15,7 +15,7 @@ import {
 import { useParams } from 'react-router-dom';
 import { Mock, vi } from 'vitest';
 import useCloneStudy from './useCloneStudy';
-import { StudyRequest } from 'neurostore-typescript-sdk';
+import { StudyReturn } from 'neurostore-typescript-sdk';
 
 vi.mock('react-router-dom');
 vi.mock('stores/projects/ProjectStore');
@@ -99,7 +99,7 @@ describe('useCloneStudy', () => {
         const studyRequest = { name: 'Cloned title' };
         const { result } = renderHook(() => useCloneStudy());
 
-        let returnedStudy: StudyRequest | undefined;
+        let returnedStudy: StudyReturn | undefined;
         await act(async () => {
             returnedStudy = await result.current.cloneStudy(studyRequest);
         });
@@ -137,7 +137,7 @@ describe('useCloneStudy', () => {
         (useParams as Mock).mockReturnValue({ projectId, studyId: undefined });
         const { result } = renderHook(() => useCloneStudy());
 
-        let returnedStudy: StudyRequest | undefined;
+        let returnedStudy: StudyReturn | undefined;
         await act(async () => {
             returnedStudy = await result.current.cloneStudy({});
         });
