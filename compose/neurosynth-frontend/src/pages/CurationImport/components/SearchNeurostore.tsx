@@ -137,7 +137,8 @@ const SearchNeurostore = (props: IImportArgs & { onSetSearchCriteria: (searchCri
         searchCriteria.descriptionSearch !== undefined ||
         searchCriteria.genericSearchStr !== undefined ||
         searchCriteria.journalSearch !== undefined ||
-        searchCriteria.nameSearch !== undefined;
+        searchCriteria.nameSearch !== undefined ||
+        searchCriteria.modality.length > 0;
 
     return (
         <StateHandlerComponent isLoading={false} isError={false}>

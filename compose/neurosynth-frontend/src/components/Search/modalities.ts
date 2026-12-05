@@ -17,9 +17,11 @@ export const OTHER_MODALITIES = [
 ] as const;
 
 /** `MRI` comes first: the backend also matches every MRI_MODALITIES value when it is selected. */
-export const MODALITIES: readonly string[] = ['MRI', ...MRI_MODALITIES, ...OTHER_MODALITIES];
+export const MODALITIES = ['MRI', ...MRI_MODALITIES, ...OTHER_MODALITIES] as const;
 
-export const isModality = (value: string) => MODALITIES.includes(value);
+export type Modality = (typeof MODALITIES)[number];
+
+export const isModality = (value: string): value is Modality => (MODALITIES as readonly string[]).includes(value);
 
 export const isMRIChild = (modality: string) => (MRI_MODALITIES as readonly string[]).includes(modality);
 
