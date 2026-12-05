@@ -7,6 +7,10 @@ updates:
     allow:
       - dependency-type: "all"
     open-pull-requests-limit: 5
+    # sentry-sdk 3 dropped options observability/sentry.py passes; move by hand
+    ignore:
+      - dependency-name: "sentry-sdk"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "pip"
     directory: "/compose/backend"
@@ -15,6 +19,10 @@ updates:
     allow:
       - dependency-type: "all"
     open-pull-requests-limit: 5
+    # sentry-sdk 3 dropped options observability/sentry.py passes; move by hand
+    ignore:
+      - dependency-name: "sentry-sdk"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/compose/neurosynth-frontend"

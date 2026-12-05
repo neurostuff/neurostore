@@ -162,3 +162,27 @@ def test_capture_tags_the_reported_exception_with_the_request_id(monkeypatch):
         _reset()
 
     assert tags["request_id"] == "trace-me"
+
+
+def test_the_real_sentry_sdk_accepts_every_option_we_pass():
+    """The test above replaces init, so it cannot catch an option the installed
+    sentry-sdk no longer takes (3.0 dropped profiles_sample_rate, crashing every
+    container at start). Initialise the real client, which sends nothing until an
+    event is captured, then close it."""
+    import sentry_sdk
+
+    _reset()
+    try:
+        assert sentry.configure_sentry(
+            {
+                "ENV": "testing",
+                "SENTRY_DSN": "https://key@example.ingest.sentry.io/1",
+                "SENTRY_TRACES_SAMPLE_RATE": "0.1",
+                "SENTRY_PROFILES_SAMPLE_RATE": "0.1",
+            },
+            component="test",
+        )
+    finally:
+        sentry_sdk.get_client().close(timeout=0)
+        sentry_sdk.init()  # an inactive client for the tests after this one
+        _reset()
