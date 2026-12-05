@@ -44,7 +44,7 @@ export const baseStudiesSearchHelper = (searchCriteria: Partial<SearchCriteria>)
         undefined, // z
         undefined, // radius
         undefined, // year_max
-        undefined, // modality
+        searchCriteria.modality?.length ? searchCriteria.modality : undefined,
         undefined, // feature_filter
         undefined, // pipeline_config
         undefined, // feature_display

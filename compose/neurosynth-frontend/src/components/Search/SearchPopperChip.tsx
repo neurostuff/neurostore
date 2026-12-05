@@ -12,6 +12,9 @@ interface ISearchPopperChip {
     plain?: boolean;
     icon?: ReactElement;
     onDelete?: () => void;
+    onOpen?: () => void;
+    /** runs when the popper is dismissed, for filters that apply on close */
+    onClose?: () => void;
 }
 
 const SearchPopperChip: React.FC<ISearchPopperChip> = ({
@@ -21,6 +24,8 @@ const SearchPopperChip: React.FC<ISearchPopperChip> = ({
     plain = false,
     icon = <ArrowDropDown />,
     onDelete,
+    onOpen,
+    onClose,
 }) => {
     const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
 
@@ -33,7 +38,10 @@ const SearchPopperChip: React.FC<ISearchPopperChip> = ({
                 icon={icon}
                 label={label}
                 onDelete={onDelete}
-                onClick={(event) => setAnchorEl(event.currentTarget)}
+                onClick={(event) => {
+                    setAnchorEl(event.currentTarget);
+                    onOpen?.();
+                }}
                 sx={{
                     borderRadius: '8px',
                     marginRight: '6px',
@@ -44,7 +52,10 @@ const SearchPopperChip: React.FC<ISearchPopperChip> = ({
             <Popover
                 open={!!anchorEl}
                 anchorEl={anchorEl}
-                onClose={() => setAnchorEl(null)}
+                onClose={() => {
+                    setAnchorEl(null);
+                    onClose?.();
+                }}
                 anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
             >
                 <Box sx={{ padding: '12px', minWidth: '220px' }}>{children(() => setAnchorEl(null))}</Box>

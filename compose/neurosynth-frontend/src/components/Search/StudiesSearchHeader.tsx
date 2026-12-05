@@ -13,6 +13,7 @@ import {
 } from 'pages/Study/Study.types';
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import SearchModalityChip from './SearchModalityChip';
 import SearchPopperChip from './SearchPopperChip';
 import SearchTextFilterChip from './SearchTextFilterChip';
 import StudiesSearchSortButton from './StudiesSearchSortButton';
@@ -40,6 +41,7 @@ const DEFAULT_SEARCH_STATE: Partial<SearchCriteria> = {
     journalSearch: undefined,
     authorSearch: undefined,
     IBMAMapType: EMapType.ANY,
+    modality: [],
 };
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -74,6 +76,7 @@ const StudiesSearchHeader: React.FC<IStudiesSearchHeader> = ({ onSearch, searchB
             journalSearch: searchCriteria.journalSearch,
             authorSearch: searchCriteria.authorSearch,
             IBMAMapType: searchCriteria.IBMAMapType || EMapType.ANY,
+            modality: searchCriteria.modality,
         });
     }, [location.search]);
 
@@ -186,6 +189,10 @@ const StudiesSearchHeader: React.FC<IStudiesSearchHeader> = ({ onSearch, searchB
                         }
                     </SearchPopperChip>
                 )}
+                <SearchModalityChip
+                    value={searchState.modality ?? []}
+                    onApply={(modality) => applyChange({ modality })}
+                />
                 {TEXT_FILTERS.map((filter) => {
                     const key = SearchByMapping[filter] as
                         'authorSearch' | 'journalSearch' | 'descriptionSearch' | 'nameSearch';
