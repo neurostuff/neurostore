@@ -42,6 +42,7 @@ dependencies = [
     "NiMARE[parquet]==0.22.1",
     "openai~=3.60",
     "tenacity~=9.2",
+    # observability/sentry.py uses sentry-sdk 3 options (data_collection, profile_lifecycle)
     "sentry-sdk~=3.0",
     # A link's registrable domain, from the public suffix list snapshot it ships.
     "tldextract~=5.4",
