@@ -1,7 +1,6 @@
 import { LogoutOptions } from '@auth0/auth0-react';
 import { DropResult, ResponderProvided } from '@hello-pangea/dnd';
-import { AxiosResponse, AxiosError } from 'axios';
-import { INeurosynthProject, INeurosynthProjectReturn } from 'hooks/projects/Project.types';
+import { INeurosynthProjectReturn } from 'hooks/projects/Project.types';
 import {
     ITag,
     IPRISMAConfig,
@@ -11,34 +10,20 @@ import {
     ICurationStubStudy,
 } from 'pages/Curation/Curation.types';
 import { IExtractionMetadata } from 'pages/Extraction/Extraction.types';
-import { ProjectReturn } from 'neurosynth-compose-typescript-sdk';
 import { SnackbarMessage, OptionsObject, SnackbarKey } from 'notistack';
 import { EExtractionStatus } from 'pages/Extraction/Extraction.types';
-import { QueryClient, UseMutateFunction } from '@tanstack/react-query';
+import { QueryClient } from '@tanstack/react-query';
 
 export type ProjectStoreMetadata = {
     enqueueSnackbar: undefined | ((message: SnackbarMessage, options?: OptionsObject | undefined) => SnackbarKey);
     logout: undefined | ((options?: LogoutOptions | undefined) => void);
-    debounceTimeout: undefined | NodeJS.Timeout;
-    prevUpdatedProjectId: undefined | string;
     getProjectIsLoading: boolean;
-    updateProjectIsLoading: boolean;
-    hasUnsavedChanges: boolean;
     isError: boolean;
     error: string | undefined;
-    updateProject:
-        | UseMutateFunction<
-              AxiosResponse<ProjectReturn>,
-              AxiosError<any>,
-              { projectId: string; project: INeurosynthProject },
-              unknown
-          >
-        | undefined;
     queryClient: QueryClient | undefined;
 };
 
 export type ProjectStoreActions = {
-    updateProjectInDBDebounced: () => void;
     updateProjectName: (name: string) => void;
     updateProjectIsPublic: (isPublic: boolean) => void;
     updateProjectDescription: (description: string) => void;
