@@ -5,7 +5,7 @@ import { SystemStyleObject } from '@mui/system';
 import * as Sentry from '@sentry/react';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import App from './App';
 import './index.css';
 import 'handsontable/styles/ht-theme-classic.min.css';
@@ -131,6 +131,23 @@ if (!rootElement) {
     throw new Error('Root element not found');
 }
 
+// A data router (not <BrowserRouter>) so that useBlocker can hold a navigation until pending saves are sent.
+// A single splat route hosts the existing <Routes> tree in BaseNavigation unchanged.
+const router = createBrowserRouter([
+    {
+        path: '*',
+        element: (
+            <ThemeProvider theme={theme}>
+                <QueryClientProvider client={queryClient}>
+                    <HelmetProvider>
+                        <App />
+                    </HelmetProvider>
+                </QueryClientProvider>
+            </ThemeProvider>
+        ),
+    },
+]);
+
 createRoot(rootElement).render(
     <React.StrictMode>
         <Auth0Provider
@@ -144,15 +161,7 @@ createRoot(rootElement).render(
                 scope: 'openid profile email offline_access',
             }}
         >
-            <BrowserRouter>
-                <ThemeProvider theme={theme}>
-                    <QueryClientProvider client={queryClient}>
-                        <HelmetProvider>
-                            <App />
-                        </HelmetProvider>
-                    </QueryClientProvider>
-                </ThemeProvider>
-            </BrowserRouter>
+            <RouterProvider router={router} />
         </Auth0Provider>
     </React.StrictMode>
 );
