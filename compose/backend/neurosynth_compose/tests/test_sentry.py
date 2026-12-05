@@ -44,7 +44,9 @@ def test_enabled_with_dsn(monkeypatch):
     assert captured["release"] == "v1.2.3"
     assert captured["traces_sample_rate"] == 0.25
     # study payloads must not be shipped to a third party
-    assert captured["send_default_pii"] is False
+    assert captured["data_collection"]["http_bodies"] == []
+    assert captured["data_collection"]["user_info"] is False
+    assert captured["profile_lifecycle"] == "trace"
 
 
 def test_sample_rate_is_clamped_and_tolerates_junk():
@@ -166,9 +168,9 @@ def test_capture_tags_the_reported_exception_with_the_request_id(monkeypatch):
 
 def test_the_real_sentry_sdk_accepts_every_option_we_pass():
     """The test above replaces init, so it cannot catch an option the installed
-    sentry-sdk no longer takes (3.0 dropped profiles_sample_rate, crashing every
-    container at start). Initialise the real client, which sends nothing until an
-    event is captured, then close it."""
+    sentry-sdk no longer takes (3.0 dropped profiles_sample_rate and crashed every
+    container at start), nor how it resolves the ones it does. Initialise the real
+    client, which sends nothing until an event is captured, then close it."""
     import sentry_sdk
 
     _reset()
@@ -182,6 +184,15 @@ def test_the_real_sentry_sdk_accepts_every_option_we_pass():
             },
             component="test",
         )
+        options = sentry_sdk.get_client().options
+        # as resolved by sentry-sdk, which collects bodies and user info by default
+        collected = options["data_collection"]
+        assert collected["http_bodies"] == []
+        assert collected["user_info"] is False
+        assert collected["cookies"]["mode"] == "off"
+        assert collected["database_query_data"] is False
+        assert collected["gen_ai"] == {"inputs": False, "outputs": False}
+        assert options["profile_session_sample_rate"] == 0.1
     finally:
         sentry_sdk.get_client().close(timeout=0)
         sentry_sdk.init()  # an inactive client for the tests after this one

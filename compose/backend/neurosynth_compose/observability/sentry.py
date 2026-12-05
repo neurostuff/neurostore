@@ -15,6 +15,20 @@ logger = logging.getLogger(__name__)
 
 _initialized = False
 
+# What sentry-sdk 3 may collect on its own. Request bodies, query data and model
+# prompts can carry unpublished study data, and sentry-sdk 3 collects them all
+# unless told not to. Headers, query strings and frame variables keep its
+# default denylist, which replaces auth, token, key and similar values.
+DATA_COLLECTION = {
+    "user_info": False,
+    "cookies": {"mode": "off"},
+    "http_bodies": [],
+    "database_query_data": False,
+    "gen_ai": {"inputs": False, "outputs": False},
+    "mcp": {"inputs": False, "outputs": False},
+    "graphql": {"variables": False},
+}
+
 
 def _sample_rate(settings, name, default=0.0):
     value = settings.get(name, default)
@@ -65,9 +79,13 @@ def configure_sentry(settings, component="api", integrations=None):
         server_name=component,
         release=settings.get("SENTRY_RELEASE") or None,
         traces_sample_rate=_sample_rate(settings, "SENTRY_TRACES_SAMPLE_RATE"),
-        profiles_sample_rate=_sample_rate(settings, "SENTRY_PROFILES_SAMPLE_RATE"),
-        # request bodies and auth headers can carry unpublished study data
-        send_default_pii=False,
+        # "trace" profiles only while a sampled trace runs, as sentry-sdk 2's
+        # profiles_sample_rate did
+        profile_session_sample_rate=_sample_rate(
+            settings, "SENTRY_PROFILES_SAMPLE_RATE"
+        ),
+        profile_lifecycle="trace",
+        data_collection=DATA_COLLECTION,
         integrations=list(integrations() if integrations else []),
     )
     sentry_sdk.set_tag("component", component)

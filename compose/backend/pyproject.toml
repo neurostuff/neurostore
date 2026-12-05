@@ -35,8 +35,8 @@ dependencies = [
     "webargs~=8.7",
     "wrapt~=2.1",
     "NiMARE>=0.20.0",
-    # <3: sentry-sdk 3.0 dropped profiles_sample_rate, which observability/sentry.py passes
-    "sentry-sdk>=2.69,<3",
+    # observability/sentry.py uses sentry-sdk 3 options (data_collection, profile_lifecycle)
+    "sentry-sdk~=3.0",
     "pynv @ git+https://github.com/NeuroVault/pynv.git#egg=pynv",
     "neurostore-sdk @ git+https://github.com/neurostuff/neurostore-python-sdk.git#egg=neurostore-sdk"
 ]
