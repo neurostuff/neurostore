@@ -82,7 +82,7 @@
         "@sentry/vite-plugin": "^11.23.0",
         "@tanstack/react-query-devtools": "^5.101.2",
         "@testing-library/dom": "^10.4.2",
-        "@testing-library/jest-dom": "^5.14.1",
+        "@testing-library/jest-dom": "^8.0.0",
         "@testing-library/react": "^16.3.3",
         "@testing-library/user-event": "^14.6.13",
         "@types/eslint__js": "^8.42.3",
