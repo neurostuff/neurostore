@@ -40,7 +40,7 @@ dependencies = [
     "orjson~=3.13",
     "pgvector~=0.5",
     "NiMARE[parquet]==0.22.1",
-    "openai~=3.60",
+    "openai~=3.63",
     "tenacity~=9.2",
     # observability/sentry.py uses sentry-sdk 3 options (data_collection, profile_lifecycle)
     "sentry-sdk~=3.0",
