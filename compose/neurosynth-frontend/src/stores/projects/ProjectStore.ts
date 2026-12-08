@@ -15,6 +15,7 @@ import {
     getExclusionsHelper,
     handleDragEndHelper,
     initCurationHelper,
+    sanitizeCurationColumns,
     promoteAllUncategorizedHelper,
     promoteStubHelper,
     removeTagFromStubHelper,
@@ -296,9 +297,37 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
         initProjectStore: async (project: INeurosynthProjectReturn | undefined) => {
             if (!project) return;
 
+            let sanitizedProject = project;
+            const curationMetadata = project.provenance?.curationMetadata;
+            if (curationMetadata) {
+                const { columns, removedCountsByColumn, totalRemoved } = sanitizeCurationColumns(
+                    curationMetadata.columns
+                );
+                if (totalRemoved > 0) {
+                    Sentry.captureMessage('Removed invalid (null) curation stub studies from loaded project', {
+                        level: 'warning',
+                        extra: {
+                            projectId: project.id,
+                            totalRemoved,
+                            removedCountsByColumn,
+                        },
+                    });
+                }
+                sanitizedProject = {
+                    ...project,
+                    provenance: {
+                        ...project.provenance,
+                        curationMetadata: {
+                            ...curationMetadata,
+                            columns,
+                        },
+                    },
+                };
+            }
+
             set((state) => ({
                 ...state,
-                ...project,
+                ...sanitizedProject,
             }));
         },
         updateProjectMetadata: (metadataUpdate) => {

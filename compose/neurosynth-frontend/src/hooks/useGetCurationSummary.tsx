@@ -12,20 +12,23 @@ export interface ICurationSummary {
 }
 
 export const getCurationSummary = (curationColumns: ICurationColumn[]) => {
-    const numTotalStudies = (curationColumns || []).reduce((acc, curr) => acc + curr.stubStudies.length, 0);
+    const columns = curationColumns || [];
+    const getStubs = (column: ICurationColumn | undefined) => (column?.stubStudies || []).filter((study) => !!study);
+
+    const numTotalStudies = columns.reduce((acc, curr) => acc + getStubs(curr).length, 0);
 
     // all included studies are in the last column
-    const includedStudiesCol = curationColumns[curationColumns.length - 1];
-    const numIncludedStudes = !includedStudiesCol ? 0 : includedStudiesCol.stubStudies.length;
-    const numExcludedStudies = curationColumns.reduce(
-        (acc, curr) => acc + curr.stubStudies.filter((study) => !!study.exclusionTag).length,
+    const includedStudiesCol = columns[columns.length - 1];
+    const numIncludedStudes = !includedStudiesCol ? 0 : getStubs(includedStudiesCol).length;
+    const numExcludedStudies = columns.reduce(
+        (acc, curr) => acc + getStubs(curr).filter((study) => !!study.exclusionTag).length,
         0
     );
-    const numNeedsReviewStudies = curationColumns.reduce(
+    const numNeedsReviewStudies = columns.reduce(
         (acc, curr) =>
             acc +
-            curr.stubStudies.filter((study) =>
-                study.tags.some((tag) => tag.id === ENeurosynthTagIds.NEEDS_REVIEW_TAG_ID)
+            getStubs(curr).filter((study) =>
+                (study.tags || []).some((tag) => tag.id === ENeurosynthTagIds.NEEDS_REVIEW_TAG_ID)
             ).length,
         0
     );

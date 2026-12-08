@@ -546,3 +546,40 @@ export const getExclusionsHelper = (provenance: IProvenance) => {
     }
     return provenance.curationMetadata.exclusionTags;
 };
+
+export interface ISanitizeCurationColumnsResult {
+    columns: ICurationColumn[];
+    removedCountsByColumn: Record<string, number>;
+    totalRemoved: number;
+}
+
+/**
+ * Persisted provenance is stored as unvalidated JSON, so a column's stubStudies list may contain
+ * null (or otherwise non-object) entries. Strip those out so that downstream consumers can rely on
+ * every stub being a valid object.
+ */
+export const sanitizeCurationColumns = (
+    columns: ICurationColumn[] | undefined | null
+): ISanitizeCurationColumnsResult => {
+    const removedCountsByColumn: Record<string, number> = {};
+    let totalRemoved = 0;
+
+    if (!Array.isArray(columns)) {
+        return { columns: [], removedCountsByColumn, totalRemoved };
+    }
+
+    const sanitizedColumns = columns.map((column) => {
+        const stubStudies = Array.isArray(column?.stubStudies) ? column.stubStudies : [];
+        const validStubs = stubStudies.filter((stub) => !!stub && typeof stub === 'object');
+        const numRemoved = stubStudies.length - validStubs.length;
+        if (numRemoved === 0 && stubStudies === column?.stubStudies) return column;
+
+        if (numRemoved > 0) {
+            removedCountsByColumn[column?.id ?? column?.name ?? 'unknown'] = numRemoved;
+            totalRemoved += numRemoved;
+        }
+        return { ...column, stubStudies: validStubs };
+    });
+
+    return { columns: sanitizedColumns, removedCountsByColumn, totalRemoved };
+};

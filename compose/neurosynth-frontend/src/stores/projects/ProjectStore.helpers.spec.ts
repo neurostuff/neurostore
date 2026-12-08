@@ -18,6 +18,7 @@ import {
     promoteStubHelper,
     removeTagFromStubHelper,
     replaceStudyListStatusIdHelper,
+    sanitizeCurationColumns,
     setExclusionForStubHelper,
     setGivenStudyStatusesAsCompleteHelper,
     updateExclusionTagHelper,
@@ -674,5 +675,34 @@ describe('generateNewProjectData', () => {
         expect(project.provenance?.type).toBe(IBMA);
         expect(project.name).toBe('');
         expect(project.description).toBe('');
+    });
+});
+
+describe('sanitizeCurationColumns', () => {
+    it('removes null stub studies and reports counts per column', () => {
+        const cols = [
+            makeColumn('col-1', [makeStub('a'), null as unknown as ICurationStubStudy, makeStub('b')]),
+            makeColumn('col-2', [null as unknown as ICurationStubStudy]),
+            makeColumn('col-3', [makeStub('c')]),
+        ];
+        const result = sanitizeCurationColumns(cols);
+        expect(result.columns[0].stubStudies.map((s) => s.id)).toEqual(['a', 'b']);
+        expect(result.columns[1].stubStudies).toEqual([]);
+        expect(result.columns[2]).toBe(cols[2]);
+        expect(result.totalRemoved).toBe(2);
+        expect(result.removedCountsByColumn).toEqual({ 'col-1': 1, 'col-2': 1 });
+    });
+
+    it('returns columns unchanged when there are no invalid stubs', () => {
+        const cols = [makeColumn('col-1', [makeStub('a')])];
+        const result = sanitizeCurationColumns(cols);
+        expect(result.columns[0]).toBe(cols[0]);
+        expect(result.totalRemoved).toBe(0);
+    });
+
+    it('handles missing columns and missing stubStudies', () => {
+        expect(sanitizeCurationColumns(undefined).columns).toEqual([]);
+        const cols = [{ id: 'col-1', name: 'col-1' } as unknown as ICurationColumn];
+        expect(sanitizeCurationColumns(cols).columns[0].stubStudies).toEqual([]);
     });
 });
