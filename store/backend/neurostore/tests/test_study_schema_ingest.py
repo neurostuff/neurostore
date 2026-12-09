@@ -2,6 +2,7 @@
 
 import copy
 import hashlib
+import json
 import re
 from collections import Counter
 from datetime import datetime, timezone
@@ -35,6 +36,7 @@ from neurostore.ingest.study_schema import (
 from neurostore.models import (
     Analysis,
     AnalysisConditions,
+    AnalysisFeature,
     BaseStudy,
     BaseStudyLink,
     Condition,
@@ -1799,6 +1801,178 @@ def test_the_record_per_parse_migration_backfills_each_results_parse(session):
         )
     finally:
         service_migrations.upgrade("heads")
+
+
+# ---------------------------------------------------------------------------
+# a revision of the parse the current record read gives its replacements that record
+# ---------------------------------------------------------------------------
+
+def _real_paper(name, pmid):
+    """Real record ``name`` on a parse of one table analysis per entry, the i-th with a
+    positive and a negative point; the parse and the record."""
+    document = af.record(name)
+    parsed = [
+        fx.table_analysis(
+            f"tbl{i}",
+            [0, 1],
+            f"{name} analysis {i}",
+            [fx.point((i, i, i)), fx.point((-i - 1, i, i), sign="negative")],
+        )
+        for i, _ in enumerate(af.keys_of(document))
+    ]
+    keys = dict(zip(af.keys_of(document), (a["key"] for a in parsed)))
+    return fx.parse(parsed, pmid=pmid), _rekeyed(document, keys)
+
+
+def _rekeyed(document, keys):
+    text = json.dumps(document)
+    for old, new in keys.items():
+        text = text.replace(old, new)
+    return json.loads(text)
+
+
+def _halves(analysis):
+    original = fx.table_analysis(
+        analysis["table_id"],
+        [0],
+        analysis["name"],
+        analysis["points"][:1],
+        split={"half": "original", "rule": "sign_of_directional_statistic"},
+    )
+    negative = analysis["points"][1]
+    inverse = fx.table_analysis(
+        "tblS",
+        [1],
+        f"inverse of {analysis['name']}",
+        [fx.point(tuple(negative["coordinates"]))],
+        split={
+            "half": "inverse",
+            "original_analysis": original["key"],
+            "rule": "sign_of_directional_statistic",
+        },
+    )
+    return original, inverse
+
+
+def _split_and_merge(parse, pmid):
+    """Split the second analysis by sign; merge the first and third."""
+    first, second, third = parse["analyses"]
+    original, inverse = _halves(second)
+    merged = fx.table_analysis(
+        "tblM", [0, 1, 2, 3], "merged", first["points"] + third["points"]
+    )
+    verdicts = [
+        fx.verdict(second["key"], "split", [original["key"], inverse["key"]]),
+        fx.verdict(first["key"], "merge", [merged["key"]]),
+        fx.verdict(third["key"], "merge", [merged["key"]]),
+    ]
+    revision = fx.parse(
+        [original, inverse, merged], pmid=pmid, revision_of=parse["parse_id"], verdicts=verdicts
+    )
+    # A record of the revision names the original half, and the merged set for both.
+    fresh = {
+        second["key"]: original["key"],
+        first["key"]: merged["key"],
+        third["key"]: merged["key"],
+    }
+    return revision, fresh
+
+
+def _keep_and_correct(parse, pmid):
+    """Keep the first analysis; correct a point of the second."""
+    first, second = parse["analyses"]
+    corrected = fx.table_analysis(
+        "tbl1", [0, 1], second["name"], [fx.point((9, 9, 9)), *second["points"][1:]]
+    )
+    revision = fx.parse(
+        [first, corrected],
+        pmid=pmid,
+        revision_of=parse["parse_id"],
+        verdicts=[
+            fx.verdict(first["key"], "accept", [first["key"]]),
+            fx.verdict(second["key"], "edit", [corrected["key"]]),
+        ],
+    )
+    return revision, {second["key"]: corrected["key"]}
+
+
+def _skeleton(base_study_id):
+    """Per analysis key of the paper's current Study: outcome, conditions, feature row."""
+    skipped = {
+        "id", "analysis_id", "study_id", "base_study_id", "config_id", "created_at", "updated_at"
+    }
+    columns = [c.name for c in AnalysisFeature.__table__.columns if c.name not in skipped]
+    rows = {
+        r.analysis_id: r for r in AnalysisFeature.query.filter_by(base_study_id=base_study_id)
+    }
+    state = {}
+    for analysis in _current(base_study_id).analyses:
+        row = rows.get(analysis.id)
+        state[analysis.source_id] = {
+            "outcome": analysis.outcome,
+            "conditions": sorted(
+                (ac.condition.name, ac.weight) for ac in analysis.analysis_conditions
+            ),
+            "features": None if row is None else {c: getattr(row, c) for c in columns},
+            "display": None if row is None else row.display_row.display,
+        }
+    return state
+
+
+@pytest.mark.parametrize(
+    "name, revise",
+    [("y6qgUVcjRYtn", _split_and_merge), ("myhy8yAbQrAV", _keep_and_correct)],
+)
+def test_a_revision_gives_its_replacements_what_a_record_of_it_would(session, name, revise):
+    parse, record = _real_paper(name, "30000001")
+    revision, fresh_keys = revise(parse, "30000001")
+    first = ingest_upload({"coordinate_parse": parse, "record": record})
+    revised = ingest_upload({"coordinate_parse": revision})
+    carried = _skeleton(first["base_study_id"])
+
+    # The same paper again, with a record of the revision itself.
+    twin, _ = _real_paper(name, "30000002")
+    twin_revision, _ = revise(twin, "30000002")
+    ingest_upload({"coordinate_parse": twin})
+    second = ingest_upload({"coordinate_parse": twin_revision})
+    assert "record_applied" not in second
+    ingest_upload(
+        {
+            "record": _rekeyed(record, fresh_keys),
+            "parse_id": twin_revision["parse_id"],
+            "base_study_id": second["base_study_id"],
+        }
+    )
+
+    assert carried == _skeleton(second["base_study_id"])
+    replacements = set(fresh_keys.values())
+    assert set(revised["record_applied"]["outcomes"]) >= replacements
+    for key in replacements:
+        assert carried[key]["features"] is not None
+        assert carried[key]["outcome"] == "significant_effect"
+        assert carried[key]["conditions"]
+    # The record was not sent again: it stays the one stored against the first parse.
+    assert current_record_results([first["base_study_id"]]) == {
+        first["base_study_id"]: first["provenance"]["record"]["result_id"]
+    }
+
+
+def test_the_inverse_half_of_a_split_takes_its_analysis_conditions_negated(session):
+    parse, record = _real_paper("y6qgUVcjRYtn", "30000003")
+    revision, _ = _split_and_merge(parse, "30000003")
+    first = ingest_upload({"coordinate_parse": parse, "record": record})
+    split = parse["analyses"][1]
+    before = _skeleton(first["base_study_id"])[split["key"]]
+
+    ingest_upload({"coordinate_parse": revision})
+
+    after = _skeleton(first["base_study_id"])
+    original, inverse = (a["key"] for a in revision["analyses"][:2])
+    assert after[original]["conditions"] == before["conditions"]
+    assert after[inverse]["conditions"] == sorted(
+        (name, -weight) for name, weight in before["conditions"]
+    )
+    assert {w for _, w in before["conditions"]} == {1.0, -1.0}
 
 
 def _ingested(parse, *analyses, coordinate_sets=()):

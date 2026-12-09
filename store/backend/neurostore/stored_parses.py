@@ -42,3 +42,35 @@ def parse_chain(session, base_study_id, parse_id):
         chain.append(parse)
         parse_id = parse.get("revision_of")
     return list(reversed(chain))
+
+
+#: The verdicts whose analysis is replaced by the keys they name.
+REPLACING = ("split", "merge", "edit")
+
+
+def revisions_between(session, base_study_id, read, current):
+    """The stored revisions from the parse ``read`` to the parse ``current``, oldest first;
+    empty when ``current`` is not reached from ``read`` by revisions alone."""
+    chain = []
+    while current is not None and current != read:
+        parse = stored_parse(session, base_study_id, current)
+        if parse is None or not parse.get("revision_of"):
+            # Reached through a re-parse, not revisions: no verdicts map the old keys.
+            return []
+        chain.append(parse)
+        current = parse["revision_of"]
+    return list(reversed(chain)) if current == read else []
+
+
+def replaced_by(revisions, key):
+    """The keys ``key`` became through the replacing verdicts of ``revisions``; empty when
+    none replaced it."""
+    keys = [key]
+    for revision in revisions:
+        mapped = {
+            v["key"]: v["replaced_by"]
+            for v in revision.get("verdicts") or []
+            if v["verdict"] in REPLACING
+        }
+        keys = [new for k in keys for new in mapped.get(k, [k])]
+    return sorted(set(keys)) if keys != [key] else []
