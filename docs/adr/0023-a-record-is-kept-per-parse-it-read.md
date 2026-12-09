@@ -30,6 +30,8 @@ The record result was looked up by config and paper and overwritten, and its per
 - `parse_id` names a record's parse in one indexed column, so `stored_parse_result` and the API filter on it instead of the JSON.
 - `extraction_entity_links` is still keyed by (config, local_id): two records of one config that reuse a local_id link it to the later record's entity. The review import reads these links for the record it loads.
 - The generic per-pipeline readers (a base study's `features`, through `BaseStudy.display_features`, and an annotation's pipeline columns) still take a pipeline's latest result by date. They show another record than the current one only when a record of an older parse is dated after one of the current parse.
+- A revision reaches the record of the parse it revises without the record being sent again (ns-pond's carried records): the revision's `revision_of` is the record's `parse_id`, and its verdicts map each record analysis to its replacements, onto which `_carry_claims` copied the claims. A re-parse that is not a revision has no such link: its records are found through the paper (`study_id`), and a record analysis maps to the new parse only where its content key is unchanged.
+- The replacements of a revision that arrives after the record get the record's claims but not its conditions, outcome or feature rows, which are matched by key; a record naming the new keys brings them. This predates the per-parse key.
 - The downgrade fails while a config holds two records of one paper.
 
 ## Rejected
