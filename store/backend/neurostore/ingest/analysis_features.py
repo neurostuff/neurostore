@@ -969,14 +969,43 @@ def record_features(record):
 
 
 def latest_records(base_study_ids):
-    """Each paper's latest stored record, as ``{base_study_id: (config_id, record)}``.
+    """Each paper's current record, as ``{base_study_id: (config_id, record)}``.
 
-    Latest by execution date (the record's extraction date, else its upload), then by when
-    it was stored.
+    See `current_record_results`."""
+    return {
+        base_study_id: (config_id, record)
+        for base_study_id, _, config_id, record in _current_record_rows(base_study_ids)
+    }
+
+
+def current_record_results(base_study_ids):
+    """Each paper's current record result, as ``{base_study_id: result_id}``.
+
+    The current record is the latest read from the paper's current parse, else the latest
+    of any: latest by execution date (the record's extraction date, else its upload), then
+    by when it was stored. A record read from an older parse stays stored beside it
+    (docs/adr/0023-a-record-is-kept-per-parse-it-read.md).
     """
-    rows = db.session.execute(
+    return {
+        base_study_id: result_id
+        for base_study_id, result_id, _, _ in _current_record_rows(base_study_ids)
+    }
+
+
+def _current_record_rows(base_study_ids):
+    current_parse = (
+        sa.select(Study.source_id)
+        .where(
+            Study.base_study_id == PipelineStudyResult.base_study_id,
+            Study.source == STUDY_SOURCE,
+        )
+        .limit(1)
+        .scalar_subquery()
+    )
+    return db.session.execute(
         sa.select(
             PipelineStudyResult.base_study_id,
+            PipelineStudyResult.id,
             PipelineStudyResult.config_id,
             PipelineStudyResult.result_data,
         )
@@ -987,13 +1016,13 @@ def latest_records(base_study_ids):
         )
         .order_by(
             PipelineStudyResult.base_study_id,
+            sa.case((PipelineStudyResult.parse_id == current_parse, 0), else_=1),
             PipelineStudyResult.date_executed.desc().nulls_last(),
             PipelineStudyResult.updated_at.desc().nulls_last(),
             PipelineStudyResult.created_at.desc(),
         )
         .ext(distinct_on(PipelineStudyResult.base_study_id))
-    )
-    return {base_study_id: (config_id, record) for base_study_id, config_id, record in rows}
+    ).all()
 
 
 #: The prefixes of the medical-condition columns: the analysis's groups', and each side's.

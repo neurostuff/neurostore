@@ -1,4 +1,7 @@
-"""Finding the coordinate parses stored for a paper. Read-only: nothing is created."""
+"""Finding the coordinate parses stored for a paper. Read-only: nothing is created.
+
+A stored parse is a PARSE_PIPELINE PipelineStudyResult whose ``parse_id`` is its own; a
+record's result names the parse it read in the same column."""
 
 import sqlalchemy as sa
 
@@ -16,13 +19,14 @@ def stored_parse_result(session, base_study_id, parse_id):
         .where(
             Pipeline.name == PARSE_PIPELINE,
             PipelineStudyResult.base_study_id == base_study_id,
-            PipelineStudyResult.result_data["parse_id"].astext == parse_id,
+            PipelineStudyResult.parse_id == parse_id,
         )
         .limit(1)
     )
 
 
 def stored_parse(session, base_study_id, parse_id):
+    """The parse ``parse_id`` of the base study, as uploaded; None when it is not stored."""
     result = stored_parse_result(session, base_study_id, parse_id)
     return result.result_data if result is not None else None
 

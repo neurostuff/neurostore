@@ -43,12 +43,17 @@ copy's licence (docs/adr/0017-paper-links-and-licences.md).
 
 Every result an upload writes carries the caller's ``run_id``. Replaying a run (same
 run_id, same documents) returns the same results and adds none; the same run_id with a
-different document for the paper is refused (RUN_ID_REUSED).
+different document for the paper (for a record, the paper and the parse it read) is
+refused (RUN_ID_REUSED).
 
 A record's config is keyed on what made it. ``pipeline.runs`` names the runs behind the
 record (its record run, and the evidence and normalize runs that filled it in); their
 config holds them, so uploads made by the same runs share one config and a run of another
 model, adapter, prompt or fit gets another (docs/adr/0018-record-config-names-its-runs.md).
+A record result is one per config, paper and parse read (its ``parse_id``), with one
+analysis result per entry: a newer record of another parse is stored beside it, and the
+paper's current record (``current_record_results``) is the one that writes conditions
+and outcomes (docs/adr/0023-a-record-is-kept-per-parse-it-read.md).
 
 Only a new parse supersedes the current one: re-uploading a stored, non-current parse is
 refused (NOT_CURRENT), and so is a revision of a parse that is not current, unless the
@@ -91,7 +96,11 @@ from neurostore.exceptions.utils.error_helpers import (
     abort_validation,
 )
 from neurostore.exceptions.utils.errors import ErrorDetail
-from neurostore.ingest.analysis_features import latest_records, sync_analysis_features
+from neurostore.ingest.analysis_features import (
+    current_record_results,
+    latest_records,
+    sync_analysis_features,
+)
 from neurostore.ingest.study_entities import (
     CONTENT_KEYED_CLASSES,
     stable_id_problems,
@@ -896,6 +905,7 @@ def _store_parse(base_study, parse, run_id=None):
             config_id=config.id,
             base_study_id=base_study.id,
             run_id=run_id,
+            parse_id=parse["parse_id"],
             result_data=parse,
             file_inputs=parse["header"].get("inputs"),
             status="SUCCESS",
@@ -907,18 +917,28 @@ def _store_parse(base_study, parse, run_id=None):
     return _write_run(write, config, base_study, run_id, parse)
 
 
-def _check_run(config, base_study, run_id, document):
+def _check_run(config, base_study, run_id, document, read=None):
     """Refuse a run_id that already stored a different document for this config and paper.
 
-    The same document under the same run_id is a replay and goes through unchanged.
+    For a record, ``read`` is the parse_id it read, and the rule is per parse: one run's
+    records of two parses of the paper are two records. The same document under the same
+    run_id is a replay and goes through unchanged.
     """
     if run_id is None:
         return
-    stored = PipelineStudyResult.query.filter_by(
-        config_id=config.id, base_study_id=base_study.id, run_id=run_id
-    ).first()
+    stored = _run_result(config, base_study, run_id, read)
     if stored is not None and stored.result_data != document:
         raise _run_id_reused(run_id)
+
+
+def _run_result(config, base_study, run_id, read=None):
+    """The result ``run_id`` stored for this config and paper (and parse read, for a record)."""
+    query = PipelineStudyResult.query.filter_by(
+        config_id=config.id, base_study_id=base_study.id, run_id=run_id
+    )
+    if read is not None:
+        query = query.filter_by(parse_id=read)
+    return query.first()
 
 
 def _run_id_reused(run_id):
@@ -929,7 +949,7 @@ def _run_id_reused(run_id):
     )
 
 
-def _write_run(write, config, base_study, run_id, document):
+def _write_run(write, config, base_study, run_id, document, read=None):
     """Run ``write``, which adds the result; a run_id a concurrent upload just took is refused.
 
     Returns ``write``'s result, or the stored one when that upload stored this same document.
@@ -940,9 +960,7 @@ def _write_run(write, config, base_study, run_id, document):
             db.session.flush()
         return result
     except IntegrityError:
-        stored = PipelineStudyResult.query.filter_by(
-            config_id=config.id, base_study_id=base_study.id, run_id=run_id
-        ).first()
+        stored = _run_result(config, base_study, run_id, read)
         if run_id is None or stored is None:
             raise
         if stored.result_data == document:
@@ -997,12 +1015,17 @@ def _resolve_set_aside(base_study, new_keys):
     """
     if not new_keys:
         return []
+    # Oldest first: a claim two records share keeps the evidence of the newest.
     records = (
         PipelineStudyResult.query.join(PipelineConfig)
         .join(Pipeline)
         .filter(
             Pipeline.name != PARSE_PIPELINE,
             PipelineStudyResult.base_study_id == base_study.id,
+        )
+        .order_by(
+            PipelineStudyResult.date_executed.asc().nulls_first(),
+            PipelineStudyResult.created_at,
         )
         .all()
     )
@@ -1017,14 +1040,13 @@ def _resolve_set_aside(base_study, new_keys):
             base_study, record, config, (config.config_args or {}).get("schema_version")
         )
         for row in PipelineAnalysisResult.query.filter(
-            PipelineAnalysisResult.config_id == config.id,
-            PipelineAnalysisResult.base_study_id == base_study.id,
+            PipelineAnalysisResult.study_result_id == result.id,
             PipelineAnalysisResult.source_table_analysis.in_(keys),
         ):
             analysis = _analysis_for_key(base_study, row.source_table_analysis)
             row.analysis_id = analysis.id if analysis is not None else None
             row.status = "SUCCESS" if analysis is not None else "FAILURE"
-        resolved.append({"config_id": config.id, "keys": keys})
+        resolved.append({"result_id": result.id, "config_id": config.id, "keys": keys})
     db.session.flush()
     return resolved
 
@@ -1521,7 +1543,7 @@ def _ingest_record(base_study, study, record, parse, pipeline, user, run_id=None
         "extractor_model": metadata["extractor_model"],
         "schema_version": schema_version,
         # PipelineConfig names the parse version beside the schema version; the
-        # paper's own parse_id is in the result's file_inputs.
+        # paper's own parse_id is the result's parse_id (and in its file_inputs).
         "parse_version": _parse_version(parse["header"]),
     }
     if pipeline.get("commit"):
@@ -1542,15 +1564,24 @@ def _ingest_record(base_study, study, record, parse, pipeline, user, run_id=None
         {"artifact_kind": "parsed_paper", "fingerprint": parse["text_sha256"]},
     ]
 
-    _check_run(config, base_study, run_id, record)
+    read = parse["parse_id"]
+    _check_run(config, base_study, run_id, record, read)
+    written = []
 
     def write():
+        # One record per config, paper and parse read: a record of another parse is kept
+        # beside this one, and the same record again leaves it as it was.
         result = PipelineStudyResult.query.filter_by(
-            config_id=config.id, base_study_id=base_study.id
+            config_id=config.id, base_study_id=base_study.id, parse_id=read
         ).first()
         if result is None:
-            result = PipelineStudyResult(config_id=config.id, base_study_id=base_study.id)
+            result = PipelineStudyResult(
+                config_id=config.id, base_study_id=base_study.id, parse_id=read
+            )
             db.session.add(result)
+        written.append(result)
+        if result.result_data == record and result.run_id == run_id:
+            return result
         result.run_id = run_id
         result.result_data = record
         result.file_inputs = inputs
@@ -1558,8 +1589,8 @@ def _ingest_record(base_study, study, record, parse, pipeline, user, run_id=None
         result.date_executed = executed
         return result
 
-    result = _write_run(write, config, base_study, run_id, record)
-    if result.run_id != run_id or result.result_data is not record:
+    result = _write_run(write, config, base_study, run_id, record, read)
+    if result not in written:
         # A concurrent upload stored this same record under the run_id; its results stand.
         abort_unprocessable(
             "This run_id already stored this record; replay the upload as a whole.",
@@ -1573,6 +1604,7 @@ def _ingest_record(base_study, study, record, parse, pipeline, user, run_id=None
     conditions, conflicts = {}, []
     outcomes = {}
     names = _local_id_names(record)
+    rows = _AnalysisRows(result)
     for extracted in record.get("analyses") or []:
         key = (extracted.get("source_table_analysis") or {}).get("value")
         positional = bool(key) and not is_content_key(key)
@@ -1581,14 +1613,7 @@ def _ingest_record(base_study, study, record, parse, pipeline, user, run_id=None
             if key and not positional
             else None
         )
-        row = PipelineAnalysisResult.query.filter_by(
-            config_id=config.id, base_study_id=base_study.id, source_table_analysis=key
-        ).first() if key else None
-        if row is None:
-            row = PipelineAnalysisResult(
-                config_id=config.id, base_study_id=base_study.id, source_table_analysis=key
-            )
-            db.session.add(row)
+        row = rows.take(key)
         row.analysis_id = analysis.id if analysis is not None else None
         row.result_data = extracted
         superseded = analysis is not None and analysis.study_id != study.id
@@ -1627,15 +1652,83 @@ def _ingest_record(base_study, study, record, parse, pipeline, user, run_id=None
         else:
             analyses["unresolved"].append(key or extracted["local_id"])
 
+    rows.drop_rest()
     claims = _ingest_claims(base_study, record, config, schema_version)
     db.session.flush()
     carried = {"claims": 0}
     for revision in revisions:
         for name, count in _carry_claims(base_study, study, revision).items():
             carried[name] += count
+    # Only the paper's current record writes conditions and outcomes onto its analyses; a
+    # record of an older parse, uploaded or replayed later, is stored and claimed alone.
+    current = current_record_results([base_study.id]).get(base_study.id) == result.id
     exported = _exported_state(study)
-    for analysis, weights, _ in conditions.values():
-        _set_conditions(analysis, weights, user)
+    withheld = []
+    if current:
+        for analysis, weights, _ in conditions.values():
+            _set_conditions(analysis, weights, user)
+        withheld = _apply_outcomes(outcomes)
+    db.session.flush()
+    if _exported_state(study) != exported:
+        _touch(study)
+    summary = {
+        "config_id": config.id,
+        "current": current,
+        "analyses": analyses,
+        "claims": claims,
+        "condition_conflicts": conflicts,
+    }
+    if withheld:
+        summary["outcomes_withheld"] = withheld
+    if revisions:
+        summary["carried"] = carried
+    return summary, result
+
+
+class _AnalysisRows:
+    """A record result's analysis rows, handed out by key as its entries are written.
+
+    An entry takes the row stored under its key (two entries naming one key share it, the
+    last one writing), a keyless entry a stored keyless row; ``drop_rest`` deletes the rows
+    no entry took. So the rows are the record's entries, and a replay keeps their ids.
+    """
+
+    def __init__(self, result):
+        self.result = result
+        self.keyed, self.keyless, self.taken = {}, [], set()
+        for row in PipelineAnalysisResult.query.filter_by(study_result_id=result.id).order_by(
+            PipelineAnalysisResult.created_at, PipelineAnalysisResult.id
+        ):
+            if row.source_table_analysis:
+                self.keyed[row.source_table_analysis] = row
+            else:
+                self.keyless.append(row)
+
+    def take(self, key):
+        row = self.keyed.get(key) if key else (self.keyless.pop(0) if self.keyless else None)
+        if row is None:
+            row = PipelineAnalysisResult(
+                config_id=self.result.config_id,
+                base_study_id=self.result.base_study_id,
+                study_result_id=self.result.id,
+                source_table_analysis=key,
+            )
+            db.session.add(row)
+            if key:
+                self.keyed[key] = row
+        self.taken.add(key)
+        return row
+
+    def drop_rest(self):
+        for key, row in self.keyed.items():
+            if key not in self.taken:
+                db.session.delete(row)
+        for row in self.keyless:
+            db.session.delete(row)
+
+
+def _apply_outcomes(outcomes):
+    """Set each wanted outcome on a result; return those withheld from other roles."""
     withheld = []
     for analysis, outcome, _ in outcomes.values():
         if analysis.role in OUTCOME_ROLES:
@@ -1651,20 +1744,7 @@ def _ingest_record(base_study, study, record, parse, pipeline, user, run_id=None
                     "reason": OUTCOME_WITHHELD_REASON,
                 }
             )
-    db.session.flush()
-    if _exported_state(study) != exported:
-        _touch(study)
-    summary = {
-        "config_id": config.id,
-        "analyses": analyses,
-        "claims": claims,
-        "condition_conflicts": conflicts,
-    }
-    if withheld:
-        summary["outcomes_withheld"] = withheld
-    if revisions:
-        summary["carried"] = carried
-    return summary, result
+    return withheld
 
 
 def _exported_state(study):
