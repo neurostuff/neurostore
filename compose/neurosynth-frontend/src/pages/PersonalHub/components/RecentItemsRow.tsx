@@ -73,13 +73,13 @@ const RecentItemsRow = ({
             </Box>
             {isError ? (
                 <Box sx={RecentItemsRowStyles.error}>
-                    <Typography sx={RecentItemsRowStyles.errorMessage}>{errorMessage}</Typography>
+                    <Typography sx={RecentItemsRowStyles.statusMessage}>{errorMessage}</Typography>
                     <Button size="small" variant="outlined" onClick={onRetry}>
                         Retry
                     </Button>
                 </Box>
             ) : isEmpty ? (
-                <Typography sx={RecentItemsRowStyles.emptyMessage}>{emptyMessage}</Typography>
+                <Typography sx={RecentItemsRowStyles.statusMessage}>{emptyMessage}</Typography>
             ) : (
                 <Box sx={RecentItemsRowStyles.cards}>
                     {isLoading
