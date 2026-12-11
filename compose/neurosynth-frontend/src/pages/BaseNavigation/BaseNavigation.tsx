@@ -27,6 +27,7 @@ import AnnotationGuard from './components/AnnotationGuard';
 const EditStudyPage = React.lazy(() => import('pages/Study/EditStudyPage'));
 const ProjectStudyPage = React.lazy(() => import('pages/Study/ProjectStudyPage'));
 const StudiesPage = React.lazy(() => import('pages/Studies/StudiesPage'));
+const SynthesizerPage = React.lazy(() => import('pages/Synthesizer/SynthesizerPage'));
 
 const MetaAnalysesPage = React.lazy(() => import('pages/MetaAnalyses/MetaAnalysesPage'));
 const MetaAnalysisPage = React.lazy(() => import('pages/MetaAnalysis/MetaAnalysisPage'));
@@ -224,6 +225,7 @@ const BaseNavigation = () => {
                         }
                     />
                     <Route path="/help" element={<HelpPage />} />
+                    <Route path="/synthesizer" element={<SynthesizerPage />} />
                     <Route
                         path="/forbidden"
                         element={
