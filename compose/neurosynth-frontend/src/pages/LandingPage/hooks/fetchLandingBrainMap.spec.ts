@@ -58,7 +58,10 @@ describe('fetchLandingBrainMap', () => {
     it('resolves a meta-analysis to the bytes of its first results map over https', async () => {
         const map = await fetchLandingBrainMap('SXx7F9Dgjxdo');
 
-        expect(API.NeurosynthServices.MetaAnalysisService.metaAnalysesIdGet).toHaveBeenCalledWith('SXx7F9Dgjxdo', true);
+        expect(API.NeurosynthServices.MetaAnalysisService.metaAnalysesIdGet).toHaveBeenCalledWith(
+            'SXx7F9Dgjxdo',
+            false
+        );
         expect(API.NeurosynthServices.MetaAnalysisService.metaAnalysisResultsIdGet).toHaveBeenCalledWith(
             'hGKpQnbquJq9'
         );

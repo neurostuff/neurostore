@@ -9,7 +9,7 @@ type NeurovaultImageListing = { results: { name: string | null; file: string | n
 
 // The Compose meta-analysis response carries a run_key, so it is read for its result id and never kept, logged or rethrown.
 const fetchLatestResultId = async (metaAnalysisId: string): Promise<string> => {
-    const { data } = await API.NeurosynthServices.MetaAnalysisService.metaAnalysesIdGet(metaAnalysisId, true);
+    const { data } = await API.NeurosynthServices.MetaAnalysisService.metaAnalysesIdGet(metaAnalysisId, false);
     const latestResultId = getLatestMetaAnalysisResultId(data);
     if (!latestResultId) throw new Error(`Meta-analysis ${metaAnalysisId} has no results`);
     return latestResultId;
