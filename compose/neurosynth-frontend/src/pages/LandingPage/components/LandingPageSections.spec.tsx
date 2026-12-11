@@ -10,4 +10,11 @@ describe('LandingPageSections', () => {
 
         expect(screen.getByText('Neurosynth is supported by the following organizations:')).toBeInTheDocument();
     });
+
+    it('leaves out the platform comparison chart', () => {
+        render(<LandingPageSections />);
+
+        expect(screen.queryByText(/platform comparison/i)).not.toBeInTheDocument();
+        expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    });
 });
