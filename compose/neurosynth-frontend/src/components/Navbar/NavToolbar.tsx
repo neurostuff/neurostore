@@ -12,11 +12,11 @@ const MENU_ITEM_SX = [NavToolbarStyles.menuItemColor, NavToolbarStyles.menuItemP
 
 const ComingSoonButton = ({ label }: { label: string }) => (
     <Tooltip title="Coming soon">
-        <span>
+        <Box component="span" sx={NavToolbarStyles.comingSoonWrapper}>
             <Button disabled sx={[...MENU_ITEM_SX, NavToolbarStyles.comingSoonMenuItem]}>
                 {label}
             </Button>
-        </span>
+        </Box>
     </Tooltip>
 );
 

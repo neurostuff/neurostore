@@ -21,12 +21,17 @@ const NavToolbarStyles: Style = {
             lg: '1rem',
         },
     },
+    comingSoonWrapper: {
+        display: 'flex',
+    },
     comingSoonMenuItem: {
         '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.5)' },
     },
     exploreGroup: {
         '& .MuiButtonGroup-grouped': { minWidth: 0 },
-        '& .MuiButtonGroup-grouped:not(:last-of-type)': { borderColor: 'transparent' },
+        '& .MuiButtonGroup-firstButton, & .MuiButtonGroup-firstButton.Mui-disabled': {
+            borderColor: 'rgba(255, 255, 255, 0.3)',
+        },
     },
     exploreArrow: {
         paddingLeft: '2px',
