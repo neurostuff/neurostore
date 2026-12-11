@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react';
 import API from 'api/api.config';
 import axios from 'axios';
 import { vi } from 'vitest';
@@ -14,6 +15,7 @@ vi.mock('api/api.config', () => ({
     },
 }));
 vi.mock('axios');
+vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 
 const NEUROVAULT_LISTING_URL = 'https://neurovault.org/api/collections/26934/images/?limit=100';
 const MAP_URL = 'https://neurovault.org/media/images/26934/z_desc-association_level-voxel_corr-FDR_method-indep.nii.gz';
@@ -93,5 +95,77 @@ describe('fetchLandingBrainMap', () => {
         expect(error).toBeInstanceOf(Error);
         expect(error).not.toHaveProperty('response');
         expect(error).not.toHaveProperty('cause');
+    });
+
+    const httpError = (status: number) =>
+        Object.assign(new Error('Request failed'), { response: { status, data: { run_key: 'secret' } } });
+
+    const reportedReason = () => {
+        expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+        const serialized = JSON.stringify(vi.mocked(Sentry.captureException).mock.calls[0], (_key, value) =>
+            value instanceof Error ? { ...value, message: value.message } : value
+        );
+        expect(serialized).not.toContain('secret');
+        return serialized;
+    };
+
+    it('reports a failed compose meta-analysis request with its status', async () => {
+        vi.mocked(API.NeurosynthServices.MetaAnalysisService.metaAnalysesIdGet).mockRejectedValue(httpError(404));
+
+        await fetchLandingBrainMap('SXx7F9Dgjxdo').catch(() => undefined);
+
+        const reason = reportedReason();
+        expect(reason).toContain('compose meta-analysis');
+        expect(reason).toContain('404');
+    });
+
+    it('reports a failed compose result request with its status', async () => {
+        vi.mocked(API.NeurosynthServices.MetaAnalysisService.metaAnalysisResultsIdGet).mockRejectedValue(
+            httpError(500)
+        );
+
+        await fetchLandingBrainMap('SXx7F9Dgjxdo').catch(() => undefined);
+
+        const reason = reportedReason();
+        expect(reason).toContain('compose result');
+        expect(reason).toContain('500');
+    });
+
+    it('reports a failed NeuroVault listing request with its status', async () => {
+        vi.mocked(axios.get).mockRejectedValue(httpError(429));
+
+        await fetchLandingBrainMap('SXx7F9Dgjxdo').catch(() => undefined);
+
+        const reason = reportedReason();
+        expect(reason).toContain('neurovault listing');
+        expect(reason).toContain('429');
+    });
+
+    it('reports a collection with no map in it', async () => {
+        vi.mocked(axios.get).mockResolvedValue({ data: { results: [] } });
+
+        await fetchLandingBrainMap('SXx7F9Dgjxdo').catch(() => undefined);
+
+        expect(reportedReason()).toContain('no map in collection');
+    });
+
+    it('reports a failed map download with its status', async () => {
+        const listing = vi.mocked(axios.get).getMockImplementation();
+        vi.mocked(axios.get).mockImplementation(async (url: string, config?: unknown) => {
+            if (url === MAP_URL) throw httpError(503);
+            return listing?.(url, config as never);
+        });
+
+        await fetchLandingBrainMap('SXx7F9Dgjxdo').catch(() => undefined);
+
+        const reason = reportedReason();
+        expect(reason).toContain('map download');
+        expect(reason).toContain('503');
+    });
+
+    it('reports nothing when the map loads', async () => {
+        await fetchLandingBrainMap('SXx7F9Dgjxdo');
+
+        expect(Sentry.captureException).not.toHaveBeenCalled();
     });
 });
