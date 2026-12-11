@@ -24,6 +24,7 @@ What the server adds to the raw operations:
 
 - **Hints.** Reads are marked `readOnlyHint`. `PUT` and `DELETE` are marked `destructiveHint`, so clients can run reads freely and ask before changing anything.
 - **Smaller schemas.** The specs inline every nested record. Tool schemas drop examples and read-only fields, and stop listing fields two levels down. `query_analyses` lists three, so its nested criteria are spelled out (`acquisitions.modality`, `groups.age_mean`, ...). All 41 come to about 125,000 characters.
+- **Argument names Claude accepts.** Anthropic's API refuses a tool whose input schema names a property outside `^[a-zA-Z0-9_.-]{1,64}$`, and Claude clients then drop that tool. So `run_public_query` takes SoQL's `$select`, `$where`, ... as `select`, `where`, ... and sends them under their `$` names; the `$` names are still accepted. A test checks every tool's schema, nested fields included.
 - **Capped results.** A result over 60,000 characters is cut, with a note saying how to ask for less. Claude Code's default limit is 25,000 tokens. Override the cap with `NEUROSTORE_MCP_MAX_RESULT_CHARS`.
 - **Errors.** The API's own status and message come back as a tool error.
 

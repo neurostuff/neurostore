@@ -31,7 +31,7 @@ from neurostore_mcp.auth import (
     security_schemes,
 )
 from neurostore_mcp.operations import OPERATIONS, SCHEMA_DEPTH, annotations, reads
-from neurostore_mcp.schema import compact
+from neurostore_mcp.schema import argument_names, compact
 
 logger = logging.getLogger(__name__)
 
@@ -146,6 +146,14 @@ def _provider(
         tool.description = f"{lead}\n\n{rest}".strip() if rest and rest != lead else lead
         tool.annotations = annotations(service, route.method, route.path)
         tool.parameters = compact(tool.parameters, max_depth=SCHEMA_DEPTH.get(tool.name, 2))
+        # Claude drops a tool with a `$select` argument: list it as `select`, send it as
+        # `$select`. The old name stays in the map, so a caller sending it still works.
+        tool.parameters, renames = argument_names(tool.parameters)
+        if renames:
+            route.parameter_map = {
+                **route.parameter_map,
+                **{new: route.parameter_map[old] for new, old in renames.items()},
+            }
         tool.output_schema = None  # results are the API's JSON, possibly cut by CapResults
         schemes = security_schemes(tool.name in sign_in, tool.name in write)
         tool.meta = {**(tool.meta or {}), "securitySchemes": schemes}
