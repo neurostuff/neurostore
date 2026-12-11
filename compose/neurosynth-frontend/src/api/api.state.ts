@@ -33,6 +33,18 @@ export const _setAccessTokenSilentlyFunc = (getAccessTokenSilently: () => Promis
     _getAccessTokenSilentlyFunc = getAccessTokenSilently;
 };
 
+export const AUTH_READY_TIMEOUT_MS = 10000;
+
+let markAuthReady: () => void = () => {};
+export const authReady = new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, AUTH_READY_TIMEOUT_MS);
+    markAuthReady = () => {
+        clearTimeout(timer);
+        resolve();
+    };
+});
+export const _markAuthReady = () => markAuthReady();
+
 export let _logoutFunc: ((opts?: LogoutOptions) => void) | null = null;
 export const _setLogoutFunc = (logout: (opts?: LogoutOptions) => void) => {
     _logoutFunc = logout;
