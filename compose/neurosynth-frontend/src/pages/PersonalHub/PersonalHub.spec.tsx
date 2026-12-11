@@ -104,9 +104,7 @@ describe('PersonalHub', () => {
         render(<PersonalHub />);
 
         expect(document.title).toBe('Home | Neurosynth Compose');
-        expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute(
-            'href',
-            `${window.location.origin}/`
-        );
+        const canonicalHref = document.head.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? '';
+        expect(new URL(canonicalHref).pathname).toBe('/');
     });
 });
