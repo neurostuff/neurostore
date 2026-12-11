@@ -1,16 +1,16 @@
 import { ArrowForward } from '@mui/icons-material';
 import { Box, Button, Skeleton, Typography } from '@mui/material';
-import { useId } from 'react';
+import { ReactNode, useId } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { RECENT_ITEMS_COUNT } from 'pages/PersonalHub/PersonalHub.consts';
 import RecentItemsRowStyles from './RecentItemsRow.styles';
-
-export const RECENT_ITEMS_COUNT = 4;
 
 export type RecentItem = {
     id: string;
     name: string;
     updatedAt: string | null | undefined;
     href: string;
+    details?: ReactNode;
 };
 
 const formatUpdatedDate = (updatedAt: string | null | undefined) =>
@@ -66,6 +66,7 @@ const RecentItemsRow = ({
                               <Typography sx={RecentItemsRowStyles.cardUpdated}>
                                   Updated {formatUpdatedDate(item.updatedAt)}
                               </Typography>
+                              {item.details}
                           </Box>
                       ))}
             </Box>
