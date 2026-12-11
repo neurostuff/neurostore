@@ -1,5 +1,6 @@
 import { useAuth0 } from '@auth0/auth0-react';
-import { Box, Chip, Typography } from '@mui/material';
+import { Box, Typography } from '@mui/material';
+import ComingSoonChip from 'components/ComingSoonChip/ComingSoonChip';
 import useAuthenticate from 'hooks/useAuthenticate';
 import { HUB_SECTIONS } from 'components/Hub/Hub.consts';
 import { HubDestination } from 'components/Hub/Hub.types';
@@ -13,14 +14,12 @@ const TONE_STYLES = {
     dark: {
         title: HubSectionsStyles.darkTitle,
         description: HubSectionsStyles.darkDescription,
-        comingSoonTag: HubSectionsStyles.darkComingSoonTag,
         tileAlpha: { rest: '1f', border: '3d', hover: '33', hoverBorder: '70' },
         accentTints: {} as Record<string, string>,
     },
     light: {
         title: HubSectionsStyles.lightTitle,
         description: HubSectionsStyles.lightDescription,
-        comingSoonTag: HubSectionsStyles.lightComingSoonTag,
         tileAlpha: { rest: '14', border: '80', hover: '29', hoverBorder: 'ff' },
         accentTints: {
             '#8ed6ff': '#0076b9',
@@ -73,13 +72,7 @@ const DestinationTile = ({ destination, tone }: { destination: HubDestination; t
             <Box sx={{ minWidth: 0 }}>
                 <Box sx={HubSectionsStyles.tileLabelRow}>
                     <Typography sx={[HubSectionsStyles.tileLabel, toneStyles.title]}>{destination.label}</Typography>
-                    {!isLive && (
-                        <Chip
-                            label="Coming soon"
-                            size="small"
-                            sx={[HubSectionsStyles.comingSoonTag, toneStyles.comingSoonTag]}
-                        />
-                    )}
+                    {!isLive && <ComingSoonChip tone={tone} />}
                 </Box>
                 <Typography sx={[HubSectionsStyles.tileDescription, toneStyles.description]}>
                     {destination.description}

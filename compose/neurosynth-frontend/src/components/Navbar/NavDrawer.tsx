@@ -2,7 +2,6 @@ import { useAuth0 } from '@auth0/auth0-react';
 import { KeyboardArrowDownOutlined, Menu, OpenInNew } from '@mui/icons-material';
 import {
     Box,
-    Chip,
     Drawer,
     IconButton,
     List,
@@ -13,7 +12,8 @@ import {
     Toolbar,
     Typography,
 } from '@mui/material';
-import HubSectionsStyles from 'components/Hub/HubSections.styles';
+import ComingSoonChip from 'components/ComingSoonChip/ComingSoonChip';
+import ComingSoonChipStyles from 'components/ComingSoonChip/ComingSoonChip.styles';
 import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import DrawerToggleMenu from './DrawerToggleSubMenu';
@@ -24,13 +24,9 @@ const ComingSoonItem = ({ label }: { label: string }) => (
     <ListItem>
         <ListItemButton disabled>
             <ListItemIcon />
-            <ListItemText primaryTypographyProps={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <ListItemText primaryTypographyProps={{ sx: ComingSoonChipStyles.labelWithChip }}>
                 {label}
-                <Chip
-                    label="Coming soon"
-                    size="small"
-                    sx={[HubSectionsStyles.comingSoonTag, HubSectionsStyles.lightComingSoonTag]}
-                />
+                <ComingSoonChip tone="light" />
             </ListItemText>
         </ListItemButton>
     </ListItem>
