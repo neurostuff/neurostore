@@ -20,17 +20,23 @@ const RecentItemsRow = ({
     title,
     items,
     isLoading,
+    isError,
+    errorMessage,
+    onRetry,
     viewAll,
 }: {
     title: string;
     items: RecentItem[];
     isLoading: boolean;
+    isError: boolean;
+    errorMessage: string;
+    onRetry: () => void;
     viewAll?: { label: string; href: string };
 }) => {
     const navigate = useNavigate();
     const titleId = useId();
 
-    if (!isLoading && items.length === 0) return null;
+    if (!isLoading && !isError && items.length === 0) return null;
 
     return (
         <Box component="section" aria-labelledby={titleId} aria-busy={isLoading} sx={RecentItemsRowStyles.root}>
@@ -49,27 +55,36 @@ const RecentItemsRow = ({
                     </Button>
                 )}
             </Box>
-            <Box sx={RecentItemsRowStyles.cards}>
-                {isLoading
-                    ? Array.from({ length: RECENT_ITEMS_COUNT }, (_, index) => (
-                          <Skeleton key={index} variant="rectangular" sx={RecentItemsRowStyles.skeletonCard} />
-                      ))
-                    : items.map((item) => (
-                          <Box
-                              key={item.id}
-                              component="button"
-                              type="button"
-                              onClick={() => navigate(item.href)}
-                              sx={RecentItemsRowStyles.card}
-                          >
-                              <Typography sx={RecentItemsRowStyles.cardName}>{item.name}</Typography>
-                              <Typography sx={RecentItemsRowStyles.cardUpdated}>
-                                  Updated {formatUpdatedDate(item.updatedAt)}
-                              </Typography>
-                              {item.details}
-                          </Box>
-                      ))}
-            </Box>
+            {isError ? (
+                <Box sx={RecentItemsRowStyles.error}>
+                    <Typography sx={RecentItemsRowStyles.errorMessage}>{errorMessage}</Typography>
+                    <Button size="small" variant="outlined" onClick={onRetry}>
+                        Retry
+                    </Button>
+                </Box>
+            ) : (
+                <Box sx={RecentItemsRowStyles.cards}>
+                    {isLoading
+                        ? Array.from({ length: RECENT_ITEMS_COUNT }, (_, index) => (
+                              <Skeleton key={index} variant="rectangular" sx={RecentItemsRowStyles.skeletonCard} />
+                          ))
+                        : items.map((item) => (
+                              <Box
+                                  key={item.id}
+                                  component="button"
+                                  type="button"
+                                  onClick={() => navigate(item.href)}
+                                  sx={RecentItemsRowStyles.card}
+                              >
+                                  <Typography sx={RecentItemsRowStyles.cardName}>{item.name}</Typography>
+                                  <Typography sx={RecentItemsRowStyles.cardUpdated}>
+                                      Updated {formatUpdatedDate(item.updatedAt)}
+                                  </Typography>
+                                  {item.details}
+                              </Box>
+                          ))}
+                </Box>
+            )}
         </Box>
     );
 };

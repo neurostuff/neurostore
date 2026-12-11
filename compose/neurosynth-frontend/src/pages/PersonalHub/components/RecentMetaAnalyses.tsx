@@ -4,12 +4,15 @@ import RecentItemsRow from './RecentItemsRow';
 
 const RecentMetaAnalyses = () => {
     const { user } = useAuth0();
-    const { data: metaAnalyses, isLoading } = useGetRecentMetaAnalyses(user?.sub);
+    const { data: metaAnalyses, isLoading, isError, refetch } = useGetRecentMetaAnalyses(user?.sub);
 
     return (
         <RecentItemsRow
             title="Your meta-analyses"
             isLoading={isLoading}
+            isError={isError}
+            errorMessage="Couldn't load your meta-analyses."
+            onRetry={() => refetch()}
             items={(metaAnalyses || []).map((metaAnalysis) => ({
                 id: metaAnalysis.id || '',
                 name: metaAnalysis.name || '',

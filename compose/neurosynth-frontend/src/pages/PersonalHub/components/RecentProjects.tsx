@@ -23,12 +23,15 @@ const projectPath = (project: INeurosynthProjectReturn) =>
 
 const RecentProjects = () => {
     const { user } = useAuth0();
-    const { data: projects, isLoading } = useGetProjects(RECENT_PROJECTS_CRITERIA, user?.sub);
+    const { data: projects, isLoading, isError, refetch } = useGetProjects(RECENT_PROJECTS_CRITERIA, user?.sub);
 
     return (
         <RecentItemsRow
             title="Recent projects"
             isLoading={isLoading}
+            isError={isError}
+            errorMessage="Couldn't load your projects."
+            onRetry={() => refetch()}
             viewAll={{ label: 'View all projects', href: '/projects' }}
             items={(projects || []).map((project) => ({
                 id: project.id || '',
