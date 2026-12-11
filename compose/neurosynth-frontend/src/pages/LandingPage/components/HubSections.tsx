@@ -15,14 +15,23 @@ const TONE_STYLES = {
         description: HubSectionsStyles.darkDescription,
         comingSoonTag: HubSectionsStyles.darkComingSoonTag,
         tileAlpha: { rest: '1f', border: '3d', hover: '33', hoverBorder: '70' },
+        accentTints: {} as Record<string, string>,
     },
     light: {
         title: HubSectionsStyles.lightTitle,
         description: HubSectionsStyles.lightDescription,
         comingSoonTag: HubSectionsStyles.lightComingSoonTag,
         tileAlpha: { rest: '14', border: '80', hover: '29', hoverBorder: 'ff' },
+        accentTints: {
+            '#8ed6ff': '#0076b9',
+            '#ffc27a': '#aa5c00',
+            '#ff9fb8': '#df003a',
+            '#d0b8ff': '#8445ff',
+        } as Record<string, string>,
     },
 };
+
+const accentTint = (tone: HubSectionsTone, tint: string) => TONE_STYLES[tone].accentTints[tint] || tint;
 
 const DestinationTile = ({ destination, tone }: { destination: HubDestination; tone: HubSectionsTone }) => {
     const { isAuthenticated } = useAuth0();
@@ -58,7 +67,7 @@ const DestinationTile = ({ destination, tone }: { destination: HubDestination; t
                     : HubSectionsStyles.tileDisabled,
             ]}
         >
-            <Box sx={{ color: tint, display: 'flex', paddingTop: '1px' }}>
+            <Box sx={{ color: accentTint(tone, tint), display: 'flex', paddingTop: '1px' }}>
                 <Icon fontSize="small" />
             </Box>
             <Box sx={{ minWidth: 0 }}>
@@ -85,7 +94,11 @@ const HubSections = ({ tone }: { tone: HubSectionsTone }) => (
         {HUB_SECTIONS.map((section) => (
             <Fragment key={section.id}>
                 <Typography
-                    sx={[HubSectionsStyles.sectionTitle, TONE_STYLES[tone].title, { borderColor: section.tint }]}
+                    sx={[
+                        HubSectionsStyles.sectionTitle,
+                        TONE_STYLES[tone].title,
+                        { borderColor: accentTint(tone, section.tint) },
+                    ]}
                 >
                     {section.title}
                 </Typography>
