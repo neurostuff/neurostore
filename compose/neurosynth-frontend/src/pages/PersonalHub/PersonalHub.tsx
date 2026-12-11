@@ -1,7 +1,7 @@
 import { Box } from '@mui/material';
-import HubSections from 'pages/LandingPage/components/HubSections';
-import LandingSearchBar from 'pages/LandingPage/components/LandingSearchBar';
-import { EXPLORE_SEARCH_ENABLED } from 'pages/LandingPage/LandingPage.consts';
+import HubSections from 'components/Hub/HubSections';
+import HubSearchBar from 'components/Hub/HubSearchBar';
+import { EXPLORE_SEARCH_ENABLED } from 'components/Hub/Hub.consts';
 import RecentMetaAnalyses from 'pages/PersonalHub/components/RecentMetaAnalyses';
 import RecentProjects from 'pages/PersonalHub/components/RecentProjects';
 import PersonalHubStyles from './PersonalHub.styles';
@@ -21,7 +21,7 @@ const PersonalHub = () => {
 
             {EXPLORE_SEARCH_ENABLED && (
                 <Box sx={PersonalHubStyles.search}>
-                    <LandingSearchBar />
+                    <HubSearchBar />
                 </Box>
             )}
 

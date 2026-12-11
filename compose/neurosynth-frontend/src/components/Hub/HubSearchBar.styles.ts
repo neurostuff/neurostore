@@ -1,6 +1,6 @@
 import { Style } from 'index';
 
-const LandingSearchBarStyles: Style = {
+const HubSearchBarStyles: Style = {
     root: {
         backgroundColor: 'common.white',
         borderRadius: 1.5,
@@ -16,4 +16,4 @@ const LandingSearchBarStyles: Style = {
     },
 };
 
-export default LandingSearchBarStyles;
+export default HubSearchBarStyles;

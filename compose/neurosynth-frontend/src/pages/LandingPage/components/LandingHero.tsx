@@ -1,10 +1,10 @@
 import { Box, Typography, useMediaQuery, useTheme } from '@mui/material';
 import NeurosynthActivitySummary from 'components/NeurosynthActivitySummary';
-import { EXPLORE_SEARCH_ENABLED } from 'pages/LandingPage/LandingPage.consts';
-import HubSections from './HubSections';
+import { EXPLORE_SEARCH_ENABLED } from 'components/Hub/Hub.consts';
+import HubSections from 'components/Hub/HubSections';
 import LandingBrainViewer from './LandingBrainViewer';
 import LandingHeroStyles from './LandingHero.styles';
-import LandingSearchBar from './LandingSearchBar';
+import HubSearchBar from 'components/Hub/HubSearchBar';
 
 const LandingHero = () => {
     const theme = useTheme();
@@ -20,7 +20,7 @@ const LandingHero = () => {
                     A free and open platform for neuroimaging meta-analysis
                 </Typography>
 
-                {EXPLORE_SEARCH_ENABLED && <LandingSearchBar />}
+                {EXPLORE_SEARCH_ENABLED && <HubSearchBar />}
 
                 <Box sx={LandingHeroStyles.stats}>
                     <NeurosynthActivitySummary />
