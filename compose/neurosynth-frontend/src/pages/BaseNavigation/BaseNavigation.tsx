@@ -23,6 +23,7 @@ import BaseNavigationStyles from './BaseNavigation.styles';
 import ProtectedRoute from './components/ProtectedRoute';
 import { CurationBoardGroupsProvider } from 'pages/Curation/context/CurationBoardGroupsContext';
 import AnnotationGuard from './components/AnnotationGuard';
+import { SynthesizerEditLockProvider } from 'components/SynthesizerEditLock/SynthesizerEditLock';
 
 const EditStudyPage = React.lazy(() => import('pages/Study/EditStudyPage'));
 const ProjectStudyPage = React.lazy(() => import('pages/Study/ProjectStudyPage'));
@@ -101,9 +102,11 @@ const BaseNavigation = () => {
                         element={
                             <ProtectedProjectRoute errorMessage="You do not have access to this page">
                                 <Box sx={BaseNavigationStyles.curationPageContainer}>
-                                    <CurationBoardGroupsProvider>
-                                        <CurationPage />
-                                    </CurationBoardGroupsProvider>
+                                    <SynthesizerEditLockProvider>
+                                        <CurationBoardGroupsProvider>
+                                            <CurationPage />
+                                        </CurationBoardGroupsProvider>
+                                    </SynthesizerEditLockProvider>
                                 </Box>
                             </ProtectedProjectRoute>
                         }
@@ -116,7 +119,9 @@ const BaseNavigation = () => {
                                 errorMessage="You do not own this project, so you cannot search for studies in it."
                             >
                                 <Box sx={BaseNavigationStyles.pagesContainer}>
-                                    <CurationSearchPage />
+                                    <SynthesizerEditLockProvider area="curation" inertWhenLocked>
+                                        <CurationSearchPage />
+                                    </SynthesizerEditLockProvider>
                                 </Box>
                             </ProtectedProjectRoute>
                         }
@@ -127,7 +132,9 @@ const BaseNavigation = () => {
                             <ProtectedProjectRoute errorMessage="You do not have access to this page">
                                 <AnnotationGuard>
                                     <Box sx={BaseNavigationStyles.pagesContainer}>
-                                        <ExtractionPage />
+                                        <SynthesizerEditLockProvider area="extraction">
+                                            <ExtractionPage />
+                                        </SynthesizerEditLockProvider>
                                     </Box>
                                 </AnnotationGuard>
                             </ProtectedProjectRoute>
@@ -141,7 +148,9 @@ const BaseNavigation = () => {
                                 errorMessage="You do not have access to this page"
                             >
                                 <AnnotationGuard>
-                                    <EditStudyPage />
+                                    <SynthesizerEditLockProvider area="study" inertWhenLocked>
+                                        <EditStudyPage />
+                                    </SynthesizerEditLockProvider>
                                 </AnnotationGuard>
                             </ProtectedProjectRoute>
                         }
@@ -161,7 +170,9 @@ const BaseNavigation = () => {
                         element={
                             <ProtectedProjectRoute errorMessage="You do not have access to this page">
                                 <Box sx={BaseNavigationStyles.pagesContainer}>
-                                    <AnnotationsPage />
+                                    <SynthesizerEditLockProvider area="annotation">
+                                        <AnnotationsPage />
+                                    </SynthesizerEditLockProvider>
                                 </Box>
                             </ProtectedProjectRoute>
                         }
