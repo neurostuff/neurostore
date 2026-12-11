@@ -26,7 +26,7 @@ describe(PAGE_NAME, () => {
         cy.contains('button', 'Compose it yourself').should('be.enabled');
         cy.contains('button', 'Explore meta-analyses').should('be.disabled').and('contain', 'Coming soon');
         cy.contains('button', 'Data stories').should('be.disabled').and('contain', 'Coming soon');
-        cy.contains('button', 'Build one with Synthesizer').should('be.disabled').and('contain', 'Coming soon');
+        cy.contains('button', 'Build one with Synthesizer').should('be.enabled').and('not.contain', 'Coming soon');
     });
 
     it('should show the static brain image when the concept maps cannot be loaded', () => {

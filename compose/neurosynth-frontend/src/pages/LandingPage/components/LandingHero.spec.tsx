@@ -61,11 +61,12 @@ describe('LandingHero', () => {
         expect(screen.getByTestId('activity-summary')).toBeInTheDocument();
     });
 
-    it('offers composing a meta-analysis as the only live destination', () => {
+    it('offers composing a meta-analysis, by hand or with Synthesizer, as the live destinations', () => {
         render(<LandingHero />);
 
         expect(screen.getByRole('button', { name: /compose it yourself/i })).toBeEnabled();
-        ['Explore meta-analyses', 'Data stories', 'Build one with Synthesizer'].forEach((label) => {
+        expect(screen.getByRole('button', { name: /build one with synthesizer/i })).toBeEnabled();
+        ['Explore meta-analyses', 'Data stories'].forEach((label) => {
             const destination = screen.getByRole('button', { name: new RegExp(label, 'i') });
             expect(destination).toBeDisabled();
             expect(destination).toHaveTextContent(/coming soon/i);
@@ -95,6 +96,15 @@ describe('LandingHero', () => {
         await userEvent.click(screen.getByRole('button', { name: /compose it yourself/i }));
 
         expect(useNavigate()).toHaveBeenCalledWith('/projects');
+        expect(useAuth0().getAccessTokenWithPopup).not.toHaveBeenCalled();
+    });
+
+    it('takes anyone, signed in or not, to the Synthesizer page', async () => {
+        render(<LandingHero />);
+
+        await userEvent.click(screen.getByRole('button', { name: /build one with synthesizer/i }));
+
+        expect(useNavigate()).toHaveBeenCalledWith('/synthesizer');
         expect(useAuth0().getAccessTokenWithPopup).not.toHaveBeenCalled();
     });
 
