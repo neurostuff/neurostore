@@ -82,4 +82,15 @@ describe('LandingBrainViewer', () => {
         expect(await screen.findByRole('img', { name: /brain/i })).toHaveAttribute('src', '/static/brain-analysis.png');
         expect(screen.queryByTestId('brain-canvas')).not.toBeInTheDocument();
     });
+
+    it('disables the arrows until a map has loaded', async () => {
+        vi.mocked(fetchLandingBrainMap).mockReturnValue(new Promise(() => {}));
+        renderViewer();
+
+        const previous = screen.getByRole('button', { name: /previous brain map/i });
+        const next = screen.getByRole('button', { name: /next brain map/i });
+        expect(previous).toBeDisabled();
+        expect(next).toBeDisabled();
+        expect(screen.getByText(/loading map/i)).toBeInTheDocument();
+    });
 });

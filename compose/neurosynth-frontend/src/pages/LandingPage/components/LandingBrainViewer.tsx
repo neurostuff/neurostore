@@ -33,7 +33,10 @@ const LandingBrainCarousel = () => {
 
     const activeIndex = maps.length > 0 ? slideIndex % maps.length : 0;
     const activeMap = maps[activeIndex];
-    const showSlide = (index: number) => setSlideIndex((index + maps.length) % maps.length);
+    const showSlide = (index: number) => {
+        if (maps.length === 0) return;
+        setSlideIndex((index + maps.length) % maps.length);
+    };
 
     return (
         <Box sx={LandingBrainViewerStyles.carousel}>
@@ -46,6 +49,7 @@ const LandingBrainCarousel = () => {
                 <IconButton
                     aria-label="Previous brain map"
                     onClick={() => showSlide(activeIndex - 1)}
+                    disabled={maps.length === 0}
                     size="small"
                     sx={[LandingBrainViewerStyles.arrow, { left: 8 }]}
                 >
@@ -54,6 +58,7 @@ const LandingBrainCarousel = () => {
                 <IconButton
                     aria-label="Next brain map"
                     onClick={() => showSlide(activeIndex + 1)}
+                    disabled={maps.length === 0}
                     size="small"
                     sx={[LandingBrainViewerStyles.arrow, { right: 8 }]}
                 >
