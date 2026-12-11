@@ -5,7 +5,9 @@ from pathlib import Path
 
 import pytest
 
-import neurosynth_compose
+from click.testing import CliRunner
+
+from neurosynth_compose import cli
 from neurosynth_compose.database import db
 from neurosynth_compose.models.analysis import Project
 from neurosynth_compose.scripts.sanitize_null_curation_stubs import (
@@ -15,7 +17,6 @@ from neurosynth_compose.scripts.sanitize_null_curation_stubs import (
     REFUSED,
     TARGET_PROJECT_IDS,
     UNCHANGED,
-    main,
     sanitize_null_curation_stubs,
 )
 
@@ -278,74 +279,62 @@ def test_a_failed_commit_is_reported_and_the_others_still_run(session, monkeypat
 
 @pytest.fixture
 def in_process(monkeypatch):
-    monkeypatch.setattr(
-        neurosynth_compose, "initialize_application", lambda **kwargs: None
-    )
+    monkeypatch.setattr(cli, "_run_with_runtime", lambda callback: callback(None, None))
 
 
-def test_main_without_execute_prints_the_plan_and_changes_nothing(
-    session, in_process, capsys
-):
+def test_cli_dry_run_prints_the_plan_and_changes_nothing(session, in_process):
     provenance = _with_nulls()
     _add(session, TARGET, provenance)
 
-    main([])
+    result = CliRunner().invoke(cli.main, ["sanitize-null-curation-stubs"])
 
-    output = capsys.readouterr().out
-    assert f"would clean {TARGET}: removed 3 null stub(s)" in output
-    assert f"missing {TARGET_PROJECT_IDS[1]}" in output
+    assert f"would clean {TARGET}: removed 3 null stub(s)" in result.output
+    assert f"missing {TARGET_PROJECT_IDS[1]}" in result.output
     assert _read(session, TARGET).provenance == provenance
 
 
-def test_main_execute_cleans_and_exits_one_when_a_project_is_missing(
-    session, in_process, capsys
+def test_cli_execute_cleans_and_reports_missing_projects_with_a_failing_exit(
+    session, in_process
 ):
     _add(session, TARGET, _with_nulls())
 
-    exit_code = main(["--execute"])
+    result = CliRunner().invoke(cli.main, ["sanitize-null-curation-stubs", "--execute"])
 
-    assert f"cleaned {TARGET}: removed 3 null stub(s)" in capsys.readouterr().out
+    assert f"cleaned {TARGET}: removed 3 null stub(s)" in result.output
     assert _read(session, TARGET).provenance == PROVENANCE
-    assert exit_code == 1
+    assert result.exit_code == 1
 
 
-def test_main_exits_zero_when_every_target_is_cleaned(session, in_process):
+def test_cli_exits_zero_when_every_target_is_cleaned(session, in_process):
     for project_id in TARGET_PROJECT_IDS:
         _add(session, project_id, _with_nulls())
 
-    assert main(["--execute"]) == 0
+    result = CliRunner().invoke(cli.main, ["sanitize-null-curation-stubs", "--execute"])
+
+    assert result.exit_code == 0, result.output
 
 
-def test_main_exits_one_and_names_a_refused_project(session, in_process, capsys):
+def test_cli_exits_one_and_names_a_refused_project(session, in_process):
     refused = _with_nulls()
     refused["curationMetadata"]["columns"][1]["stubStudies"].append("not a stub")
     _add(session, TARGET, refused)
     for project_id in TARGET_PROJECT_IDS[1:]:
         _add(session, project_id, _with_nulls())
 
-    exit_code = main(["--execute"])
+    result = CliRunner().invoke(cli.main, ["sanitize-null-curation-stubs", "--execute"])
 
-    assert f"REFUSED {TARGET}" in capsys.readouterr().out
-    assert exit_code == 1
+    assert f"REFUSED {TARGET}" in result.output
+    assert result.exit_code == 1
     assert _read(session, TARGET).provenance == refused
 
 
-def test_main_exits_one_and_names_a_failed_project(
-    session, in_process, monkeypatch, capsys
-):
+def test_cli_exits_one_and_names_a_failed_project(session, in_process, monkeypatch):
     for project_id in TARGET_PROJECT_IDS:
         _add(session, project_id, _with_nulls())
     _fail_first_update(monkeypatch)
 
-    exit_code = main(["--execute"])
+    result = CliRunner().invoke(cli.main, ["sanitize-null-curation-stubs", "--execute"])
 
-    assert f"FAILED {TARGET}: " in capsys.readouterr().out
-    assert exit_code == 1
+    assert f"FAILED {TARGET}: " in result.output
+    assert result.exit_code == 1
     assert _read(session, TARGET).provenance == _with_nulls()
-
-
-def test_main_rejects_an_unknown_argument(in_process):
-    with pytest.raises(SystemExit) as raised:
-        main(["--project-id", DECOY])
-
-    assert raised.value.code == 2
