@@ -1,5 +1,6 @@
-import { Box, Button, ButtonProps, Chip, ListItem, ListItemButton, ListItemText, Menu } from '@mui/material';
-import HubSectionsStyles from 'components/Hub/HubSections.styles';
+import { Box, Button, ButtonProps, ListItem, ListItemButton, ListItemText, Menu } from '@mui/material';
+import ComingSoonChip from 'components/ComingSoonChip/ComingSoonChip';
+import ComingSoonChipStyles from 'components/ComingSoonChip/ComingSoonChip.styles';
 import { ReactNode, useState } from 'react';
 
 export interface INavToolbarPopupSubMenu {
@@ -51,16 +52,9 @@ const NavToolbarPopupSubMenu = (props: INavToolbarPopupSubMenu) => {
                             <ListItemText
                                 primary={
                                     option.comingSoon ? (
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                        <Box sx={ComingSoonChipStyles.labelWithChip}>
                                             {option.label}
-                                            <Chip
-                                                label="Coming soon"
-                                                size="small"
-                                                sx={[
-                                                    HubSectionsStyles.comingSoonTag,
-                                                    HubSectionsStyles.lightComingSoonTag,
-                                                ]}
-                                            />
+                                            <ComingSoonChip tone="light" />
                                         </Box>
                                     ) : (
                                         option.label
