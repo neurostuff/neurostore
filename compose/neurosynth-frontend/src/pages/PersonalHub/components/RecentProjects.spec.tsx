@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import useGetProjects, { ProjectSearchCriteria } from 'hooks/projects/useGetProjects';
+import useProjectActiveStep from 'hooks/projects/useProjectActiveStep';
 import { INeurosynthProjectReturn } from 'hooks/projects/Project.types';
 import { SortBy } from 'pages/Study/Study.types';
 import { useNavigate } from 'react-router-dom';
@@ -13,6 +14,9 @@ vi.mock('hooks/projects/useGetProjects', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     default: vi.fn(),
 }));
+vi.mock('hooks/projects/useProjectActiveStep', () => ({ default: vi.fn() }));
+
+const ACTIVE_STEPS: Record<string, ReturnType<typeof useProjectActiveStep>> = { p1: 1, p2: 3, p3: -1, p4: 0 };
 
 const project = (id: string, name: string, updatedAt: string, canEditMetaAnalyses = false) =>
     ({
@@ -37,6 +41,9 @@ describe('RecentProjects', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         returnProjects(PROJECTS);
+        vi.mocked(useProjectActiveStep).mockImplementation(
+            (p) => ACTIVE_STEPS[(p as INeurosynthProjectReturn).id || '']
+        );
     });
 
     it("asks for the signed-in user's 4 most recently updated projects", () => {
@@ -57,6 +64,32 @@ describe('RecentProjects', () => {
         expect(cards[0]).toHaveTextContent('Working memory review');
         expect(cards[0]).toHaveTextContent('Updated Mar 4, 2025');
         expect(cards[3]).toHaveTextContent('Language lateralization');
+    });
+
+    it('marks the step a project is on, with earlier steps done and later ones not started', () => {
+        render(<RecentProjects />);
+
+        const card = screen.getByRole('button', { name: /working memory review/i });
+        expect(card).toHaveTextContent('Curation, done');
+        expect(card).toHaveTextContent('Extraction, current step');
+        expect(card).toHaveTextContent('Meta Analyses, not started');
+    });
+
+    it('marks every step done once a meta-analysis has results', () => {
+        render(<RecentProjects />);
+
+        const card = screen.getByRole('button', { name: /amygdala and fear/i });
+        expect(card).toHaveTextContent('Curation, done');
+        expect(card).toHaveTextContent('Extraction, done');
+        expect(card).toHaveTextContent('Meta Analyses, done');
+    });
+
+    it('marks no step current before curation starts', () => {
+        render(<RecentProjects />);
+
+        const card = screen.getByRole('button', { name: /reward anticipation/i });
+        expect(card).toHaveTextContent('Curation, not started');
+        expect(card).not.toHaveTextContent(/current step|done/);
     });
 
     it('opens a project when its card is chosen', async () => {

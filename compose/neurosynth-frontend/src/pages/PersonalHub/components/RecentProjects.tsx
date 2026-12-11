@@ -2,7 +2,9 @@ import { useAuth0 } from '@auth0/auth0-react';
 import { INeurosynthProjectReturn } from 'hooks/projects/Project.types';
 import useGetProjects, { ProjectSearchCriteria } from 'hooks/projects/useGetProjects';
 import { SortBy } from 'pages/Study/Study.types';
-import RecentItemsRow, { RECENT_ITEMS_COUNT } from './RecentItemsRow';
+import ProjectStepIndicator from './ProjectStepIndicator';
+import { RECENT_ITEMS_COUNT } from 'pages/PersonalHub/PersonalHub.consts';
+import RecentItemsRow from './RecentItemsRow';
 
 const RECENT_PROJECTS_CRITERIA = new ProjectSearchCriteria(
     1,
@@ -33,6 +35,7 @@ const RecentProjects = () => {
                 name: project.name || '',
                 updatedAt: project.updated_at || project.created_at,
                 href: projectPath(project),
+                details: <ProjectStepIndicator project={project} />,
             }))}
         />
     );
