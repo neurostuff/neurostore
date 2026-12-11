@@ -1,10 +1,14 @@
-import { Psychology } from '@mui/icons-material';
+import { AutoAwesome } from '@mui/icons-material';
 import { Chip, ChipProps, Tooltip } from '@mui/material';
 import { IProjectOrigin } from 'hooks/projects/Project.types';
 
 const ORIGIN_LABELS: Record<string, string> = {
     synthesizer: 'Synthesizer',
 };
+
+// The Hub's "Build one with Synthesizer" destination uses this icon and tint, so a project it
+// made carries the same mark (pages/LandingPage/LandingPage.consts.ts, #2028).
+const SYNTHESIZER_TINT = '#ff9fb8';
 
 const describeProjectOrigin = (origin: IProjectOrigin): string => {
     const label = ORIGIN_LABELS[origin.source];
@@ -25,14 +29,15 @@ const ProjectOriginChip = ({ origin, ...chipProps }: { origin?: IProjectOrigin }
         <Tooltip title={describeProjectOrigin(origin)} placement="top">
             <Chip
                 label={ORIGIN_LABELS[origin.source]}
-                icon={<Psychology />}
+                icon={<AutoAwesome />}
                 variant="outlined"
                 size="small"
                 {...chipProps}
                 sx={{
-                    color: '#50b9db',
-                    borderColor: '#50b9db',
-                    '.MuiChip-icon': { color: '#50b9db' },
+                    // As the Hub draws its tiles: a light wash of the tint, text in the usual colour.
+                    backgroundColor: `${SYNTHESIZER_TINT}1f`,
+                    borderColor: `${SYNTHESIZER_TINT}70`,
+                    '.MuiChip-icon': { color: SYNTHESIZER_TINT },
                     ...chipProps.sx,
                 }}
             />
