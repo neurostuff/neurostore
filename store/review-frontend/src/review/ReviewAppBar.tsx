@@ -6,6 +6,7 @@ import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import SyncIcon from '@mui/icons-material/Sync';
 import { AppBar, Box, Button, Chip, Toolbar, Typography } from '@mui/material';
 import type { ReactElement } from 'react';
+import { SignOutButton } from '../SignOutButton';
 import { Brand } from '../Brand';
 import { editSummary } from '../format/editSummary';
 import { copyNote, type TextCopy } from '../format/textCopy';
@@ -148,6 +149,7 @@ export function ReviewAppBar() {
                     </Button>
                 </Hint>
                 <SaveIndicator />
+                <SignOutButton />
             </Toolbar>
         </AppBar>
     );

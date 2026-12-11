@@ -1,6 +1,7 @@
 import { Auth0Provider, useAuth0, type AppState } from '@auth0/auth0-react';
 import { Box, Button, CssBaseline, ThemeProvider, Typography } from '@mui/material';
 import { useMemo } from 'react';
+import { AccountProvider, type Account } from './account';
 import { fixtureApi } from './api/fixtureApi';
 import { httpApi } from './api/httpApi';
 import { App } from './App';
@@ -34,8 +35,8 @@ const SESSION_ENDED = new Set(['invalid_grant', 'missing_refresh_token', 'login_
 const sessionEnded = (error: unknown) =>
     typeof error === 'object' && error !== null && SESSION_ENDED.has(String((error as { error?: unknown }).error));
 
-function SignedInApp({ apiBase }: { apiBase: string }) {
-    const { isLoading, isAuthenticated, loginWithRedirect, getAccessTokenSilently } = useAuth0();
+function SignedInApp({ apiBase, home }: { apiBase: string; home: string }) {
+    const { isLoading, isAuthenticated, loginWithRedirect, getAccessTokenSilently, logout, user } = useAuth0();
     const api = useMemo(() => {
         const signIn = () => loginWithRedirect({ appState: { returnTo: window.location.pathname } });
         let redirecting = false;
@@ -53,10 +54,19 @@ function SignedInApp({ apiBase }: { apiBase: string }) {
             }
         });
     }, [apiBase, getAccessTokenSilently, loginWithRedirect]);
+    const name = user?.email ?? user?.name ?? user?.sub ?? 'unknown account';
+    const account = useMemo<Account>(
+        () => ({ name, signOut: () => void logout({ logoutParams: { returnTo: home } }) }),
+        [name, logout, home]
+    );
     if (isLoading) return <Loading />;
     if (!isAuthenticated)
         return <SignIn onSignIn={() => loginWithRedirect({ appState: { returnTo: window.location.pathname } })} />;
-    return <App api={api} />;
+    return (
+        <AccountProvider value={account}>
+            <App api={api} />
+        </AccountProvider>
+    );
 }
 
 const returnTo = (appState?: AppState) =>
@@ -76,7 +86,10 @@ function SignedIn({ env }: { env: Env }) {
                 scope: 'openid profile email offline_access',
             }}
         >
-            <SignedInApp apiBase={text(env, 'VITE_APP_NEUROSTORE_API_DOMAIN')} />
+            <SignedInApp
+                apiBase={text(env, 'VITE_APP_NEUROSTORE_API_DOMAIN')}
+                home={`${window.location.origin}${env.BASE_URL}`}
+            />
         </Auth0Provider>
     );
 }
