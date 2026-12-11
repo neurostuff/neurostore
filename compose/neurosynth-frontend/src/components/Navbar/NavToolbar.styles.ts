@@ -37,12 +37,6 @@ const NavToolbarStyles: Style = {
         paddingLeft: '2px',
         paddingRight: '2px',
     },
-    createProjectButton: {
-        width: {
-            sm: '136px',
-            lg: '170px',
-        },
-    },
 };
 
 export default NavToolbarStyles;
