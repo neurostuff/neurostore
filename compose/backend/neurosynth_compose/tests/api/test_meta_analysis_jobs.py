@@ -1037,11 +1037,45 @@ def _oom_task():
     }
 
 
+OOM_REASON = "OutOfMemoryError: Container killed due to memory usage"
 OOM_ERROR = (
     "The meta-analysis run failed: Task stopped (EssentialContainerExited): "
-    "Essential container in task exited; Container exited with code 137: "
-    "OutOfMemoryError: Container killed due to memory usage"
+    "Essential container in task exited; ComposeRunnerContainer exited with "
+    f"code 137: {OOM_REASON}"
 )
+# Every reason an OOM kill gives, each of which must appear exactly once.
+OOM_REASONS = (
+    "The meta-analysis run failed",
+    "Essential container in task exited",
+    "exited with code 137",
+    OOM_REASON,
+    "EssentialContainerExited",
+)
+
+
+def _oom_summary():
+    """compose-runner's run summary (neurostuff/compose-runner#68) of an OOM kill."""
+    return {
+        "artifact_prefix": ARTIFACT_PREFIX,
+        "meta_analysis_id": "meta123",
+        "ecs": {
+            "StopCode": "EssentialContainerExited",
+            "StoppedReason": "Essential container in task exited",
+            "Containers": [
+                {"Name": "ComposeRunnerContainer", "ExitCode": 137, "Reason": OOM_REASON}
+            ],
+        },
+        "Error": "States.TaskFailed",
+        "Cause": (
+            "Essential container in task exited; ComposeRunnerContainer exited "
+            f"with code 137: {OOM_REASON}"
+        ),
+    }
+
+
+def _assert_each_once(error, reasons):
+    for reason in reasons:
+        assert error.count(reason) == 1, f"{reason!r} x{error.count(reason)}: {error}"
 
 
 def test_successful_run_keeps_library_log_lines(
@@ -1148,7 +1182,7 @@ def test_failed_run_keeps_traceback_with_infrastructure_redacted(
 
 @pytest.mark.parametrize(
     "shape",
-    ["execution_output", "step_functions_cause"],
+    ["execution_output", "step_functions_cause", "compose_runner_summary"],
 )
 def test_oom_killed_run_reports_stopped_reason(
     app, auth_client, fake_job_store, lambda_responses, user_data, shape
@@ -1167,21 +1201,26 @@ def test_oom_killed_run_reports_stopped_reason(
             events,
             output={**_ecs_execution_output("meta123"), "ecs": _oom_task()},
         )
-    else:
+    elif shape == "step_functions_cause":
         _set_runner(
             lambda_responses,
             "FAILED",
             events,
             error={"Error": "States.TaskFailed", "Cause": json.dumps(_oom_task())},
         )
+    else:
+        # compose-runner#68: the summary as output, its Cause as the error.
+        summary = _oom_summary()
+        _set_runner(
+            lambda_responses, "FAILED", events, output=summary, error=summary["Cause"]
+        )
 
     response = auth_client.get(f"/api/meta-analysis-jobs/{ARTIFACT_PREFIX}")
     assert response.status_code == 200, response.json
     _assert_public_job(response.json)
     expected = OOM_ERROR
-    if shape == "step_functions_cause":
-        expected = OOM_ERROR.replace(": Task stopped", ": States.TaskFailed; Task stopped")
     assert response.json["error"] == expected
+    _assert_each_once(response.json["error"], OOM_REASONS)
     assert [log["message"] for log in response.json["logs"]][1] == (
         "INFO:nimare.meta.cbma.mkda:Fitting MKDA"
     )
@@ -1213,3 +1252,113 @@ def test_legacy_failed_job_keeps_failure_details(fake_job_store):
     _assert_public_job(public)
     assert PLAIN_BUCKET not in json.dumps(public)
     _assert_job_store_clean(fake_job_store)
+
+
+@pytest.mark.parametrize(
+    "failure,expected",
+    [
+        # Old runner: a failed execution has no output and no error.
+        ({"output": {}}, "The meta-analysis run failed."),
+        # compose-runner#68, when summarizing the failure itself failed.
+        (
+            {
+                "output": {
+                    "Error": "ComposeRunnerFailed",
+                    "Cause": "The meta-analysis run failed. See the job logs for the error.",
+                },
+                "error": "The meta-analysis run failed. See the job logs for the error.",
+            },
+            "The meta-analysis run failed.",
+        ),
+        # A Lambda step failed: its JSON cause is read for type and message.
+        (
+            {
+                "error": {
+                    "Error": "States.TaskFailed",
+                    "Cause": json.dumps(
+                        {
+                            "errorType": "KeyError",
+                            "errorMessage": "'meta_analysis_id'",
+                            "stackTrace": ["  File /var/task/x.py"],
+                        }
+                    ),
+                }
+            },
+            "The meta-analysis run failed: KeyError: 'meta_analysis_id'",
+        ),
+    ],
+)
+def test_generic_failure_reasons_are_not_shown(failure, expected):
+    runner = meta_analysis_jobs_resource._runner_status({"status": "FAILED", **failure})
+    error = meta_analysis_jobs_resource._failure_message(
+        "FAILED", [], runner["failure_details"]
+    )
+    assert error == expected
+    _assert_each_once(error, ["The meta-analysis run failed"])
+
+
+def test_runner_error_repeated_in_cause_is_shown_once(
+    app, auth_client, fake_job_store, lambda_responses, user_data
+):
+    _configure_all_runner_urls(app)
+    _store_running(auth_client.username)
+    runner_error = "ValueError: No analyses in the studyset pass the 'included' filter"
+    events = [
+        _event(1, "workflow.start", meta_analysis_id="meta123"),
+        {"timestamp": 2, "message": "Traceback (most recent call last):"},
+        {"timestamp": 3, "message": runner_error},
+        _event(4, "workflow.failed", error=runner_error),
+    ]
+    summary = {
+        "ecs": {
+            "StopCode": "EssentialContainerExited",
+            "StoppedReason": "Essential container in task exited",
+            "Containers": [{"Name": "ComposeRunnerContainer", "ExitCode": 1}],
+        },
+        "Error": "ComposeRunnerTaskFailed",
+        "Cause": (
+            f"{runner_error}; Essential container in task exited; "
+            "ComposeRunnerContainer exited with code 1"
+        ),
+    }
+    _set_runner(
+        lambda_responses, "FAILED", events, output=summary, error=summary["Cause"]
+    )
+
+    response = auth_client.get(f"/api/meta-analysis-jobs/{ARTIFACT_PREFIX}")
+    assert response.status_code == 200, response.json
+    assert response.json["error"] == (
+        f"The meta-analysis run failed: {runner_error}; Task stopped "
+        "(EssentialContainerExited): Essential container in task exited; "
+        "ComposeRunnerContainer exited with code 1"
+    )
+    _assert_each_once(
+        response.json["error"],
+        [
+            "The meta-analysis run failed",
+            runner_error,
+            "Essential container in task exited",
+            "exited with code 1",
+        ],
+    )
+    assert "ComposeRunnerTaskFailed" not in response.json["error"]
+    # Logs are untouched by the error's deduplication.
+    assert [log["message"] for log in response.json["logs"]][2] == runner_error
+
+
+def test_step_functions_detail_that_adds_something_is_kept():
+    details = meta_analysis_jobs_resource._failure_details(
+        {
+            "status": "FAILED",
+            "output": {
+                "ecs": {"StopCode": "TaskFailedToStart", "StoppedReason": "Timeout"},
+                "Error": "States.Timeout",
+                "Cause": "Timeout; Task did not reach RUNNING within 600 seconds",
+            },
+        }
+    )
+    error = meta_analysis_jobs_resource._failure_message("FAILED", [], details)
+    assert error == (
+        "The meta-analysis run failed: Task stopped (TaskFailedToStart): Timeout; "
+        "States.Timeout: Task did not reach RUNNING within 600 seconds"
+    )

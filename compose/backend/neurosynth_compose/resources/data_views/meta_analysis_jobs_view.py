@@ -279,88 +279,162 @@ def _field(mapping, name):
     return None
 
 
-def _task_failure_details(task) -> list:
-    """StopCode/StoppedReason and each container's ExitCode/Reason: nothing else."""
-    details = []
+def _task_failure_details(task) -> tuple:
+    """(task stop reasons, container exit reasons) from an ECS task: nothing else.
+
+    Reads the task's StopCode/StoppedReason and each container's
+    Name/ExitCode/Reason, from a full ECS task description or from
+    compose-runner's summary of one (same keys).
+    """
+    stops, containers = [], []
     stop_code = _field(task, "StopCode")
     stopped_reason = _field(task, "StoppedReason")
-    if stop_code or stopped_reason:
-        details.append(
-            f"Task stopped ({stop_code}): {stopped_reason}"
-            if stop_code and stopped_reason
-            else f"Task stopped: {stop_code or stopped_reason}"
-        )
+    if stop_code and stopped_reason:
+        stops.append(f"Task stopped ({stop_code}): {stopped_reason}")
+    elif stop_code or stopped_reason:
+        stops.append(f"Task stopped: {stop_code or stopped_reason}")
     for container in _field(task, "Containers") or []:
+        name = _field(container, "Name") or "Container"
         exit_code = _field(container, "ExitCode")
         reason = _field(container, "Reason")
-        if reason:
-            details.append(
-                f"Container exited with code {exit_code}: {reason}"
-                if exit_code is not None
-                else f"Container stopped: {reason}"
-            )
+        if exit_code is not None and reason:
+            containers.append(f"{name} exited with code {exit_code}: {reason}")
+        elif reason:
+            containers.append(f"{name} stopped: {reason}")
         elif exit_code not in (None, 0):
-            details.append(f"Container exited with code {exit_code}")
-    return details
+            containers.append(f"{name} exited with code {exit_code}")
+    return stops, containers
 
 
-def _sfn_failure_details(value) -> list:
-    """A Step Functions Error/Cause pair (or an error string)."""
-    if isinstance(value, str) and value:
-        return [value]
-    if not isinstance(value, dict):
-        return []
-    error = _field(value, "Error")
-    cause = _field(value, "Cause")
-    details = []
-    if isinstance(cause, str) and cause.lstrip().startswith("{"):
-        # States.TaskFailed's cause is the ECS task description: read it the
-        # same way, never pass it through.
+def _parse_task(value):
+    """An ECS task (description or summary) given as a dict or a JSON string."""
+    if isinstance(value, str) and value.lstrip().startswith("{"):
         try:
-            cause_task = json.loads(cause)
+            value = json.loads(value)
         except ValueError:
-            cause_task = None
-        if isinstance(cause_task, dict):
-            task_details = _task_failure_details(cause_task)
-            if error:
-                details.append(str(error))
-            return details + task_details
-    if error and cause:
-        details.append(f"{error}: {cause}")
-    elif error or cause:
-        details.append(str(error or cause))
-    return details
+            return None
+    if isinstance(value, dict) and any(
+        _field(value, key) is not None
+        for key in ("StopCode", "StoppedReason", "Containers", "TaskArn")
+    ):
+        return value
+    return None
 
 
-def _failure_details(status_response: dict, redact_values=()) -> list:
-    """Allowlisted failure explanations from a runner status response."""
+def _readable_cause(cause):
+    """A cause as text: a Lambda error's type and message, other JSON dropped."""
+    if isinstance(cause, str) and cause.lstrip().startswith("{"):
+        try:
+            cause = json.loads(cause)
+        except ValueError:
+            return cause
+    if isinstance(cause, dict):
+        text = ": ".join(
+            str(part)
+            for part in (_field(cause, "errorType"), _field(cause, "errorMessage"))
+            if part
+        )
+        return text or None
+    return cause
+
+
+def _failure_details(status_response: dict, redact_values=()) -> dict:
+    """Allowlisted failure explanations from a runner status response, scrubbed.
+
+    ``task`` and ``containers`` come from the ECS task (in the execution
+    output, or as a Step Functions cause); ``sfn`` holds each Step Functions
+    Error/Cause, and the status endpoint's own error, with the cause split into
+    its "; "-joined parts. _failure_message decides what of it to show.
+    """
     output = status_response.get("output")
-    details = []
-    if isinstance(output, dict):
-        details += _task_failure_details(_field(output, "ecs"))
-        details += _sfn_failure_details(output)
-        details += _sfn_failure_details(_field(output, "error"))
-    details += _sfn_failure_details(status_response.get("error"))
-    scrubbed = []
-    for detail in details:
-        clean = _scrub(detail, redact_values, MAX_DETAIL_LENGTH)
-        if clean and clean not in scrubbed:
-            scrubbed.append(clean)
-    return scrubbed
+    output = output if isinstance(output, dict) else {}
+    tasks = [_parse_task(_field(output, "ecs"))]
+    # The old runner's output put its error under a lowercase "error" key; the
+    # case-insensitive _field would also match a summary's "Error" code.
+    failures = [output, output.get("error"), status_response.get("error")]
+
+    sfn = []
+    for failure in failures:
+        if isinstance(failure, str):
+            failure = {"Cause": failure}
+        if not isinstance(failure, dict):
+            continue
+        error = _field(failure, "Error")
+        cause = _field(failure, "Cause")
+        cause_task = _parse_task(cause)
+        if cause_task is not None:
+            # An ECS failure's cause is the task description: read it through
+            # the task allowlist, never pass it on.
+            tasks.append(cause_task)
+            cause = None
+        else:
+            cause = _readable_cause(cause)
+        if error is None and cause is None:
+            continue
+        segments = [
+            _scrub(part, redact_values, MAX_DETAIL_LENGTH).strip()
+            for part in str(cause).split("; ")
+        ] if cause is not None else []
+        sfn.append(
+            {
+                "error": _scrub(error, redact_values, MAX_DETAIL_LENGTH)
+                if error is not None
+                else None,
+                "cause": [segment for segment in segments if segment],
+            }
+        )
+
+    task_parts, container_parts = [], []
+    for task in tasks:
+        stops, containers = _task_failure_details(task)
+        task_parts += [_scrub(s, redact_values, MAX_DETAIL_LENGTH) for s in stops]
+        container_parts += [
+            _scrub(c, redact_values, MAX_DETAIL_LENGTH) for c in containers
+        ]
+    details = {"task": task_parts, "containers": container_parts, "sfn": sfn}
+    return details if any(details.values()) else {}
 
 
-def _runner_status(status_response: dict) -> dict:
-    """Reduce a runner status response to what the server keeps of it."""
-    status_response = status_response if isinstance(status_response, dict) else {}
-    redact_values = _merge_values(_bucket_names(status_response))
-    normalized = {field: status_response.get(field) for field in RUNNER_STATUS_FIELDS}
-    normalized["redact_values"] = redact_values
-    normalized["failure_details"] = (
-        _failure_details(status_response, redact_values)
-        if status_response.get("status") in FAILURE_MESSAGES
-        else []
+# Step Functions errors that only say "the run failed": never shown, since the
+# fixed sentence says as much (their cause is shown if it adds something).
+GENERIC_FAILURE_ERRORS = frozenset(
+    {"ComposeRunnerFailed", "ComposeRunnerTaskFailed", "States.TaskFailed"}
+)
+
+
+def _comparable(text: str) -> str:
+    return " ".join(str(text).split()).strip(" .;").casefold()
+
+
+def _is_generic_cause(text: str) -> bool:
+    comparable = _comparable(text)
+    return (
+        not comparable
+        or "see the job logs" in comparable
+        or any(comparable == _comparable(m) for m in FAILURE_MESSAGES.values())
     )
-    return normalized
+
+
+def _contained(text: str, parts: list) -> bool:
+    comparable = _comparable(text)
+    return any(comparable in _comparable(part) for part in parts)
+
+
+def _dedupe(parts: list) -> list:
+    """Each reason once: drop repeats and any part contained in a longer one."""
+    kept = []
+    for index, part in enumerate(parts):
+        comparable = _comparable(part)
+        if not comparable or any(_comparable(k) == comparable for k in kept):
+            continue
+        others = parts[:index] + parts[index + 1:]
+        if any(
+            comparable in _comparable(other) and len(_comparable(other)) > len(comparable)
+            for other in others
+        ):
+            continue
+        kept.append(part)
+    return kept
 
 
 def _runner_error_from_logs(logs: list) -> Optional[str]:
@@ -373,19 +447,56 @@ def _runner_error_from_logs(logs: list) -> Optional[str]:
     return None
 
 
-def _failure_message(status: Optional[str], logs: list, details=()) -> Optional[str]:
-    """A user-facing message for a job that did not succeed, else None."""
+def _failure_message(status: Optional[str], logs: list, details=None) -> Optional[str]:
+    """A user-facing message for a job that did not succeed, else None.
+
+    In order, each reason once: the fixed sentence, the runner's
+    workflow.failed error, the task's stop reason, each container's exit code
+    and reason, then any Step Functions Error/Cause that adds something new.
+    """
     message = FAILURE_MESSAGES.get(status or "")
     if message is None:
         return None
+    details = details if isinstance(details, dict) else {}
     parts = []
     runner_error = _runner_error_from_logs(logs)
     if runner_error:
         parts.append(runner_error)
-    parts += [detail for detail in details or () if detail not in parts]
+    parts += details.get("task") or []
+    parts += details.get("containers") or []
+
+    for failure in details.get("sfn") or []:
+        error = failure.get("error")
+        new = [
+            segment
+            for segment in failure.get("cause") or []
+            if not _is_generic_cause(segment) and not _contained(segment, parts)
+        ]
+        generic_error = not error or error in GENERIC_FAILURE_ERRORS
+        if new:
+            text = "; ".join(new)
+            parts.append(text if generic_error else f"{error}: {text}")
+        elif not generic_error and not _contained(error, parts):
+            parts.append(error)
+
+    parts = _dedupe(parts)
     if not parts:
         return message
     return _truncate(f"{message[:-1]}: " + "; ".join(parts), MAX_ERROR_LENGTH)
+
+
+def _runner_status(status_response: dict) -> dict:
+    """Reduce a runner status response to what the server keeps of it."""
+    status_response = status_response if isinstance(status_response, dict) else {}
+    redact_values = _merge_values(_bucket_names(status_response))
+    normalized = {field: status_response.get(field) for field in RUNNER_STATUS_FIELDS}
+    normalized["redact_values"] = redact_values
+    normalized["failure_details"] = (
+        _failure_details(status_response, redact_values)
+        if status_response.get("status") in FAILURE_MESSAGES
+        else {}
+    )
+    return normalized
 
 
 def _public_job(job: dict) -> dict:
