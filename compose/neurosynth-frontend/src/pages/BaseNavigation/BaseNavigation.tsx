@@ -11,6 +11,7 @@ import HelpPage from 'pages/HelpPage/HelpPage';
 import NotFoundPage from 'pages/NotFound/NotFoundPage';
 import ProjectEditMetaAnalyses from 'pages/Project/components/ProjectEditMetaAnalyses';
 import ProjectViewMetaAnalyses from 'pages/Project/components/ProjectViewMetaAnalyses';
+import ProjectReview from 'pages/Project/components/ProjectReview';
 import ProjectPage from 'pages/Project/ProjectPage';
 import ProjectsPage from 'pages/Projects/ProjectsPage';
 import BaseStudyPage from 'pages/Study/BaseStudyPage';
@@ -93,6 +94,7 @@ const BaseNavigation = () => {
                                 path="meta-analyses"
                                 element={<ProjectViewMetaAnalyses />}
                             />,
+                            <Route key="project-id-review" path="review" element={<ProjectReview />} />,
                             <Route key="project-id-index" index element={<Navigate replace to="project" />} />,
                         ]}
                     />
