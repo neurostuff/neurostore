@@ -2,7 +2,7 @@ import { ArrowForward } from '@mui/icons-material';
 import { Box, Button, Skeleton, Typography } from '@mui/material';
 import { ReactNode, useId } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { RECENT_ITEMS_COUNT } from 'pages/PersonalHub/PersonalHub.consts';
+import { RECENT_ITEMS_COUNT } from '../PersonalHub.consts';
 import RecentItemsRowStyles from './RecentItemsRow.styles';
 
 export type RecentItem = {

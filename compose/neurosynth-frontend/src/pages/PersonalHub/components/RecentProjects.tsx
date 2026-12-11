@@ -3,7 +3,7 @@ import { INeurosynthProjectReturn } from 'hooks/projects/Project.types';
 import useGetProjects, { ProjectSearchCriteria } from 'hooks/projects/useGetProjects';
 import { SortBy } from 'pages/Study/Study.types';
 import ProjectStepIndicator from './ProjectStepIndicator';
-import { RECENT_ITEMS_COUNT } from 'pages/PersonalHub/PersonalHub.consts';
+import { RECENT_ITEMS_COUNT } from '../PersonalHub.consts';
 import RecentItemsRow from './RecentItemsRow';
 
 const RECENT_PROJECTS_CRITERIA = new ProjectSearchCriteria(

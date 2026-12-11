@@ -24,10 +24,10 @@ vi.mock('hooks/analyses/useGetPoints', () => ({
 vi.mock('hooks/studies/useGetDebouncedBaseStudiesFlat', () => ({
     default: vi.fn().mockReturnValue({ data: { metadata: { total_count: 2000 } }, isLoading: false }),
 }));
-vi.mock('pages/PersonalHub/components/RecentProjects', () => ({
+vi.mock('./components/RecentProjects', () => ({
     default: () => <div data-testid="recent-projects" />,
 }));
-vi.mock('pages/PersonalHub/components/RecentMetaAnalyses', () => ({
+vi.mock('./components/RecentMetaAnalyses', () => ({
     default: () => <div data-testid="recent-meta-analyses" />,
 }));
 
