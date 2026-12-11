@@ -2,8 +2,8 @@ import { useAuth0 } from '@auth0/auth0-react';
 import { Box, Chip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import NeurosynthActivitySummary from 'components/NeurosynthActivitySummary';
 import useAuthenticate from 'hooks/useAuthenticate';
-import { EXPLORE_SEARCH_ENABLED } from 'pages/LandingPage/LandingPage.consts';
-import { HUB_SECTIONS, HubDestination } from 'pages/LandingPage/LandingPage.destinations';
+import { EXPLORE_SEARCH_ENABLED, HUB_SECTIONS } from 'pages/LandingPage/LandingPage.consts';
+import { HubDestination } from 'pages/LandingPage/LandingPage.types';
 import { Fragment } from 'react';
 import { useNavigate } from 'react-router-dom';
 import LandingBrainViewer from './LandingBrainViewer';
@@ -14,24 +14,25 @@ const DestinationTile = ({ destination }: { destination: HubDestination }) => {
     const { isAuthenticated } = useAuth0();
     const { handleLogin } = useAuthenticate();
     const navigate = useNavigate();
-    const { href, tint, Icon } = destination;
+    const { tint, Icon } = destination;
+    const isLive = destination.status === 'live';
 
     const handleClick = () => {
-        if (!href) return;
+        if (destination.status !== 'live') return;
         if (destination.requiresLogin && !isAuthenticated) handleLogin();
-        else navigate(href);
+        else navigate(destination.href);
     };
 
     return (
         <Box
             component="button"
             type="button"
-            disabled={!href}
+            disabled={!isLive}
             onClick={handleClick}
             sx={[
                 LandingHeroStyles.tile,
                 { backgroundColor: `${tint}1f`, borderColor: `${tint}3d` },
-                href
+                isLive
                     ? { '&:hover': { backgroundColor: `${tint}33`, borderColor: `${tint}70` } }
                     : LandingHeroStyles.tileDisabled,
             ]}
@@ -42,9 +43,9 @@ const DestinationTile = ({ destination }: { destination: HubDestination }) => {
             <Box sx={{ minWidth: 0 }}>
                 <Box sx={LandingHeroStyles.tileLabelRow}>
                     <Typography sx={LandingHeroStyles.tileLabel}>{destination.label}</Typography>
-                    {!href && <Chip label="Coming soon" size="small" sx={LandingHeroStyles.comingSoonTag} />}
+                    {!isLive && <Chip label="Coming soon" size="small" sx={LandingHeroStyles.comingSoonTag} />}
                 </Box>
-                <Typography sx={LandingHeroStyles.tileShort}>{destination.short}</Typography>
+                <Typography sx={LandingHeroStyles.tileDescription}>{destination.description}</Typography>
             </Box>
         </Box>
     );
@@ -73,9 +74,7 @@ const LandingHero = () => {
                 <Box sx={LandingHeroStyles.sections}>
                     {HUB_SECTIONS.map((section) => (
                         <Fragment key={section.id}>
-                            <Typography
-                                sx={[LandingHeroStyles.sectionTitle, { borderColor: section.destinations[0].tint }]}
-                            >
+                            <Typography sx={[LandingHeroStyles.sectionTitle, { borderColor: section.tint }]}>
                                 {section.title}
                             </Typography>
                             <Box sx={LandingHeroStyles.sectionTiles}>
