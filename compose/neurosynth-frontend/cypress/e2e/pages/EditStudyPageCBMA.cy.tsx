@@ -4,6 +4,7 @@ import { IProvenance } from 'hooks/projects/Project.types';
 import { AnnotationReturnOneOf, NoteCollectionReturn, StudysetReturn } from 'neurostore-typescript-sdk';
 import { ProjectReturn } from 'neurosynth-compose-typescript-sdk';
 import { defaultIdentificationSources } from 'stores/projects/ProjectStore.consts';
+import { requestJson } from '../../support/requestJson';
 
 export {};
 
@@ -803,6 +804,7 @@ describe(PAGE_NAME, () => {
             cy.wait('@putProject');
             cy.get('@putProject')
                 .its('request.body')
+                .then((body) => requestJson(body))
                 .then(
                     (body: {
                         provenance?: { extractionMetadata?: { studyStatusList?: { id: string; status: string }[] } };
