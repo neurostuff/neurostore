@@ -7,15 +7,20 @@ const Z_THRESHOLD = 1.96;
 const SPIN_DEGREES_PER_SECOND = 10;
 
 const LandingBrainCanvas = ({ map, onError }: { map: LandingBrainMapFile; onError: () => void }) => {
-    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const containerRef = useRef<HTMLDivElement>(null);
     const niivueRef = useRef<Niivue | null>(null);
     const templateLoadRef = useRef<Promise<void> | null>(null);
     const onErrorRef = useRef(onError);
     onErrorRef.current = onError;
 
     useEffect(() => {
-        const canvas = canvasRef.current;
-        if (!canvas || niivueRef.current) return;
+        const container = containerRef.current;
+        if (!container) return;
+
+        const canvas = document.createElement('canvas');
+        canvas.style.width = '100%';
+        canvas.style.height = '100%';
+        container.appendChild(canvas);
 
         const niivue = new Niivue({
             show3Dcrosshair: false,
@@ -35,6 +40,14 @@ const LandingBrainCanvas = ({ map, onError }: { map: LandingBrainMapFile; onErro
                 niivue.setSliceType(SLICE_TYPE.RENDER);
                 await niivue.setVolumeRenderIllumination(0.6);
             });
+
+        return () => {
+            niivueRef.current = null;
+            templateLoadRef.current = null;
+            (niivue as unknown as { resizeObserver?: ResizeObserver | null }).resizeObserver?.disconnect();
+            canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+            canvas.remove();
+        };
     }, []);
 
     useEffect(() => {
@@ -101,7 +114,7 @@ const LandingBrainCanvas = ({ map, onError }: { map: LandingBrainMapFile; onErro
         return () => window.cancelAnimationFrame(frameId);
     }, []);
 
-    return <canvas ref={canvasRef} style={{ width: '100%', height: '100%' }} />;
+    return <div ref={containerRef} style={{ width: '100%', height: '100%' }} />;
 };
 
 export default LandingBrainCanvas;

@@ -7,7 +7,11 @@ import LandingBrainViewerStyles from './LandingBrainViewer.styles';
 
 const SLIDE_INTERVAL_MS = 5500;
 
-const isWebGL2Available = () => document.createElement('canvas').getContext('webgl2') !== null;
+const isWebGL2Available = () => {
+    const probe = document.createElement('canvas').getContext('webgl2');
+    probe?.getExtension('WEBGL_lose_context')?.loseContext();
+    return probe !== null;
+};
 
 const StaticBrainImage = () => (
     <Box

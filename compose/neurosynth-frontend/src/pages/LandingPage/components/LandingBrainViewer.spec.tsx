@@ -27,7 +27,9 @@ describe('LandingBrainViewer', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((contextId: string) =>
-            contextId === 'webgl2' ? ({} as WebGL2RenderingContext) : null) as never);
+            contextId === 'webgl2'
+                ? ({ getExtension: () => null } as unknown as WebGL2RenderingContext)
+                : null) as never);
         vi.mocked(fetchLandingBrainMap).mockImplementation(async (metaAnalysisId) => ({
             fileName: `${metaAnalysisId}.nii.gz`,
             buffer: new ArrayBuffer(8),
@@ -92,5 +94,19 @@ describe('LandingBrainViewer', () => {
         expect(previous).toBeDisabled();
         expect(next).toBeDisabled();
         expect(screen.getByText(/loading map/i)).toBeInTheDocument();
+    });
+
+    it('releases the WebGL context it creates to check for WebGL2 support', () => {
+        const loseContext = vi.fn();
+        vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(((contextId: string) =>
+            contextId === 'webgl2'
+                ? ({
+                      getExtension: (name: string) => (name === 'WEBGL_lose_context' ? { loseContext } : null),
+                  } as unknown as WebGL2RenderingContext)
+                : null) as never);
+
+        renderViewer();
+
+        expect(loseContext).toHaveBeenCalledTimes(1);
     });
 });
