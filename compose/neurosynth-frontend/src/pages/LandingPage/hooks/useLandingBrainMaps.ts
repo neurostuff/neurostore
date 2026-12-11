@@ -31,6 +31,7 @@ const conceptsToRequest = (candidates: LandingBrainMapConcept[], failedIds: stri
 const useLandingBrainMaps = () => {
     const [candidates] = useState(() => shuffle(LANDING_BRAIN_MAP_CONCEPTS));
     const [failedIds, setFailedIds] = useState<string[]>([]);
+    const [arrivedIds, setArrivedIds] = useState<string[]>([]);
     const requested = conceptsToRequest(candidates, failedIds);
 
     const results = useQueries({
@@ -53,13 +54,24 @@ const useLandingBrainMaps = () => {
         setFailedIds((current) => [...current, ...newlyFailedKey.split(',')]);
     }, [newlyFailedKey]);
 
-    const maps: LandingBrainMap[] = requested.flatMap((concept, index) => {
-        const data = results[index].data;
-        return data ? [{ ...concept, ...data }] : [];
+    const newlyArrivedKey = requested
+        .filter((concept, index) => results[index].data && !arrivedIds.includes(concept.metaAnalysisId))
+        .map((concept) => concept.metaAnalysisId)
+        .join(',');
+
+    useEffect(() => {
+        if (!newlyArrivedKey) return;
+        setArrivedIds((current) => [...current, ...newlyArrivedKey.split(',')]);
+    }, [newlyArrivedKey]);
+
+    const maps: LandingBrainMap[] = arrivedIds.flatMap((metaAnalysisId) => {
+        const index = requested.findIndex((concept) => concept.metaAnalysisId === metaAnalysisId);
+        const data = results[index]?.data;
+        return data ? [{ ...requested[index], ...data }] : [];
     });
     const allFailed = failedIds.length === candidates.length;
 
-    return { maps, isLoading: maps.length === 0 && !allFailed, allFailed };
+    return { maps, allFailed };
 };
 
 export default useLandingBrainMaps;
