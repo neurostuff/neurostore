@@ -1,3 +1,4 @@
+import argparse
 import copy
 from dataclasses import dataclass
 
@@ -138,3 +139,55 @@ def sanitize_null_curation_stubs(project_ids=None, *, dry_run=True):
             "project id(s) outside the target list: " + ", ".join(outside)
         )
     return (_sanitize_project(project_id, dry_run) for project_id in requested)
+
+
+def run(*, execute):
+    """Print each target project's outcome and return the exit code: 1 if any project is
+    missing, refused or failed, else 0."""
+    problem = False
+    for outcome in sanitize_null_curation_stubs(dry_run=not execute):
+        if outcome.status in (REFUSED, FAILED):
+            problem = True
+            print(f"{outcome.status.upper()} {outcome.project_id}: {outcome.reason}")
+        elif outcome.status == MISSING:
+            problem = True
+            print(f"missing {outcome.project_id}: no such project")
+        elif outcome.status == UNCHANGED:
+            print(f"unchanged {outcome.project_id}: no null stubs")
+        else:
+            verb = "cleaned" if execute else "would clean"
+            total = sum(removal.count for removal in outcome.removed)
+            print(f"{verb} {outcome.project_id}: removed {total} null stub(s)")
+            for removal in outcome.removed:
+                print(
+                    f"  column {removal.column_id} ({removal.column_name}): "
+                    f"{removal.count}"
+                )
+    return 1 if problem else 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="python -m neurosynth_compose.scripts.sanitize_null_curation_stubs",
+        description=(
+            "Remove null stub studies from the six projects in issue #2029. Only the "
+            "projects listed in this module are read or written. Each runs in its own "
+            "transaction; one holding anything but null stubs, one that does not exist "
+            "and one whose write fails are reported, and the exit code is 1."
+        ),
+    )
+    parser.add_argument(
+        "--execute",
+        action="store_true",
+        help="Commit each project. Without this flag, each is rolled back after printing.",
+    )
+    args = parser.parse_args(argv)
+
+    from neurosynth_compose import initialize_application
+
+    initialize_application(component="sanitize-null-curation-stubs")
+    return run(execute=args.execute)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

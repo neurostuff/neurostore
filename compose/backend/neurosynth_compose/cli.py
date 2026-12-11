@@ -260,56 +260,5 @@ def merge_base_studies_command(plan, execute):
         raise SystemExit(1)
 
 
-@main.command("sanitize-null-curation-stubs")
-@click.option(
-    "--execute",
-    is_flag=True,
-    help="Commit each project. Without this flag, each project is rolled back after printing.",
-)
-def sanitize_null_curation_stubs_command(execute):
-    """Remove null stub studies from the six projects in issue #2029.
-
-    Only the projects listed in the script are read or written. Each runs in its own
-    transaction; one holding anything but null stubs, or one that does not exist, is
-    reported and the command exits 1.
-    """
-    from neurosynth_compose.scripts.sanitize_null_curation_stubs import (
-        CLEANED,
-        FAILED,
-        MISSING,
-        REFUSED,
-        UNCHANGED,
-        sanitize_null_curation_stubs,
-    )
-
-    def _run(_app, _db):
-        problem = False
-        for outcome in sanitize_null_curation_stubs(dry_run=not execute):
-            if outcome.status == REFUSED:
-                problem = True
-                click.echo(f"REFUSED {outcome.project_id}: {outcome.reason}")
-            elif outcome.status == FAILED:
-                problem = True
-                click.echo(f"FAILED {outcome.project_id}: {outcome.reason}")
-            elif outcome.status == MISSING:
-                problem = True
-                click.echo(f"missing {outcome.project_id}: no such project")
-            elif outcome.status == UNCHANGED:
-                click.echo(f"unchanged {outcome.project_id}: no null stubs")
-            elif outcome.status == CLEANED:
-                verb = "cleaned" if execute else "would clean"
-                total = sum(removal.count for removal in outcome.removed)
-                click.echo(f"{verb} {outcome.project_id}: removed {total} null stub(s)")
-                for removal in outcome.removed:
-                    click.echo(
-                        f"  column {removal.column_id} ({removal.column_name}): "
-                        f"{removal.count}"
-                    )
-        return problem
-
-    if _run_with_runtime(_run):
-        raise SystemExit(1)
-
-
 if __name__ == "__main__":
     main()
