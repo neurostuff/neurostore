@@ -91,6 +91,55 @@ export const parseNimareFileName = (
     });
 };
 
+export const sortNimareFiles = <T extends { name?: string | null }>(files: T[], estimatorType?: string): T[] => {
+    const orderMap = new Map([...NimareOutputs].reverse().map((output, index) => [output.key, index]));
+
+    const sorted = [...files].sort((a, b) => {
+        const filenameA = parseNimareFileName(a.name);
+        const filenameB = parseNimareFileName(b.name);
+
+        const filenameWithMoreSegments = filenameA.length > filenameB.length ? filenameA : filenameB;
+        for (let i = 0; i < filenameWithMoreSegments.length; i++) {
+            const segmentA = filenameA[i];
+            const segmentB = filenameB[i];
+
+            if (!segmentA && !segmentB) return 0;
+            else if (!segmentA) return 1;
+            else if (!segmentB) return -1;
+
+            const orderA = orderMap.get(segmentA.key) ?? Infinity;
+            const orderB = orderMap.get(segmentB.key) ?? Infinity;
+
+            if (orderA === orderB) {
+                if (segmentA.value === segmentB.value) continue;
+                return segmentA.value.localeCompare(segmentB.value);
+            } else {
+                return orderB - orderA;
+            }
+        }
+        return 0;
+    });
+
+    if (estimatorType === 'MKDAChi2') {
+        const uniformityMassIndex = sorted.findIndex((sortedElement) =>
+            sortedElement.name?.includes('z_desc-uniformityMass')
+        );
+        if (uniformityMassIndex >= 0) {
+            const [removedElement] = sorted.splice(uniformityMassIndex, 1);
+            sorted.unshift(removedElement);
+        }
+        const associationMassIndex = sorted.findIndex((sortedElement) =>
+            sortedElement.name?.includes('z_desc-associationMass')
+        );
+        if (associationMassIndex >= 0) {
+            const [removedElement] = sorted.splice(associationMassIndex, 1);
+            sorted.unshift(removedElement);
+        }
+    }
+
+    return sorted;
+};
+
 export const formatNimareMethodDescription = async (
     methodDescription: string,
     methodReferences: string | null | undefined
