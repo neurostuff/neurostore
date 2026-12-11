@@ -1,15 +1,15 @@
 import API from 'api/api.config';
 import axios from 'axios';
 import { getLatestMetaAnalysisResultId } from 'helpers/MetaAnalysis.helpers';
+import { fetchMetaAnalysisNonNested } from 'hooks/metaAnalyses/metaAnalysisQueries';
+import { LandingBrainMapFile } from 'pages/LandingPage/LandingPage.types';
 import { sortNimareFiles } from 'pages/MetaAnalysis/Nimare.helpers';
-
-export type LandingBrainMapFile = { fileName: string; buffer: ArrayBuffer };
 
 type NeurovaultImageListing = { results: { name: string | null; file: string | null }[] };
 
 const fetchLatestResultId = async (metaAnalysisId: string): Promise<string> => {
-    const { data } = await API.NeurosynthServices.MetaAnalysisService.metaAnalysesIdGet(metaAnalysisId, false);
-    const latestResultId = getLatestMetaAnalysisResultId(data);
+    const metaAnalysis = await fetchMetaAnalysisNonNested(metaAnalysisId);
+    const latestResultId = getLatestMetaAnalysisResultId(metaAnalysis);
     if (!latestResultId) throw new Error(`Meta-analysis ${metaAnalysisId} has no results`);
     return latestResultId;
 };

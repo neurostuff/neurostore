@@ -1,7 +1,7 @@
 import API from 'api/api.config';
 import axios from 'axios';
 import { vi } from 'vitest';
-import fetchLandingBrainMap from './fetchLandingBrainMap';
+import fetchLandingBrainMap from 'pages/LandingPage/LandingBrainMap.helpers';
 
 vi.mock('api/api.config', () => ({
     default: {

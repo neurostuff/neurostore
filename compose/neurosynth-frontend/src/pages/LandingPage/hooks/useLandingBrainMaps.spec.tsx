@@ -3,10 +3,10 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { LANDING_BRAIN_MAP_CONCEPTS } from 'pages/LandingPage/LandingPage.consts';
 import type { ReactNode } from 'react';
 import { vi } from 'vitest';
-import fetchLandingBrainMap from './fetchLandingBrainMap';
+import fetchLandingBrainMap from 'pages/LandingPage/LandingBrainMap.helpers';
 import useLandingBrainMaps from './useLandingBrainMaps';
 
-vi.mock('./fetchLandingBrainMap');
+vi.mock('pages/LandingPage/LandingBrainMap.helpers');
 
 const ALL_CONCEPT_IDS = LANDING_BRAIN_MAP_CONCEPTS.map((concept) => concept.metaAnalysisId);
 

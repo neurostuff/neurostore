@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react';
 import { LANDING_BRAIN_MAP_CONCEPTS } from 'pages/LandingPage/LandingPage.consts';
-import fetchLandingBrainMap from 'pages/LandingPage/hooks/fetchLandingBrainMap';
+import fetchLandingBrainMap from 'pages/LandingPage/LandingBrainMap.helpers';
 import { vi } from 'vitest';
 import LandingBrainViewer from './LandingBrainViewer';
 
-vi.mock('pages/LandingPage/hooks/fetchLandingBrainMap');
+vi.mock('pages/LandingPage/LandingBrainMap.helpers');
 vi.mock('./LandingBrainCanvas', () => ({
     default: ({ map }: { map: { fileName: string } }) => <div data-testid="brain-canvas">{map.fileName}</div>,
 }));
