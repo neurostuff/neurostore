@@ -3,16 +3,16 @@ import ComingSoonChip from 'components/ComingSoonChip/ComingSoonChip';
 import ComingSoonChipStyles from 'components/ComingSoonChip/ComingSoonChip.styles';
 import { ReactNode, useState } from 'react';
 
+type NavMenuOption = {
+    label: string | React.ReactNode;
+    secondary?: string;
+} & ({ onClick: () => void; comingSoon?: never } | { comingSoon: true; onClick?: never });
+
 export interface INavToolbarPopupSubMenu {
     buttonProps: ButtonProps;
     buttonLabel: ReactNode;
     compactOptions?: boolean;
-    options: {
-        label: string | React.ReactNode;
-        secondary?: string;
-        comingSoon?: boolean;
-        onClick?: () => void;
-    }[];
+    options: NavMenuOption[];
 }
 
 const NavToolbarPopupSubMenu = (props: INavToolbarPopupSubMenu) => {
