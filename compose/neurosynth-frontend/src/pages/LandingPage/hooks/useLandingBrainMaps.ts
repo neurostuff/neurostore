@@ -1,7 +1,8 @@
 import { useQueries } from '@tanstack/react-query';
 import { LANDING_BRAIN_MAP_CONCEPTS, LANDING_BRAIN_MAP_COUNT } from 'pages/LandingPage/LandingPage.consts';
 import { useEffect, useState } from 'react';
-import fetchLandingBrainMap, { LandingBrainMapFile } from './fetchLandingBrainMap';
+import fetchLandingBrainMap from 'pages/LandingPage/LandingBrainMap.helpers';
+import { LandingBrainMapFile } from 'pages/LandingPage/LandingPage.types';
 
 type LandingBrainMapConcept = (typeof LANDING_BRAIN_MAP_CONCEPTS)[number];
 

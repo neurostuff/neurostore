@@ -1,5 +1,5 @@
 import { Niivue, NVImage, SLICE_TYPE } from '@niivue/niivue';
-import { LandingBrainMapFile } from 'pages/LandingPage/hooks/fetchLandingBrainMap';
+import { LandingBrainMapFile } from 'pages/LandingPage/LandingPage.types';
 import { useEffect, useRef } from 'react';
 
 const TEMPLATE_URL = '/static/GenericMNI.nii.gz';
