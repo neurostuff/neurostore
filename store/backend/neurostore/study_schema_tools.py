@@ -183,9 +183,67 @@ def reported_value(wrapper):
     return wrapper
 
 
-def record_analysis_key(item):
-    """The coordinate-parse key a record analysis names (its ``source_table_analysis``)."""
-    return (item.get("source_table_analysis") or {}).get("value")
+def record_analysis_keys(record):
+    """``[(record analysis, its keys)]`` for each analysis of ``record``, in record order: the
+    coordinate-parse keys of the coordinate sets that list it (`CoordinateSet.analyses`, the
+    only link from an analysis to its coordinates). An analysis no set lists has none."""
+    owned = {}
+    for coordinate_set in record.get("coordinate_sets") or []:
+        if isinstance(coordinate_set, dict) and coordinate_set.get("local_id"):
+            for local_id in coordinate_set.get("analyses") or []:
+                owned.setdefault(local_id, []).append(coordinate_set["local_id"])
+    return [
+        (analysis, list(dict.fromkeys(owned.get(analysis.get("local_id"), []))))
+        for analysis in record.get("analyses") or []
+        if isinstance(analysis, dict)
+    ]
+
+
+#: The revision verdicts that name, in replaced_by, the keys an analysis became.
+REPLACING = ("split", "merge", "edit")
+
+
+def replaced_by(revisions, key):
+    """The keys ``key`` became through the replacing verdicts of ``revisions`` (oldest
+    first); empty when none replaced it."""
+    keys = [key]
+    for revision in revisions:
+        mapped = {
+            v["key"]: v["replaced_by"]
+            for v in revision.get("verdicts") or []
+            if v["verdict"] in REPLACING
+        }
+        keys = [new for k in keys for new in mapped.get(k, [k])]
+    return sorted(set(keys)) if keys != [key] else []
+
+
+def record_analyses_by_key(record, revisions=()):
+    """``{key: [record analyses]}`` for every key a coordinate set of ``record`` lists
+    analyses under, in record order, and every key ``revisions`` since the record's parse
+    replaced one with.
+
+    A replacing key takes the analyses of the key it replaced, unless a set of the record
+    lists it itself; of two it replaced (a merge), those of both.
+    """
+    own = {}
+    for analysis, analysis_keys in record_analysis_keys(record):
+        for key in analysis_keys:
+            own.setdefault(key, []).append(analysis)
+    derived = {}
+    for key, analyses in own.items():
+        for new in replaced_by(revisions, key):
+            derived.setdefault(new, []).extend(
+                a for a in analyses if a not in derived.get(new, [])
+            )
+    return {**derived, **own}
+
+
+def record_analysis_links(record, revisions=()):
+    """``{key: record analysis}``: of the analyses listed under one key
+    (`record_analyses_by_key`), the last."""
+    return {
+        key: analyses[-1] for key, analyses in record_analyses_by_key(record, revisions).items()
+    }
 
 
 def split_of(analysis_metadata):

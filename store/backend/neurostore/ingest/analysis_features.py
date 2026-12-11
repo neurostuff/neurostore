@@ -4,23 +4,34 @@ A record analysis refers to the rest of the record by local id: its measure, its
 its tasks, and through its effect's cells the model's factor levels and their conditions.
 `record_features` follows those references once, so `neurostore.analysis_query` can
 filter on columns instead of reading records. `sync_analysis_features` writes the rows of
-one paper from its latest record, for the analyses of its current pipeline Study.
+one paper from its latest record, for the analyses of its current pipeline Study: each
+analysis under a key the record names, or that a revision since the record's parse made
+from one (`record_analyses_by_key`). An analysis whose coordinate sets several record
+analyses list has a row for each, keyed by the record analysis's local id.
 
 A value counts only when its `extraction_status` is `extracted`; anything else is silent
 (NULL). Normalizer entries (`normalized`, study_schema#56) count only when `mapped`, and
-are read by the vocabulary study_schema's manifest names, under its neutral name or a
-legacy one. Medical-condition ids take their ancestors, labels and synonyms from the
-manifest's releases loaded into `concept_ancestors` (`neurostore.ingest.concepts`).
+are read by the vocabulary names study_schema's manifest gives (`canonical_task`,
+`condition_atom`, `contrast_kind`...). Medical-condition ids take their ancestors, labels
+and synonyms from the manifest's releases loaded into `concept_ancestors`
+(`neurostore.ingest.concepts`).
 
-A contrast key or set is a directional term: the term itself where the analysis states the
-contrast the way the key or set does, and the term with `:reversed` where it states the
-opposite. Each row also lists the terms it uses, with their labels and parents, for
-`analysis_terms`.
+An analysis's `effect.cells` are resolved once into `contrast_cells`: per cell the side it
+entered (positive, negative, or held), its model term and level, and what the level
+carries: conditions (with their kind and `condition_atom` entries), groups, timepoints,
+arms and regions; a continuous term's covariate. The queryable columns come from them. A
+side's facets (`contrast_positive_facets`, `contrast_negative_facets`) are the condition
+atoms and kinds on its cells that are not on the other side's. What the contrast holds
+fixed is `contrast_held_facets`: the atoms both sides carry, those of the conditions of its
+held cells, and the atoms its tasks hold across their conditions, less any that is a
+difference between the sides; a kind is a difference or nothing, never held. The contrast's
+kind, baseline type, direction and identity key are the record's `contrast_kind`,
+`contrast_baseline_type`, `contrast_direction` and `contrast_identity` entries. Each row also
+lists the terms it uses, with their labels and parents, for `analysis_terms`.
 
-Each side of the contrast (`contrast_positive_*`, `contrast_negative_*`) has what its signed
-cells' factor levels carry: the health and medical conditions of their groups, the
-`relation_to_intervention` of their timepoints and the `arm_kind` of their arms, and the
-facets its contrast keys put on that side.
+Each side of the contrast (`contrast_positive_*`, `contrast_negative_*`) also has what its
+signed cells' factor levels carry: the health and medical conditions of their groups, the
+`relation_to_intervention` of their timepoints and the `arm_kind` of their arms.
 
 `RecordDetails` reads what an analysis links to beyond its groups' conditions, its tasks'
 paradigms and its contrast: its sample, inference settings, acquisitions, preprocessing,
@@ -29,22 +40,20 @@ model, statistic, connectivity, regions, coordinate sets and task details.
 An analysis names its groups, acquisitions, tasks, inference settings, model estimation and
 regions by local id; its model's preprocessing and the models it takes inputs from are read
 too, so a group model inherits the software, HRF and smoothing of its first level.
-Coordinate sets name their analysis. Numbers read from several items (one per group, per
+Coordinate sets list their analyses. Numbers read from several items (one per group, per
 acquisition) are arrays a range criterion matches when any of them is in range; ages are in
 years. Text columns are lower-cased and joined as `analysis_features` text columns are, and
 the display carries their wording.
 """
 
-import functools
 import re
+from typing import NamedTuple
 
 import orjson
 
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.dialects.postgresql import distinct_on
-from study_schema.vocabularies import for_legacy
-from study_schema.vocabularies import vocabulary as manifest_vocabulary
 
 from neurostore.analysis_query import features_of
 from neurostore.analysis_vocabulary import FEATURES as DETAIL_FEATURES
@@ -61,32 +70,29 @@ from neurostore.models import (
     Study,
 )
 from neurostore.models.data import RECORD_SCHEMA_NAME, STUDY_SOURCE
-from neurostore.study_schema_tools import record_analysis_key, reported_value, split_of
+from neurostore.stored_parses import revisions_since
+from neurostore.study_schema_tools import record_analyses_by_key, reported_value, split_of
 
 #: The separator between items of a text column, which no whole-word pattern crosses.
 SEPARATOR = " | "
 
 #: Manifest vocabularies whose mapped entries on `Group.medical_condition` become its ids.
 MEDICAL_CONDITION_VOCABULARIES = {"mondo", "onvoc"}
-#: The suffix of a directional term stated against its key's or set's direction, and of
-#: a label flipped that cannot be read as "a > b".
-REVERSED = ":reversed"
-REVERSED_LABEL = " (reversed)"
-#: The directional fields, by the separator after their task family (the manifest's
-#: prefix hierarchy).
-DIRECTIONAL_FIELDS = {
-    field: manifest_vocabulary(field).hierarchy.separator
-    for field in ("contrast_key", "contrast_set")
-}
-#: The fit a contrast set reads against, in a legacy vocabulary string or a mapping tool.
-FIT = re.compile(r"\bfit-[0-9a-f]{12}\b")
-#: ns-pond writes a key's sign only in its entry's method: "target>baseline; sign -1".
-KEY_SIGN = re.compile(r"\bsign -1\b")
 #: The sides of a contrast, by the `Cell.direction` that puts a cell on it.
 SIDES = ("positive", "negative")
-#: A key's baseline with no facets of its own; kinds are joined by "+".
-NO_BASELINE = "-"
-UNKNOWN_KIND = "?"
+#: Each contrast direction and the direction of a sign split's other half
+#: (study_schema's `contrast_direction`).
+DIRECTIONS = {
+    "task>baseline": "baseline>task",
+    "baseline>task": "task>baseline",
+    "patients>controls": "controls>patients",
+    "controls>patients": "patients>controls",
+    "positive": "negative",
+    "negative": "positive",
+    "none": "none",
+}
+#: A condition's kind, as a facet.
+KIND_FACET = "kind:"
 
 #: A coordinate meta-analysis indexed as a paper (pondie.query.engine.META_ANALYSIS).
 #: Kept equal to pondie's, so ASCII hyphens only; ACE titles use
@@ -98,30 +104,9 @@ META_ANALYSIS = re.compile(
 )
 
 
-@functools.lru_cache(maxsize=None)
-def _manifest_name(string):
-    """The manifest vocabulary a `Normalization.vocabulary` string names, as its neutral
-    name or a legacy one (`astra canonical task`); None for any other string."""
-    try:
-        return manifest_vocabulary(string).name
-    except KeyError:
-        found = for_legacy(string)
-        return found.name if found else None
-
-
 def _of(entry, *names):
-    """Whether ``entry`` reads onto one of the manifest vocabularies ``names``."""
-    vocabulary = entry.get("vocabulary")
-    return isinstance(vocabulary, str) and _manifest_name(vocabulary) in names
-
-
-def _fit(entry):
-    """The fit a contrast-set or orientation entry reads against, or None."""
-    for text in (entry.get("vocabulary"), entry.get("mapping_tool")):
-        found = FIT.search(text if isinstance(text, str) else "")
-        if found:
-            return found.group()
-    return None
+    """Whether ``entry`` is of one of the manifest vocabularies ``names``."""
+    return entry.get("vocabulary") in names
 
 
 def _values(slot):
@@ -171,72 +156,6 @@ def _unmapped(spoke, ids):
 
 def _ancestors(ids, parents):
     return _unique([*(ids or []), *parents]) or None
-
-
-def _flip(term):
-    """A directional term for the other direction."""
-    return term[: -len(REVERSED)] if term.endswith(REVERSED) else term + REVERSED
-
-
-def _flip_label(label):
-    """A label stated the other way: "a > b" as "b > a"; else marked reversed."""
-    if not label:
-        return label
-    if label.endswith(REVERSED_LABEL):
-        return label[: -len(REVERSED_LABEL)]
-    sides = label.split(" > ")
-    return " > ".join(reversed(sides)) if len(sides) == 2 else label + REVERSED_LABEL
-
-
-def _family(term, field):
-    """The task family a contrast key (`family|...`) or set (`family#n`) names: its
-    parent."""
-    separator = DIRECTIONAL_FIELDS[field]
-    return term.split(separator, 1)[0] if separator in term else None
-
-
-def _key_facets(tokens):
-    """The facets of a contrast key's side: each token's `name:value` atoms (joined by
-    ","), or a `~wording` token whole."""
-    if tokens == NO_BASELINE:
-        return []
-    return [
-        facet
-        for token in tokens.split(";")
-        for facet in ([token] if token.startswith("~") else token.split(","))
-        if facet
-    ]
-
-
-def _key_sides(term):
-    """The facets a directional contrast key (`family|target|baseline`, study_schema's
-    `contrast_key` id form) puts on the analysis's positive and negative sides: its target's
-    and its baseline's, swapped for a `:reversed` key. A baseline of kinds (`fixation+rest`)
-    is its kinds; `-` is none."""
-    key = term[: -len(REVERSED)] if term.endswith(REVERSED) else term
-    parts = key.split(DIRECTIONAL_FIELDS["contrast_key"])
-    if len(parts) < 3:
-        return [], []
-    target, baseline = DIRECTIONAL_FIELDS["contrast_key"].join(parts[1:-1]), parts[-1]
-    if baseline.startswith("vs:"):
-        against = _key_facets(baseline.removeprefix("vs:"))
-    else:
-        against = [k for k in baseline.split("+") if k not in (NO_BASELINE, UNKNOWN_KIND)]
-    sides = (_key_facets(target), against)
-    return sides[::-1] if term.endswith(REVERSED) else sides
-
-
-def _side_facets(key_ids):
-    """``{contrast_<side>_facets: ...}``: the facets the keys ``key_ids`` put on each side,
-    lower-cased."""
-    found = {side: [] for side in SIDES}
-    for term in key_ids or []:
-        for side, facets in zip(SIDES, _key_sides(term)):
-            found[side] += facets
-    return {
-        f"contrast_{side}_facets": _unique(f.lower() for f in facets) or None
-        for side, facets in found.items()
-    }
 
 
 def _unique(items):
@@ -373,48 +292,81 @@ def _tasks(tasks):
     return columns, {"task": _unique(canonical_labels) or _unique(names)}
 
 
-def _contrast_columns(field, ids, read):
-    return {
-        f"{field}_ids": ids or None,
-        f"{field}_ancestor_ids": _ancestors(ids, filter(None, (_family(t, field) for t in ids))),
-        f"{field}_unmapped": _unmapped(read, ids),
-    }
+#: The contrast's normalized columns, by the manifest vocabulary the record's entry is of.
+CONTRAST_VOCABULARIES = {
+    "contrast_kind": "contrast_kind",
+    "contrast_baseline_type": "contrast_baseline_type",
+    "contrast_direction": "contrast_direction",
+}
+IDENTITY = "contrast_identity"
 
 
-def _contrast_terms(name):
-    """The directional contrast keys and sets a normalizer placed an analysis in: a set
-    member reversed against its set by its fit's orientation entry, a key by its sign."""
+def _contrast_entries(name):
+    """The contrast key, kind, baseline type and direction a normalizer read from
+    an analysis's structure and its task's design."""
     read = [e for e in _entries(name, None) if e.get("status") != "absent"]
     mapped = _entries(name)
-    keys = [e for e in mapped if _of(e, "contrast_key")]
-    sets = [e for e in mapped if _of(e, "contrast_set")]
-    orientation = {_fit(e): e["value"] for e in mapped if _of(e, "contrast_set_orientation")}
-    key_ids = _unique(
-        _flip(e["value"]) if KEY_SIGN.search(e.get("method") or "") else e["value"]
-        for e in keys
-    )
-    set_labels = {}
-    for entry in sets:
-        reversed_ = orientation.get(_fit(entry)) == "reversed"
-        term = _flip(entry["value"]) if reversed_ else entry["value"]
-        label = _flip_label(entry.get("label")) if reversed_ else entry.get("label")
-        set_labels.setdefault(term, label)
+    keys = _unique(e["value"] for e in mapped if _of(e, IDENTITY))
     columns = {
-        **_contrast_columns("contrast_key", key_ids, any(_of(e, "contrast_key") for e in read)),
-        **_contrast_columns(
-            "contrast_set", list(set_labels), any(_of(e, "contrast_set") for e in read)
+        "contrast_key_ids": keys or None,
+        "contrast_key_unmapped": _unmapped(any(_of(e, IDENTITY) for e in read), keys),
+        **{
+            column: next((e["value"] for e in mapped if _of(e, vocabulary)), None)
+            for column, vocabulary in CONTRAST_VOCABULARIES.items()
+        },
+        "mapping_tools": _tools(
+            [e for e in mapped if _of(e, IDENTITY, *CONTRAST_VOCABULARIES.values())]
         ),
-        "mapping_tools": _tools(keys + sets),
-        "releases": [f"contrast_set {fit}" for fit in filter(None, map(_fit, sets))],
-        "terms": [
-            *(("contrast_key", k, None, _family(k, "contrast_key")) for k in key_ids),
-            *(
-                ("contrast_set", t, label, _family(t, "contrast_set"))
-                for t, label in set_labels.items()
-            ),
-        ],
     }
-    return columns, {"contrast_key": key_ids, "contrast_set": list(set_labels)}
+    return columns, {"contrast_key": keys}
+
+
+def _kind_facet(condition):
+    return [KIND_FACET + condition["kind"]] if condition["kind"] else []
+
+
+def _side_atoms(cells, side, kinds=True):
+    """The condition atoms, and with ``kinds`` the kinds (as `kind:<kind>`), of the
+    conditions on the cells of ``side`` (None for the held cells), lower-cased."""
+    return _unique(
+        facet.lower()
+        for cell in cells
+        if cell["sign"] == side
+        for condition in cell["conditions"]
+        for facet in (*condition["atoms"], *(_kind_facet(condition) if kinds else ()))
+    )
+
+
+def _context_atoms(tasks):
+    """The atoms true of every condition of ``tasks``, which the record writes on each task's
+    name, lower-cased."""
+    return _unique(
+        entry["value"].lower()
+        for task in tasks
+        for entry in _entries(task.get("name"))
+        if _of(entry, "condition_atom")
+    )
+
+
+def _facets(cells, context):
+    """The facets of a contrast: the atoms and kinds one side has and the other does not, and
+    the atoms it holds fixed (both sides' cells carry them, a held cell's conditions carry
+    them, or ``context`` has them), less any that is a difference. A kind both sides carry
+    says nothing of what is held: every contrast has one."""
+    positive, negative = (_side_atoms(cells, side) for side in SIDES)
+    only_positive = [f for f in positive if f not in negative]
+    only_negative = [f for f in negative if f not in positive]
+    atoms = {side: _side_atoms(cells, side, kinds=False) for side in SIDES}
+    shared = [f for f in atoms["positive"] if f in atoms["negative"]]
+    held = _unique([*shared, *_side_atoms(cells, None, kinds=False), *context])
+    return {
+        "contrast_positive_facets": only_positive or None,
+        "contrast_negative_facets": only_negative or None,
+        "contrast_held_facets": [
+            f for f in held if f not in only_positive and f not in only_negative
+        ]
+        or None,
+    }
 
 
 def _contrast_label(positive, negative):
@@ -506,10 +458,9 @@ class RecordDetails:
         self.regions = _by_id(record.get("regions"))
         self.coordinate_sets = {}
         for coordinate_set in record.get("coordinate_sets") or []:
-            if isinstance(coordinate_set, dict) and coordinate_set.get("analysis"):
-                self.coordinate_sets.setdefault(coordinate_set["analysis"], []).append(
-                    coordinate_set
-                )
+            if isinstance(coordinate_set, dict):
+                for local_id in coordinate_set.get("analyses") or []:
+                    self.coordinate_sets.setdefault(local_id, []).append(coordinate_set)
 
     def features(self, analysis, links, details):
         """``(columns, display)`` of ``analysis``, whose group links are ``links``: each
@@ -799,9 +750,12 @@ class _Record:
             for condition in task.get("conditions") or []
             if isinstance(condition, dict)
         }
-        self.levels = {}
+        self.regions = _by_id(record.get("regions"))
+        self.assessments = _by_id(record.get("assessments"))
+        self.terms, self.levels = {}, {}
         for model in record.get("model_estimations") or []:
             for term in (model or {}).get("terms") or []:
+                self.terms[term.get("local_id")] = term
                 for level in (term or {}).get("levels") or []:
                     key = (term.get("local_id"), reported_value((level or {}).get("level")))
                     self.levels[key] = level
@@ -844,16 +798,79 @@ class _Record:
             "is_meta_analysis": bool(META_ANALYSIS.search(blob)) if blob else None,
         }
 
-    def _factor_levels(self, effect):
-        """``{side: [(cell, its factor level)]}`` for the signed cells of ``effect``; a
-        level the model does not list is ``{}``."""
+    def _resolved(self, effect):
+        """``[(cell, its model term, its factor level)]`` for the cells of ``effect``; a term
+        or level the model does not list is ``{}``."""
+        return [
+            (
+                cell,
+                self.terms.get(cell.get("term")) or {},
+                self.levels.get((cell.get("term"), reported_value(cell.get("level")))) or {},
+            )
+            for cell in effect.get("cells") or []
+            if isinstance(cell, dict)
+        ]
+
+    @staticmethod
+    def _factor_levels(resolved):
+        """``{side: [(cell, its factor level)]}`` for the signed cells of ``resolved``."""
         sides = {side: [] for side in SIDES}
-        for cell in effect.get("cells") or []:
-            side = sides.get(reported_value((cell or {}).get("direction")))
+        for cell, _, level in resolved:
+            side = sides.get(reported_value(cell.get("direction")))
             if side is not None:
-                level = reported_value(cell.get("level"))
-                side.append((cell, self.levels.get((cell.get("term"), level)) or {}))
+                side.append((cell, level))
         return sides
+
+    def _condition(self, condition_id):
+        condition = self.conditions[condition_id]
+        mapped = _entries(condition.get("name"))
+        kinds = [e["value"] for e in mapped if _of(e, "condition_kind")]
+        return {
+            "name": reported_value(condition.get("name")),
+            "kind": kinds[0] if kinds else reported_value(condition.get("condition_kind")),
+            "atoms": _unique(e["value"] for e in mapped if _of(e, "condition_atom")),
+        }
+
+    def _cell(self, cell, term, level):
+        """One cell as its record states it: the side it entered, its term and level, and
+        what the level carries."""
+        direction = reported_value(cell.get("direction"))
+        continuous = reported_value(term.get("type")) == "continuous"
+        assessment = self.assessments.get(term.get("assessment")) or {}
+        return {
+            "sign": direction if direction in SIDES else None,
+            "term": reported_value(term.get("name")) or cell.get("term"),
+            "term_type": reported_value(term.get("type")),
+            "level": reported_value(cell.get("level")),
+            "label": reported_value(cell.get("label")),
+            "conditions": [
+                self._condition(i) for i in level.get("conditions") or [] if i in self.conditions
+            ],
+            "groups": [
+                {
+                    "name": reported_value(group.get("name")),
+                    "healthy": reported_value(group.get("is_healthy")),
+                    "medical_condition": _groups([group])[1]["medical_condition"],
+                }
+                for group in _linked(level.get("groups"), self.groups)
+            ],
+            "timepoints": [
+                reported_value(t.get("relation_to_intervention")) or reported_value(t.get("name"))
+                for t in _linked(level.get("timepoints"), self.timepoints)
+            ],
+            "arms": [
+                next(iter(_values(a.get("arm_kind"))), None) or reported_value(a.get("name"))
+                for a in _linked(level.get("arms"), self.arms)
+            ],
+            "regions": [
+                reported_value(r.get("name")) for r in _linked(level.get("regions"), self.regions)
+            ],
+            "covariate": (
+                reported_value(assessment.get("name")) or reported_value(term.get("name"))
+                if continuous
+                else None
+            ),
+        }
 
     def _sides(self, sides):
         """The names on each side of the contrast: each signed cell's label or level, and
@@ -896,7 +913,6 @@ class _Record:
             "coordinate_space": reported_value(analysis.get("coordinate_space")),
             "measure_type": reported_value(measure.get("type")),
             "measure_family": reported_value(measure.get("family")),
-            "effect_kind": reported_value(effect.get("kind")),
             "details_type": details.get("details_type"),
             "group_count": len(links) or None,
             "n": int(sum(counts)) if counts else None,
@@ -906,12 +922,15 @@ class _Record:
         row["name_text"] = _text([name]) if name else None
         display = {"name": name}
         tools, terms, releases = [], [], []
-        levels = self._factor_levels(effect)
+        task_records = [self.tasks.get(task_id) or {} for task_id in analysis.get("tasks") or []]
+        resolved = self._resolved(effect)
+        levels = self._factor_levels(resolved)
+        cells = [self._cell(*item) for item in resolved]
         for columns, shown in (
             _groups([self.groups.get(link.get("group")) or {} for link in links]),
-            _tasks([self.tasks.get(task_id) or {} for task_id in analysis.get("tasks") or []]),
+            _tasks(task_records),
             _contrast(*self._sides(levels)),
-            _contrast_terms(analysis.get("name")),
+            _contrast_entries(analysis.get("name")),
             *((self._carried(side, levels[side]), {}) for side in SIDES),
         ):
             tools += columns.pop("mapping_tools", [])
@@ -922,7 +941,8 @@ class _Record:
         columns, shown = self.details.features(analysis, links, details)
         row.update(columns)
         display.update(shown)
-        row.update(_side_facets(row["contrast_key_ids"]))
+        row.update(_facets(cells, _context_atoms(task_records)))
+        display["contrast_cells"] = cells
         row["mapping_tools"] = sorted(set(tools)) or None
         row["vocabulary_releases"] = sorted(set(releases)) or None
         # A side's groups' terms are mostly the analysis's groups' too.
@@ -932,44 +952,67 @@ class _Record:
 
 
 def _reversed(features):
-    """The features of the inverse half of a sign split: its contrast's sides swapped, and
-    its contrast keys and sets the other direction."""
-    positive, negative = features["display"]["contrast_sides"]
-    columns, display = _contrast(negative, positive)
+    """The features of the inverse half of a sign split: its contrast's sides and cells
+    swapped, its direction (and the direction in its key) the inverse."""
+    display = features["display"]
+    positive, negative = display["contrast_sides"]
+    columns, shown = _contrast(negative, positive)
     for name in features:
         if name.startswith("contrast_positive_"):
             other = "contrast_negative_" + name.removeprefix("contrast_positive_")
             columns[name], columns[other] = features[other], features[name]
-    for field in DIRECTIONAL_FIELDS:
-        flipped = [_flip(term) for term in features[f"{field}_ids"] or []]
-        read = features[f"{field}_unmapped"] is not None
-        columns.update(_contrast_columns(field, flipped, read))
-        display[field] = flipped
-    terms = [
-        (field, _flip(term), _flip_label(label), parent)
-        if field in DIRECTIONAL_FIELDS
-        else (field, term, label, parent)
-        for field, term, label, parent in features["terms"]
+    direction = features["contrast_direction"]
+    if direction is not None:
+        columns["contrast_direction"] = DIRECTIONS[direction]
+    keys = [
+        f"{key.rpartition('|')[0]}|{DIRECTIONS[key.rpartition('|')[2]]}"
+        for key in features["contrast_key_ids"] or []
     ]
-    return {**features, **columns, "terms": terms, "display": {**features["display"], **display}}
+    columns["contrast_key_ids"] = keys or None
+    shown["contrast_key"] = keys
+    shown["contrast_cells"] = [
+        {**cell, "sign": {"positive": "negative", "negative": "positive"}.get(cell["sign"])}
+        for cell in display["contrast_cells"]
+    ]
+    return {**features, **columns, "display": {**display, **shown}}
 
 
-def record_features(record):
-    """``{key: features}`` for every analysis of ``record`` naming a parse key.
-
-    Two entries naming one key (a sign split the extractor described twice) keep the
-    last, as the ingester's analysis results do.
-    """
+def record_features(record, revisions=()):
+    """``{(key, record analysis id): features}`` for every analysis listed under every key
+    `record_analyses_by_key` gives ``record`` through ``revisions``, the revisions since the
+    parse the record read. An analysis listed under several keys has one features object."""
     lookups = _Record(record)
-    return {
-        record_analysis_key(analysis): lookups.features(analysis)
-        for analysis in record.get("analyses") or []
-        if isinstance(analysis, dict) and record_analysis_key(analysis)
-    }
+    by_analysis = {}
+    out = {}
+    for key, analyses in record_analyses_by_key(record, revisions).items():
+        for analysis in analyses:
+            local_id = analysis["local_id"]
+            if local_id not in by_analysis:
+                by_analysis[local_id] = lookups.features(analysis)
+            out[key, local_id] = by_analysis[local_id]
+    return out
+
+
+class LatestRecord(NamedTuple):
+    """A paper's latest stored record, its config and the parse it read."""
+
+    config_id: str | None
+    record: dict | None
+    parse_id: str | None
+
+
+NO_RECORD = LatestRecord(None, None, None)
+
+
+def _parse_read(inputs):
+    return next(
+        (i["fingerprint"] for i in inputs or [] if i.get("artifact_kind") == "coordinate_parse"),
+        None,
+    )
 
 
 def latest_records(base_study_ids):
-    """Each paper's latest stored record, as ``{base_study_id: (config_id, record)}``.
+    """Each paper's latest stored record, as ``{base_study_id: LatestRecord}``.
 
     Latest by execution date (the record's extraction date, else its upload), then by when
     it was stored.
@@ -979,6 +1022,7 @@ def latest_records(base_study_ids):
             PipelineStudyResult.base_study_id,
             PipelineStudyResult.config_id,
             PipelineStudyResult.result_data,
+            PipelineStudyResult.file_inputs,
         )
         .join(PipelineConfig, PipelineConfig.id == PipelineStudyResult.config_id)
         .where(
@@ -993,22 +1037,25 @@ def latest_records(base_study_ids):
         )
         .ext(distinct_on(PipelineStudyResult.base_study_id))
     )
-    return {base_study_id: (config_id, record) for base_study_id, config_id, record in rows}
+    return {
+        base_study_id: LatestRecord(config_id, record, _parse_read(inputs))
+        for base_study_id, config_id, record, inputs in rows
+    }
 
 
 #: The prefixes of the medical-condition columns: the analysis's groups', and each side's.
 MEDICAL_CONDITION_PREFIXES = ("", *(f"contrast_{side}_" for side in SIDES))
 
 
-def with_ancestors(by_key):
-    """``by_key``'s features with the loaded releases' reading of their medical-condition
-    ids (the analysis's and each side's): their ancestors (and the role ids' ancestors),
-    their synonyms in the text, their nearest parents in the terms, and the releases those
-    came from. An id no loaded release has is its own ancestry."""
+def with_ancestors(rows):
+    """``rows``' features (each object once) with the loaded releases' reading of their
+    medical-condition ids (the analysis's and each side's): their ancestors (and the role
+    ids' ancestors), their synonyms in the text, their nearest parents in the terms, and the
+    releases those came from. An id no loaded release has is its own ancestry."""
     lineages = concept_lineages(
         {
             i
-            for row in by_key.values()
+            for row in rows
             for prefix in MEDICAL_CONDITION_PREFIXES
             for i in row[f"{prefix}medical_condition_ids"] or []
         }
@@ -1017,7 +1064,7 @@ def with_ancestors(by_key):
     def ancestry(i):
         return lineages[i].ancestors if i in lineages else [i]
 
-    for row in by_key.values():
+    for row in rows:
         releases = set()
         for prefix in MEDICAL_CONDITION_PREFIXES:
             ids = row[f"{prefix}medical_condition_ids"] or []
@@ -1043,27 +1090,36 @@ def with_ancestors(by_key):
             else (field, term, label, parent)
             for field, term, label, parent in row["terms"]
         ]
-    return by_key
+    return rows
 
 
 def sync_analysis_features(base_study_id, study_id, latest=None):
     """Rewrite ``base_study_id``'s rows for the analyses of its current Study ``study_id``.
 
-    One row (and display row) per analysis whose key the latest record describes, and per
-    inverse half of a sign split whose original it describes (the original's features,
-    sides swapped, as the ingester negates its conditions); every other row of the paper
-    (an analysis moved to history, or one the latest record no longer names) is deleted.
+    One row (and display row) per record analysis of each analysis whose key the latest
+    record describes or a revision since its parse made from one it describes
+    (`record_features`), and per record analysis of the original of each inverse half of a
+    sign split (its features, sides swapped, as the ingester negates its conditions); every
+    other row of the paper (an analysis moved to history, or one the latest record no longer
+    names) is deleted.
     ``latest`` is the paper's `latest_records` entry, when the caller has it. Returns the
-    rows written.
+    analyses written.
     """
     # One writer per paper at a time: a backfill and the outbox workers both rewrite rows.
     db.session.execute(
         sa.select(BaseStudy.id).where(BaseStudy.id == base_study_id).with_for_update()
     )
     if latest is None:
-        latest = latest_records([base_study_id]).get(base_study_id, (None, None))
-    config_id, record = latest
-    by_key = with_ancestors(record_features(record)) if record else {}
+        latest = latest_records([base_study_id]).get(base_study_id, NO_RECORD)
+    config_id, record, parse_id = latest
+    by_key = {}
+    if record:
+        current = db.session.scalar(sa.select(Study.source_id).where(Study.id == study_id))
+        revisions = revisions_since(db.session, base_study_id, parse_id, current)
+        found = record_features(record, revisions)
+        with_ancestors(list({id(row): row for row in found.values()}.values()))
+        for (key, local_id), features in found.items():
+            by_key.setdefault(key, {})[local_id] = features
     analyses = db.session.execute(
         sa.select(Analysis.id, Analysis.source_id, Analysis.metadata_).where(
             Analysis.study_id == study_id
@@ -1073,37 +1129,43 @@ def sync_analysis_features(base_study_id, study_id, latest=None):
     for analysis_id, key, metadata in analyses:
         split = split_of(metadata)
         if key in by_key:
-            features = by_key[key]
+            described = by_key[key]
         elif split.get("half") == "inverse" and split.get("original_analysis") in by_key:
-            features = _reversed(by_key[split["original_analysis"]])
+            described = {
+                local_id: _reversed(features)
+                for local_id, features in by_key[split["original_analysis"]].items()
+            }
         else:
             continue
-        features = dict(features)
-        display = features.pop("display")
-        displays.append(
-            {
-                "analysis_id": analysis_id,
-                "display": display,
-                "features": orjson.dumps(features_of(features, display)).decode(),
-            }
-        )
-        for field, term, label, parent in features.pop("terms"):
-            known = terms.get((field, term), {})
-            terms[(field, term)] = {
-                "field": field,
-                "term": term,
-                "label": label or known.get("label"),
-                "parent": parent or known.get("parent"),
-            }
-        rows.append(
-            {
-                "analysis_id": analysis_id,
-                "study_id": study_id,
-                "base_study_id": base_study_id,
-                "config_id": config_id,
-                **features,
-            }
-        )
+        for local_id, features in described.items():
+            features = dict(features)
+            display = features.pop("display")
+            displays.append(
+                {
+                    "analysis_id": analysis_id,
+                    "record_analysis_id": local_id,
+                    "display": display,
+                    "features": orjson.dumps(features_of(features, display)).decode(),
+                }
+            )
+            for field, term, label, parent in features.pop("terms"):
+                known = terms.get((field, term), {})
+                terms[(field, term)] = {
+                    "field": field,
+                    "term": term,
+                    "label": label or known.get("label"),
+                    "parent": parent or known.get("parent"),
+                }
+            rows.append(
+                {
+                    "analysis_id": analysis_id,
+                    "record_analysis_id": local_id,
+                    "study_id": study_id,
+                    "base_study_id": base_study_id,
+                    "config_id": config_id,
+                    **features,
+                }
+            )
     db.session.execute(
         sa.delete(AnalysisFeature).where(AnalysisFeature.base_study_id == base_study_id)
     )
@@ -1124,7 +1186,7 @@ def sync_analysis_features(base_study_id, study_id, latest=None):
                 },
             )
         )
-    return len(rows)
+    return len({row["analysis_id"] for row in rows})
 
 
 def backfill_analysis_features(base_study_id=None, batch_size=200):
@@ -1148,7 +1210,7 @@ def backfill_analysis_features(base_study_id=None, batch_size=200):
         latest = latest_records([paper_id for paper_id, _ in batch])
         for paper_id, study_id in batch:
             summary["analyses"] += sync_analysis_features(
-                paper_id, study_id, latest.get(paper_id, (None, None))
+                paper_id, study_id, latest.get(paper_id, NO_RECORD)
             )
             summary["papers"] += 1
         db.session.commit()

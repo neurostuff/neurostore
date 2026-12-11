@@ -1691,7 +1691,7 @@ def _trigram_index(column):
 
 
 #: The features read from normalizer entries, by column prefix.
-NORMALIZED_FEATURES = ("medical_condition", "task", "contrast_key", "contrast_set")
+NORMALIZED_FEATURES = ("medical_condition", "task")
 #: The array columns each side of a contrast has, `contrast_<side>_<column>`, all GIN-indexed.
 CONTRAST_SIDE_ARRAYS = (
     "medical_condition_ids",
@@ -1750,7 +1750,8 @@ _DetailColumns = type(
 
 
 class AnalysisFeature(_DetailColumns, db.Model):
-    """What the latest extraction record says about one current pipeline analysis.
+    """What the latest extraction record says of one record analysis, for each current
+    pipeline analysis its coordinate sets belong to.
 
     The query surface over records (`neurostore.analysis_query`): the record's local-id
     references (measure, groups, tasks, cells) resolved once, at ingest, into columns.
@@ -1770,6 +1771,8 @@ class AnalysisFeature(_DetailColumns, db.Model):
         _gin_index("medical_condition_role_ancestor_ids"),
         _gin_index("arm_kinds"),
         _gin_index("species"),
+        _gin_index("contrast_key_ids"),
+        _gin_index("contrast_held_facets"),
         *(_detail_index(feature) for feature in DETAIL_FEATURES),
         *(
             _gin_index(f"contrast_{side}_{column}")
@@ -1792,6 +1795,9 @@ class AnalysisFeature(_DetailColumns, db.Model):
     analysis_id = db.Column(
         db.Text, db.ForeignKey("analyses.id", ondelete="CASCADE"), primary_key=True
     )
+    #: The record analysis's `local_id`: an analysis its coordinate sets share with other
+    #: record analyses has a row for each.
+    record_analysis_id = db.Column(db.Text, primary_key=True)
     study_id = db.Column(
         db.Text, db.ForeignKey("studies.id", ondelete="CASCADE"), index=True, nullable=False
     )
@@ -1810,7 +1816,6 @@ class AnalysisFeature(_DetailColumns, db.Model):
     coordinate_space = db.Column(db.Text)
     measure_type = db.Column(db.Text, index=True)
     measure_family = db.Column(db.Text, index=True)
-    effect_kind = db.Column(db.Text, index=True)
     details_type = db.Column(db.Text, index=True)
     group_count = db.Column(db.Integer)
     #: The summed `AnalysisGroup.n` of the analysis's groups.
@@ -1846,8 +1851,8 @@ class AnalysisFeature(_DetailColumns, db.Model):
     contrast_positive = db.Column(db.Text)
     contrast_negative = db.Column(db.Text)
     # Each side, from the groups, timepoints and arms its cells' factor levels carry, and
-    # the facets its contrast keys put on it: the analysis-wide columns of the same names,
-    # over that side's groups.
+    # the condition atoms and kinds only it carries: the analysis-wide columns of the same
+    # names, over that side's groups.
     contrast_positive_has_patients = db.Column(db.Boolean)
     contrast_positive_has_healthy = db.Column(db.Boolean)
     contrast_positive_medical_condition_ids = db.Column(ARRAY(db.Text))
@@ -1858,8 +1863,8 @@ class AnalysisFeature(_DetailColumns, db.Model):
     contrast_positive_timepoints = db.Column(ARRAY(db.Text))
     #: The arms' `arm_kind`, lower-cased.
     contrast_positive_arm_kinds = db.Column(ARRAY(db.Text))
-    #: Lower-cased: the keys' `name:value` atoms and `~wording` tokens on this side, and a
-    #: baseline's kinds (`fixation`).
+    #: Lower-cased: the condition atoms (`axis:value`) and kinds (`kind:rest`) the cells on
+    #: this side carry and the other side's do not.
     contrast_positive_facets = db.Column(ARRAY(db.Text))
     contrast_negative_has_patients = db.Column(db.Boolean)
     contrast_negative_has_healthy = db.Column(db.Boolean)
@@ -1870,21 +1875,25 @@ class AnalysisFeature(_DetailColumns, db.Model):
     contrast_negative_timepoints = db.Column(ARRAY(db.Text))
     contrast_negative_arm_kinds = db.Column(ARRAY(db.Text))
     contrast_negative_facets = db.Column(ARRAY(db.Text))
-    #: The directional contrast keys and sets a normalizer placed the analysis in, under
-    #: their task family.
+    #: What the contrast holds fixed: the atoms and kinds both sides' cells carry, those of
+    #: its held cells' conditions and those its tasks hold across their conditions, less any
+    #: that is a difference.
+    contrast_held_facets = db.Column(ARRAY(db.Text))
+    #: What the record's normalizer says of the contrast (study_schema's `contrast_identity`,
+    #: `contrast_kind`, `contrast_baseline_type`, `contrast_direction`).
+    #: The key has no hierarchy, so no ancestors.
     contrast_key_ids = db.Column(ARRAY(db.Text))
-    contrast_key_ancestor_ids = db.Column(ARRAY(db.Text))
     contrast_key_unmapped = db.Column(db.Boolean, index=True)
-    contrast_set_ids = db.Column(ARRAY(db.Text))
-    contrast_set_ancestor_ids = db.Column(ARRAY(db.Text))
-    contrast_set_unmapped = db.Column(db.Boolean, index=True)
+    contrast_kind = db.Column(db.Text, index=True)
+    contrast_baseline_type = db.Column(db.Text, index=True)
+    contrast_direction = db.Column(db.Text, index=True)
     #: The analysis's name as the record gives it.
     name_text = db.Column(db.Text)
     #: The `mapping_tool` (normalizer and its version or fit) of every entry the ids came
     #: from, which names the rows a new fit leaves stale.
     mapping_tools = db.Column(ARRAY(db.Text))
-    #: The vocabulary releases its ids resolve against ("contrast_set fit-ed5ac7b08c20",
-    #: "mondo 2026-09-01"): its contrast sets' fit and its ancestors' loaded release.
+    #: The vocabulary releases its ids resolve against ("mondo 2026-09-01"): its ancestors'
+    #: loaded release.
     vocabulary_releases = db.Column(ARRAY(db.Text))
 
     allocation = db.Column(db.Text, index=True)
@@ -1980,11 +1989,16 @@ class AnalysisFeatureDisplay(db.Model):
 
     __tablename__ = "analysis_feature_displays"
 
-    analysis_id = db.Column(
-        db.Text,
-        db.ForeignKey("analysis_features.analysis_id", ondelete="CASCADE"),
-        primary_key=True,
+    __table_args__ = (
+        db.ForeignKeyConstraint(
+            ["analysis_id", "record_analysis_id"],
+            ["analysis_features.analysis_id", "analysis_features.record_analysis_id"],
+            ondelete="CASCADE",
+        ),
     )
+
+    analysis_id = db.Column(db.Text, primary_key=True)
+    record_analysis_id = db.Column(db.Text, primary_key=True)
     display = db.Column(JSONB, nullable=False)
     #: The result's features, JSON text written with the row
     #: (`neurostore.analysis_query.features_of`); a listing passes it through.

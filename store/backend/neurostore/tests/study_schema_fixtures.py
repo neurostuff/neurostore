@@ -140,28 +140,50 @@ def extracted(value):
     }
 
 
+#: Where `record_analysis` holds the parse key its analysis is listed under, until `record`
+#: lists it in that key's coordinate set.
+KEY = "_key"
+
+
 def record_analysis(local_id, key, name):
+    """An analysis that `record` lists in the coordinate set of parse key ``key``."""
     analysis = minimal(defs["Analysis"])
     analysis.update(
         local_id=local_id,
         name=extracted(name),
         definition=extracted(f"{name}, as defined"),
-        source_table_analysis=extracted(key),
     )
+    analysis[KEY] = key
     return analysis
 
 
 def record(analyses, coordinate_sets=(), local_id="study-1"):
+    """A record of ``analyses``, with a coordinate set for each ``coordinate_sets`` key and
+    each key an analysis was made with (`record_analysis`), listing those analyses."""
+    sets = {}
+
+    def coordinate_set(key):
+        return sets.setdefault(
+            key, {"local_id": key, "role": extracted("result"), "analyses": []}
+        )
+
+    for key in coordinate_sets:
+        coordinate_set(key)
+    listed = []
+    for analysis in analyses:
+        analysis = dict(analysis)
+        key = analysis.pop(KEY, None)
+        if key:
+            coordinate_set(key)["analyses"].append(analysis["local_id"])
+        listed.append(analysis)
     document = minimal(load("extraction-record"))
     document.update(
         local_id=local_id,
         extraction_metadata={"extractor_model": "gpt-6.1-sol", "extractor_version": "1.0.0"},
-        analyses=list(analyses),
+        analyses=listed,
     )
-    if coordinate_sets:
-        document["coordinate_sets"] = [
-            {"local_id": key, "role": extracted("result")} for key in coordinate_sets
-        ]
+    if sets:
+        document["coordinate_sets"] = list(sets.values())
     return document
 
 

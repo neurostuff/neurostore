@@ -252,8 +252,8 @@ def test_release_annotates_each_analysis_with_its_features(app, session, tmp_pat
         "MONDO:0002025",
     ]
     assert schizophrenia[22]["medical_condition"] == ["schizophrenia", "bipolar disorder"]
-    assert schizophrenia[29]["contrast_set"] == ["working_memory#1:reversed"]
-    assert schizophrenia[22]["contrast_set"] is None
+    assert schizophrenia[29]["contrast_kind"] == "group_by_condition"
+    assert schizophrenia[22]["contrast_kind"] == "group_by_condition"
     for note in schizophrenia.values():
         assert note["task_ids"] == ["hedtsk_n_back"]
         assert note["task:hedtsk_n_back"] is True
@@ -268,6 +268,8 @@ def test_release_annotates_each_analysis_with_its_features(app, session, tmp_pat
         None,
         True,
     )
+    # Its one analysis has two record analyses, whose differing contrasts are joined.
+    assert conduct["contrast"] == "SWM > vigilance, vigilance > SWM"
     for note in notes[papers["6SKTGteXbbBs"]]:
         assert note["task_family:reward_and_value_choice"] is True
         assert note["task_family:working_memory_span"] is None
@@ -317,10 +319,12 @@ def test_release_annotates_each_analysis_with_its_features(app, session, tmp_pat
     assert again["changed_base_study_ids"] == []
 
     # A changed feature refreshes that study alone, in the database and the archive.
-    conduct_feature = AnalysisFeature.query.filter_by(
-        base_study_id=papers["AhxosLhYA5YG"]
-    ).one()
-    conduct_feature.n = 73
+    # Its one analysis has a row for each of the two record analyses its set lists.
+    conduct_rows = AnalysisFeature.query.filter_by(base_study_id=papers["AhxosLhYA5YG"]).all()
+    assert len(conduct_rows) == 2
+    for row in conduct_rows:
+        row.n = 73
+    conduct_feature = conduct_rows[0]
     session.commit()
     third = build_neurostore_studyset_release(settings=app.config, nightly=True)["written"][0]
     assert third["changed_base_study_ids"] == [papers["AhxosLhYA5YG"]]

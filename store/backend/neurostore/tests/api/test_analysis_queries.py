@@ -125,14 +125,17 @@ async def test_an_unmapped_analysis_needs_text_to_match_under_when_unmapped_text
     assert _matched_by(included, "medical_condition") == ["unmapped"]
 
 
+WM_KEY = "v3|group_by_condition|activation|hedtsk_n_back|active_condition|"
+
+
 async def test_an_unmapped_contrast_key_is_excluded_unless_included(auth_client, session):
     af.upload(SCHIZOPHRENIA, af.unmap_names(af.record(SCHIZOPHRENIA), "schizophrenia > BDp"))
     db.session.commit()
 
-    bare = await _query(auth_client, {"contrast": {"key": "working_memory_span"}})
+    bare = await _query(auth_client, {"contrast": {"key": WM_KEY + "patients>controls"}})
     included = await _query(
         auth_client,
-        {"contrast": {"key": {"ids": "working_memory_span", "when_unmapped": "include"}}},
+        {"contrast": {"key": {"ids": WM_KEY + "patients>controls", "when_unmapped": "include"}}},
     )
 
     assert _names(bare) == ["schizophrenia > control"]
@@ -141,37 +144,35 @@ async def test_an_unmapped_contrast_key_is_excluded_unless_included(auth_client,
     assert _matched_by(included, "contrast.key") == ["id", "unmapped"]
 
 
-async def test_an_id_matches_its_descendants_unless_told_not_to(auth_client, papers):
-    family = await _query(auth_client, {"contrast": {"set": "working_memory"}})
-    exact = await _query(
-        auth_client, {"contrast": {"set": {"ids": ["working_memory"], "descendants": False}}}
-    )
+async def test_a_task_id_matches_its_family_unless_told_not_to_and_a_key_has_no_family(
+    auth_client, papers
+):
     task_family = await _query(auth_client, {"task": {"ids": ["working_memory_span"]}})
     task_exact = await _query(
         auth_client, {"task": {"ids": ["working_memory_span"], "descendants": False}}
     )
-    key_family = await _query(auth_client, {"contrast": {"key": "reward_and_value_choice"}})
+    # A contrast key is matched whole: its task is not a parent of it.
+    key_part = await _query(auth_client, {"contrast": {"key": "hedtsk_n_back"}})
 
-    assert _names(family) == ["schizophrenia > control"]
-    assert _rows(exact) == []
     assert _papers(task_family, papers) == [CONDUCT, SCHIZOPHRENIA]
     assert _rows(task_exact) == []
-    assert _papers(key_family, papers) == [NICOTINE]
+    assert _rows(key_part) == []
 
 
-async def test_keys_and_sets_are_directional_terms(auth_client, papers):
-    as_stated = await _query(auth_client, {"contrast": {"set": "working_memory#1:reversed"}})
-    the_set_s_way = await _query(auth_client, {"contrast": {"set": "working_memory#1"}})
+async def test_a_key_names_its_direction_and_the_other_direction_is_another_key(
+    auth_client, papers
+):
+    as_stated = await _query(auth_client, {"contrast": {"key": WM_KEY + "patients>controls"}})
+    other_way = await _query(auth_client, {"contrast": {"key": WM_KEY + "controls>patients"}})
     either = await _query(
-        auth_client, {"contrast": {"set": ["working_memory#1", "working_memory#1:reversed"]}}
+        auth_client,
+        {"contrast": {"key": [WM_KEY + "patients>controls", WM_KEY + "controls>patients"]}},
     )
-    reversed_key = await _query(
-        auth_client, {"contrast": {"key": "working_memory_span|load:2|vs:load:0:reversed"}}
-    )
+    undirected = await _query(auth_client, {"contrast": {"key": WM_KEY + "none"}})
 
     assert _names(as_stated) == _names(either) == ["schizophrenia > control"]
-    assert _rows(the_set_s_way) == []
-    assert _rows(reversed_key) == []
+    assert _rows(other_way) == []
+    assert _names(undirected) == ["schizophrenia > BDp"]
 
 
 async def test_the_analysis_name_is_text(auth_client, papers):
@@ -245,8 +246,9 @@ async def test_invalid_queries_are_refused(auth_client, papers):
         "INVALID_VALUE"
     ]
     await _query(auth_client, {"or": [{"medical_condition": "schizophrenia"}]}, status=400)
-    # contrast.set has ids only, and a normalized criterion needs something to match.
-    await _query(auth_client, {"contrast": {"set": {"text": "2-back"}}}, status=400)
+    # contrast.key has ids only, and a normalized criterion needs something to match.
+    await _query(auth_client, {"contrast": {"key": {"text": "2-back"}}}, status=400)
+    await _query(auth_client, {"contrast": {"set": "working_memory#1"}}, status=400)
     await _query(auth_client, {"task": {"when_unmapped": "text"}}, status=400)
     await _query(auth_client, {"task": {"text": "n-back", "when_unmapped": "x"}}, status=400)
     await _query(auth_client, {"contrast": {"positive": {"bogus": True}}}, status=400)
@@ -274,20 +276,20 @@ async def test_criteria_combine_with_and_and_any_all_none(auth_client, papers):
     assert _names(both) == _names(both_ids) == ["schizophrenia > BDp"]
 
 
-async def test_contrast_sides_and_sets(auth_client, papers):
+async def test_contrast_sides_and_kind(auth_client, papers):
     load = await _query(auth_client, {"contrast": {"positive": "2-back", "negative": "0-back"}})
     reversed_ = await _query(auth_client, {"contrast": {"positive": "0-back"}})
-    by_set = await _query(auth_client, {"contrast": {"set": "working_memory#1:reversed"}})
-    by_key = await _query(
-        auth_client, {"contrast": {"key": "working_memory_span|load:2|vs:load:0"}}
-    )
+    by_kind = await _query(auth_client, {"contrast": {"kind": "group_by_condition"}})
+    by_direction = await _query(auth_client, {"contrast": {"direction": "patients>controls"}})
     between = await _query(auth_client, {"contrast": {"groups": "between"}})
     within = await _query(auth_client, {"contrast": {"groups": "within"}})
 
     assert _papers(load, papers) == [SCHIZOPHRENIA]
     assert _rows(reversed_) == []
-    assert _names(by_set) == ["schizophrenia > control"]
-    assert _names(by_key) == ["schizophrenia > BDp", "schizophrenia > control"]
+    assert _names(by_kind) == ["Group difference: immediate–delayed", "schizophrenia > BDp",
+                               "schizophrenia > control"]
+    assert _names(by_direction) == ["Group difference: immediate–delayed",
+                                    "schizophrenia > control"]
     assert _papers(between, papers) == [NICOTINE, SCHIZOPHRENIA]
     assert _papers(within, papers) == [CONDUCT]
 
@@ -333,7 +335,7 @@ async def test_a_side_s_groups_say_which_cohort_is_on_it(auth_client, side_paper
         "contrast.negative.has_patients",
         "contrast.negative.has_healthy",
     ]
-    features = next(
+    (features,) = next(
         r["features"]
         for r in _rows(patients_first)
         if r["name"] == "Group differences between MDD and HCs"
@@ -393,15 +395,22 @@ async def test_a_side_s_timepoints_arms_and_facets(auth_client, side_papers):
         auth_client,
         {"contrast": {"positive": {"facet": "load:2"}, "negative": {"facet": "load:0"}}},
     )
-    against_a_control_state = await _query(
-        auth_client, {"contrast": {"negative": {"facet": {"any": ["control_state", "rest"]}}}}
+    # A kind is on a side or on neither: it is never held. The conduct-disorder paper's
+    # "+/- SWM (+)" puts a task state against a control state, and its other analysis in the
+    # same coordinate set does not; one matching row is enough.
+    task_state_on_a_side = await _query(
+        auth_client, {"contrast": {"positive": {"facet": "kind:task_state"}}}
+    )
+    both_task_states = await _query(
+        auth_client, {"contrast": {"held": {"facet": "kind:task_state"}}}
     )
 
     assert _names(treated_after) == ["Positive FC"]
     assert _papers(after, side_papers) == sorted([DEPRESSION, SOCIAL_ANXIETY])
     assert _names(reappraisal) == ["Inverse FC", "Positive FC"]
     assert _papers(high_load, side_papers) == [SCHIZOPHRENIA]
-    assert _papers(against_a_control_state, side_papers) == [CONDUCT]
+    assert _papers(task_state_on_a_side, side_papers) == [CONDUCT]
+    assert _rows(both_task_states) == []
 
 
 async def test_what_an_analysis_links_to_is_queryable(auth_client, side_papers):
@@ -468,12 +477,19 @@ async def test_a_side_s_text_is_shorthand_for_its_name(auth_client, papers):
 
 
 async def test_terms_list_each_side_s_facets(auth_client, papers):
-    resp = await auth_client.get("/api/analysis-terms/?field=contrast_negative_facet")
+    negative = await auth_client.get("/api/analysis-terms/?field=contrast_negative_facet")
+    held = await auth_client.get("/api/analysis-terms/?field=contrast_held_facet")
 
-    assert resp.status_code == 200, resp.json()
-    by_value = {row["value"]: row for row in resp.json()["results"]}
+    assert negative.status_code == held.status_code == 200, negative.json()
+    by_value = {row["value"]: row for row in negative.json()["results"]}
     assert (by_value["load:0"]["analyses"], by_value["load:0"]["base_studies"]) == (2, 1)
-    assert by_value["control_state"]["base_studies"] == 1
+    # Only the conduct-disorder paper's analysis has a task state against a control state
+    # (vigilance above SWM); in every other comparison both conditions are task states, so
+    # the kind is on neither side alone, and is not held either.
+    task_state = by_value["kind:task_state"]
+    assert (task_state["analyses"], task_state["base_studies"]) == (1, 1)
+    # These records state no atoms for a contrast to hold.
+    assert held.json()["results"] == []
 
 
 async def test_when_silent_decides_the_analyses_a_record_says_nothing_about(
@@ -567,7 +583,8 @@ async def test_none_excludes_a_silent_record_unless_it_says_include(auth_client,
 
     assert _rows(strict) == []
     assert strict["funnel"][0]["silent"] == 1
-    assert [r["name"] for r in _rows(lenient)] == ["+/- SWM (−)"]
+    # The set's two record analyses are one analysis, named by the first of them.
+    assert [r["name"] for r in _rows(lenient)] == ["+/- SWM (+)"]
     assert _rows(lenient)[0]["matched_by"] == {"medical_condition": "silent"}
 
 
@@ -718,32 +735,43 @@ async def test_features_have_the_query_s_shape_and_name_their_extraction(
     from neurostore.models import Analysis, AnalysisFeature, AnalysisFeatureDisplay
 
     every = await _query(auth_client, {})
-    rows = {row.analysis_id: row for row in AnalysisFeature.query}
+    rows = {}
+    for row in AnalysisFeature.query.order_by(
+        AnalysisFeature.analysis_id, AnalysisFeature.record_analysis_id
+    ):
+        rows.setdefault(row.analysis_id, []).append(row)
     analyses = {row.id: row for row in Analysis.query}
-    displays = {row.analysis_id: row.display for row in AnalysisFeatureDisplay.query}
+    displays = {
+        (row.analysis_id, row.record_analysis_id): row.display
+        for row in AnalysisFeatureDisplay.query
+    }
 
     assert len(_rows(every)) == len(rows)
     for r in _rows(every):
-        row, display = rows[r["analysis"]], displays[r["analysis"]]
         analysis = analyses[r["analysis"]]
-        assert (r["config_id"], r["updated_at"]) == (row.config_id, row.updated_at.isoformat())
+        assert r["config_id"] == rows[r["analysis"]][0].config_id
+        assert r["updated_at"] == max(row.updated_at for row in rows[r["analysis"]]).isoformat()
         assert (r["role"], r["has_coordinates"]) == (analysis.role, analysis.has_coordinates)
-        for item in analysis_query.SHOWN:
-            if item.display is not None:
-                expected = _at(display, [k for k in item.display if isinstance(k, str)])
-                index = [k for k in item.display if isinstance(k, int)]
-                if index and expected:
-                    expected = expected[index[0]]
-            elif item.groups:
-                n = row.group_count
-                expected = None if n is None else ("between" if n > 1 else "within")
-            else:
-                expected = getattr(row, item.column.key)
-            # Silent items are left out.
-            assert _at(r["features"], item.keys) == (
-                None if expected in (None, []) else expected
-            ), item.keys
-    patients = next(
+        # One item for each record analysis the analysis has a row for.
+        assert len(r["features"]) == len(rows[r["analysis"]])
+        for row, features in zip(rows[r["analysis"]], r["features"]):
+            display = displays[row.analysis_id, row.record_analysis_id]
+            for item in analysis_query.SHOWN:
+                if item.display is not None:
+                    expected = _at(display, [k for k in item.display if isinstance(k, str)])
+                    index = [k for k in item.display if isinstance(k, int)]
+                    if index and expected:
+                        expected = expected[index[0]]
+                elif item.groups:
+                    n = row.group_count
+                    expected = None if n is None else ("between" if n > 1 else "within")
+                else:
+                    expected = getattr(row, item.column.key)
+                # Silent items are left out.
+                assert _at(features, item.keys) == (
+                    None if expected in (None, []) else expected
+                ), item.keys
+    (patients,) = next(
         r["features"] for r in _rows(every) if r["name"] == "Group differences between MDD and HCs"
     )
     assert patients["acquisitions"]["device"] == ["Siemens Prisma"]
@@ -780,7 +808,11 @@ def _paths(schema, schemas, prefix=()):
     """Every leaf property path of ``schema``, through refs, oneOf objects and nesting."""
     if "$ref" in schema:
         name = schema["$ref"].rsplit("/", 1)[-1]
-        if name in ("analysis-query-contrast-side", "analysis-features"):
+        if name in (
+            "analysis-query-contrast-side",
+            "analysis-query-contrast-held",
+            "analysis-features",
+        ):
             return _paths(schemas[name], schemas, prefix)
         return {prefix}
     for option in schema.get("oneOf", []):
@@ -943,13 +975,12 @@ async def test_terms_list_values_with_counts(auth_client, papers):
         },
     ]
     assert [r["value"] for r in found.json()["results"]] == ["hedtsk_n_back"]
-    sets = await auth_client.get("/api/analysis-terms/?field=contrast_set&search=back")
-    assert [(r["value"], r["label"], r["parent"]) for r in sets.json()["results"]] == [
-        ("working_memory#1:reversed", "0-back > 2-back", "working_memory")
-    ]
+    sets = await auth_client.get("/api/analysis-terms/?field=contrast_set")
+    assert sets.status_code == 400
     families = await auth_client.get("/api/analysis-terms/?field=task_family")
     under = await auth_client.get("/api/analysis-terms/?field=task&parent=working_memory_span")
-    keys = await auth_client.get("/api/analysis-terms/?field=contrast_key&search=load")
+    keys = await auth_client.get("/api/analysis-terms/?field=contrast_key&search=n_back")
+    kinds = await auth_client.get("/api/analysis-terms/?field=contrast_kind")
     assert [(r["value"], r["children"]) for r in families.json()["results"]] == [
         ("working_memory_span", ["hedtsk_n_back", "tct_self_ordered_search"]),
         ("reward_and_value_choice", ["hedtsk_monetary_incentive_delay"]),
@@ -958,8 +989,15 @@ async def test_terms_list_values_with_counts(auth_client, papers):
         "hedtsk_n_back",
         "tct_self_ordered_search",
     ]
-    assert [(r["value"], r["analyses"]) for r in keys.json()["results"]] == [
-        ("working_memory_span|load:2|vs:load:0", 2)
+    # A key has no label, parent or children.
+    found = keys.json()["results"]
+    assert [(r["value"], r["label"], r["parent"], r["analyses"]) for r in found] == [
+        (WM_KEY + "none", WM_KEY + "none", None, 1),
+        (WM_KEY + "patients>controls", WM_KEY + "patients>controls", None, 1),
+    ]
+    assert [(r["value"], r["analyses"]) for r in kinds.json()["results"]] == [
+        ("group_by_condition", 3),
+        ("condition_vs_condition", 2),
     ]
     by_label = await auth_client.get("/api/analysis-terms/?field=medical_condition&search=bipolar")
     scopes = await auth_client.get("/api/analysis-terms/?field=spatial_scope")
@@ -1014,8 +1052,14 @@ async def test_a_query_becomes_a_studyset_and_an_annotation_column(auth_client, 
             "included": True,
             "medical_condition": "Conduct disorder in 12 participants: 7 mild and 5 moderate",
             "task": "Self-Ordered Spatial Search (CANTAB SWM)",
-            "contrast": "vigilance > SWM",
-            "contrast_key": "working_memory_span|concreteness:abstract|control_state",
+            # The set's two record analyses differ: their values are joined.
+            "contrast": "SWM > vigilance, vigilance > SWM",
+            "contrast_key": (
+                "v3|condition_vs_condition|activation|tct_self_ordered_search|"
+                "low_level_control|none, "
+                "v3|condition_vs_condition|activation|tct_self_ordered_search|"
+                "active_condition|none"
+            ),
             "n": 72,
         }
     ]
@@ -1031,7 +1075,10 @@ async def test_a_query_becomes_a_studyset_and_an_annotation_column(auth_client, 
     frozen = body["metadata"]["analysis_queries"]["included"]
     assert frozen["analysis_ids"] == sorted(a for a, note in notes.items() if note["included"])
     assert frozen["query"]["spatial_scope"] == {"any": ["whole_brain"], "when_silent": "exclude"}
-    assert frozen["mapping_tools"] == ["fixture: ns-pond build rows (astra_records.json)"]
+    assert frozen["mapping_tools"] == [
+        "fixture: ns-pond build rows (astra_records.json)",
+        "ingestion_workflow.normalization.contrasts",
+    ]
     assert "frozen_at" in frozen
 
 
@@ -1110,3 +1157,188 @@ async def test_a_medical_condition_id_matches_its_descendants_in_the_loaded_rele
     assert [
         (r["value"], r["label"], r["parent"], r["synonyms"]) for r in terms.json()["results"]
     ] == [("MONDO:0005090", "schizophrenia", "MONDO:0005487", ["dementia praecox"])]
+
+
+FACE_TASKS, FACE_NAMES = "iqk25uuf2n4q", "rt6fpkkljjzk"
+
+
+@pytest.fixture
+def v4_papers(session):
+    """The v4 records in which a coordinate set is listed by several analyses (the face tasks:
+    one set lists the glimpse, emotion and match versions of a region) and an analysis by
+    several sets (the face-name paper's mean group effect)."""
+    ids = {name: af.upload(name)["base_study_id"] for name in (FACE_TASKS, FACE_NAMES)}
+    db.session.commit()
+    return ids
+
+
+def _by_name(result):
+    return {r["name"]: r for r in _rows(result)}
+
+
+async def test_an_analysis_has_one_result_with_a_features_item_for_each_record_analysis(
+    auth_client, v4_papers
+):
+    result = await _query(auth_client, {}, funnel=True)
+
+    # Eleven rows, eight analyses: two in the face tasks (one listed by three analyses), six
+    # in the face-name paper (one of them by two).
+    assert result["metadata"] == {"total_count": 2, "analysis_count": 8}
+    assert result["searched"] == {"analyses": 8, "base_studies": 2}
+    assert len(_rows(result)) == 8
+    tasks = {r["name"]: r for r in _rows(result) if r["base_study"] == v4_papers[FACE_TASKS]}
+    names = [r for r in _rows(result) if r["base_study"] == v4_papers[FACE_NAMES]]
+    # Named by the first record analysis in the order of their local ids.
+    assert sorted((name, len(r["features"])) for name, r in tasks.items()) == [
+        ("Left amygdala (GC)", 1),
+        ("sgACC (GC)", 3),
+    ]
+    assert [f["n"] for f in tasks["sgACC (GC)"]["features"]] == [29, 27, 29]
+    assert [f["contrast"]["kind"] for f in tasks["sgACC (GC)"]["features"]] == [
+        "condition_vs_baseline",
+        "condition_vs_baseline",
+        "condition_vs_condition",
+    ]
+    # The mean group effect has an analysis of its own, and one it shares with the PPI.
+    assert sorted(len(r["features"]) for r in names) == [1, 1, 1, 1, 1, 2]
+    (shared,) = [r for r in names if len(r["features"]) == 2]
+    assert [f["details_type"] for f in shared["features"]] == [
+        "MassUnivariateDetails",
+        "ConnectivityDetails",
+    ]
+
+
+async def test_an_analysis_matches_when_any_of_its_rows_does_and_counts_once(
+    auth_client, v4_papers
+):
+    # The glimpse and emotion versions are baseline comparisons, the match version is not.
+    baseline = await _query(
+        auth_client, {"contrast": {"kind": "condition_vs_baseline"}}, funnel=True
+    )
+    comparison = await _query(auth_client, {"contrast": {"kind": "condition_vs_condition"}})
+    # One row has to satisfy every criterion: the emotion version has 27 and is a baseline
+    # comparison, the match version is a comparison and has 29.
+    face_tasks = {"base_study_ids": [v4_papers[FACE_TASKS]]}
+    no_row = await _query(
+        auth_client,
+        {"contrast": {"kind": "condition_vs_condition"}, "n": {"min": 27, "max": 27}},
+        **face_tasks,
+    )
+    one_row = await _query(
+        auth_client,
+        {"contrast": {"kind": "condition_vs_baseline"}, "n": {"min": 27, "max": 27}},
+        **face_tasks,
+    )
+
+    # A row that is not the last matches, and the analysis is one result with all its rows.
+    assert baseline["metadata"] == {"total_count": 1, "analysis_count": 2}
+    assert baseline["funnel"][0]["analyses"] == 2
+    by_name = _by_name(baseline)
+    assert sorted(by_name) == ["Left amygdala (GC)", "sgACC (GC)"]
+    assert [f["n"] for f in by_name["sgACC (GC)"]["features"]] == [29, 27, 29]
+    # The match version, the mean group effect, and both rows of the set it shares with the
+    # PPI and of the set the high-confidence connectivity has: each analysis once.
+    assert comparison["metadata"] == {"total_count": 2, "analysis_count": 4}
+    assert sorted(len(r["features"]) for r in _rows(comparison)) == [1, 1, 2, 3]
+    assert _rows(no_row) == []
+    assert _names(one_row) == ["sgACC (GC)"]
+
+
+async def test_terms_count_each_analysis_once_and_a_connectivity_method_is_a_term(
+    auth_client, v4_papers
+):
+    details = await auth_client.get("/api/analysis-terms/?field=details_type")
+    held = await auth_client.get("/api/analysis-terms/?field=contrast_held_facet")
+    method = await auth_client.get("/api/analysis-terms/?field=details.connectivity_method")
+    measure = await auth_client.get("/api/analysis-terms/?field=contrast_measure")
+
+    def counts(response):
+        return {
+            row["value"]: (row["analyses"], row["base_studies"])
+            for row in response.json()["results"]
+        }
+
+    # The analysis the PPI shares a set with has both kinds of details.
+    assert counts(details) == {"MassUnivariateDetails": (4, 2), "ConnectivityDetails": (5, 1)}
+    # Atoms only, each analysis once however many of its rows hold it.
+    assert counts(held) == {
+        "modality:visual": (8, 2),
+        "stimulus:faces": (8, 2),
+        "stimulus:words": (6, 1),
+        "judgment:association": (3, 1),
+        "judgment:gender": (2, 1),
+        "judgment:emotion": (1, 1),
+        "judgment:match": (1, 1),
+    }
+    assert counts(method) == {"ppi": (5, 1)}
+    assert measure.status_code == 400
+
+
+async def test_the_connectivity_method_is_a_criterion_silent_without_connectivity_details(
+    auth_client, v4_papers
+):
+    ppi = await _query(auth_client, {"details": {"connectivity_method": "PPI"}}, funnel=True)
+    not_ppi = await _query(
+        auth_client,
+        {"details": {"connectivity_method": {"none": ["ppi"], "when_silent": "include"}}},
+    )
+    await _query(auth_client, {"contrast": {"measure": "activation"}}, status=400)
+
+    assert ppi["metadata"] == {"total_count": 1, "analysis_count": 5}
+    assert {r["base_study"] for r in _rows(ppi)} == {v4_papers[FACE_NAMES]}
+    # The method is the connectivity details' own; the analysis the PPI shares a set with
+    # has a mass univariate row that is silent on it.
+    assert sorted(
+        f["details"]["connectivity_method"]
+        for r in _rows(ppi)
+        for f in r["features"]
+        if "connectivity_method" in f.get("details", {})
+    ) == ["ppi"] * 5
+    # The two face tasks analyses and the face-name paper's two with a silent row.
+    assert sorted(len(r["features"]) for r in _rows(not_ppi)) == [1, 1, 2, 3]
+    assert sorted(r["base_study"] for r in _rows(not_ppi)) == sorted(
+        [v4_papers[FACE_TASKS]] * 2 + [v4_papers[FACE_NAMES]] * 2
+    )
+
+
+async def test_an_annotation_column_has_one_value_for_an_analysis_whose_rows_differ(
+    auth_client, v4_papers
+):
+    query = {"contrast": {"kind": "condition_vs_baseline"}}
+    result = await _query(auth_client, query, base_study_ids=[v4_papers[FACE_TASKS]])
+    studyset = await auth_client.post(
+        "/api/studysets/", data={"name": "face tasks", "studies": _studies(result)}
+    )
+    annotation = await auth_client.post(
+        "/api/annotations/",
+        data={
+            "studyset": studyset.json()["id"],
+            "note_keys": ordered_note_keys({"included": "boolean"}),
+        },
+    )
+
+    resp = await auth_client.put(
+        f"/api/annotations/{annotation.json()['id']}",
+        data={
+            "analysis_query": {
+                "query": query,
+                "feature_columns": ["contrast", "n", "spatial_scope", "task"],
+            }
+        },
+    )
+
+    assert resp.status_code == 200, resp.json()
+    # The analysis three record analyses list: what they agree on is one value, and what
+    # differs is its distinct values joined (a list's items united); one record analysis
+    # gives its own.
+    by_n = {note["note"]["n"]: note["note"] for note in resp.json()["notes"]}
+    assert sorted(by_n, key=str) == [29, "29, 27"]
+    assert by_n["29, 27"]["contrast"] == "fixation > faces, fixation > Faces, shapes > Faces"
+    assert by_n[29]["contrast"] == "Faces > fixation"
+    assert by_n["29, 27"]["included"] and by_n[29]["included"]
+    assert by_n["29, 27"]["spatial_scope"] == by_n[29]["spatial_scope"] == "whole_brain"
+    assert by_n["29, 27"]["task"] == (
+        "Unfamiliar Face Identity Matching, Facial Emotion Recognition Task, "
+        "Emotional Face Matching Task"
+    )
+    assert by_n[29]["task"] == "Unfamiliar Face Identity Matching"

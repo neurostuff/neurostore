@@ -52,8 +52,9 @@ dependencies = [
     "lark~=1.3",
     # The shapes, keys, statistic signs and normalize_name the pipeline ingester and
     # entity hashes read, and the vocabulary manifest the analysis features resolve against,
-    # pinned to study_schema main at the merge of neurostuff/study_schema#60.
-    "study-schema @ git+https://github.com/neurostuff/study_schema.git@abf53f5192dc088e29c4e4cc0b82400cf9b6f8f7",
+    # pinned to the head of neurostuff/study_schema#66 (contrast_direction, key v3), on main
+    # at the merge of #65; repin to main after #66 merges.
+    "study-schema @ git+https://github.com/neurostuff/study_schema.git@dcf6071a6c8b1b65867026d841578d5266825cee",
 ]
 
 [tool.setuptools.packages.find]
