@@ -47,10 +47,17 @@ LAMBDA_MAX_RETRY_DELAY_SECONDS = 2.0
 # The compose runner returns the raw AWS Step Functions execution: its ARN
 # (which names the AWS account) and its output, which holds the full ECS task
 # description (account id, subnet, ENI, private IP, container environment
-# variable names) and the S3 results bucket. None of that may reach API clients,
-# so job responses are built from this allowlist and nothing else. The
-# execution ARN is kept in the job store only, for the server's own calls to the
-# runner; the raw output is not kept at all.
+# variable names, image registry path) and the S3 results bucket. None of that
+# may reach API clients, so a job response is built from PUBLIC_JOB_FIELDS:
+#
+# - the execution ARN stays in the job store, for the server's calls to the
+#   runner; clients see the execution's UUID name as the job id;
+# - from the execution output only the failure explanation is read (the ECS
+#   task's StopCode/StoppedReason, each container's ExitCode/Reason, a Step
+#   Functions Error/Cause), scrubbed, and shown in ``error``;
+# - every runner log line is kept, plain text and tracebacks included, with
+#   infrastructure values redacted (see _scrub) and the ``bucket``/``prefix``
+#   keys dropped from JSON event lines.
 PUBLIC_JOB_FIELDS = (
     "job_id",
     "meta_analysis_id",
@@ -71,16 +78,32 @@ INTERNAL_JOB_FIELDS = (
     "user_id",
     "environment",
     "no_upload",
+    # Scrubbed failure explanations read from the execution output.
+    "failure_details",
+    # Literal values to redact from log text (the results bucket name).
+    "redact_values",
 )
 
-# Status fields read from the runner's status response; everything else in it
-# (output, result, the runner's raw error) is dropped.
+# Status fields read from the runner's status response.
 RUNNER_STATUS_FIELDS = ("status", "start_time", "stop_time", "artifact_prefix")
 
-# Keys a runner log line may show, besides its event name.
-LOG_DETAIL_FIELDS = ("meta_analysis_id", "result_url", "error")
-LOG_EVENT_NAME = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
-MAX_ERROR_LENGTH = 500
+# Keys dropped from JSON runner log lines: where results are stored.
+DROPPED_LOG_KEYS = frozenset(
+    {
+        "bucket",
+        "prefix",
+        "execution_arn",
+        "artifacts_bucket",
+        "artifacts_prefix",
+        "metadata_key",
+    }
+)
+# Keys of JSON runner log lines and outputs that name the results bucket.
+BUCKET_KEYS = ("bucket", "artifacts_bucket")
+
+MAX_LOG_LINE_LENGTH = 8000  # generous: traceback lines and NiMARE messages fit
+MAX_DETAIL_LENGTH = 1000
+MAX_ERROR_LENGTH = 4000
 
 FAILURE_MESSAGES = {
     "FAILED": "The meta-analysis run failed.",
@@ -90,7 +113,10 @@ FAILURE_MESSAGES = {
 
 PUBLIC_JOB_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 
-# Defense in depth for the free-text error a runner log line carries.
+# "INFO:compose_runner.ecs_task:{...}": a JSON event behind a logging prefix.
+_LOGGER_PREFIXED = re.compile(r"^(?P<prefix>[A-Z]+:[\w.]+:)(?P<body>\{.*\})$", re.S)
+
+REDACTED = "[redacted]"
 _REDACTIONS = (
     re.compile(r"arn:aws[a-z-]*:[^\s\"',]*"),
     re.compile(r"s3://[^\s\"',]*"),
@@ -98,18 +124,42 @@ _REDACTIONS = (
     re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"),
     re.compile(r"\b\d{12}\b"),
     re.compile(r"\b(?:subnet|eni|sg|vpc)-[0-9a-f]{6,}\b"),
+    # The results bucket's generated name, for when its value is not known.
+    re.compile(r"\b[\w.-]*resultsbucket[\w.-]*\b", re.I),
 )
 
 
-def _scrub(text) -> Optional[str]:
+def _truncate(text: str, limit: int) -> str:
+    if len(text) > limit:
+        return text[: limit - 1] + "…"
+    return text
+
+
+def _scrub(text, redact_values=(), limit=MAX_LOG_LINE_LENGTH) -> Optional[str]:
+    """Redact infrastructure values from free text; keep everything else."""
     if text is None:
         return None
     text = str(text)
     for pattern in _REDACTIONS:
-        text = pattern.sub("[redacted]", text)
-    if len(text) > MAX_ERROR_LENGTH:
-        text = text[: MAX_ERROR_LENGTH - 1] + "\u2026"
-    return text
+        text = pattern.sub(REDACTED, text)
+    for value in redact_values or ():
+        if value:
+            text = text.replace(value, REDACTED)
+    return _truncate(text, limit)
+
+
+def _scrub_value(value, redact_values=()):
+    if isinstance(value, str):
+        return _scrub(value, redact_values)
+    if isinstance(value, dict):
+        return {
+            key: _scrub_value(item, redact_values)
+            for key, item in value.items()
+            if key not in DROPPED_LOG_KEYS
+        }
+    if isinstance(value, list):
+        return [_scrub_value(item, redact_values) for item in value]
+    return value
 
 
 def _public_job_id(execution_arn: str, artifact_prefix: Optional[str]) -> str:
@@ -123,12 +173,72 @@ def _public_job_id(execution_arn: str, artifact_prefix: Optional[str]) -> str:
     return hashlib.sha256(execution_arn.encode("utf-8")).hexdigest()[:32]
 
 
-def _sanitize_log_event(event) -> Optional[dict]:
-    """Keep a runner log line's event name and allowlisted details only.
+def _split_log_message(message):
+    """Return (logging prefix, JSON event dict) for a JSON runner line, else None."""
+    if isinstance(message, dict):
+        return "", message
+    if not isinstance(message, str):
+        return None
+    body = message.strip()
+    prefix = ""
+    match = _LOGGER_PREFIXED.match(body)
+    if match:
+        prefix, body = match.group("prefix"), match.group("body")
+    if not body.startswith("{"):
+        return None
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return None
+    return (prefix, data) if isinstance(data, dict) else None
 
-    Runner log lines are JSON objects with a ``message`` event name: every
-    other key (bucket, prefix, execution_arn, ...) is dropped. A line that is a
-    bare event name is kept as is; any other line is dropped.
+
+def _bucket_names(*sources) -> list:
+    """Results bucket names found in runner payloads and JSON log lines."""
+    names = []
+
+    def visit(value):
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if key in BUCKET_KEYS and isinstance(item, str) and item:
+                    names.append(item)
+                else:
+                    visit(item)
+        elif isinstance(value, list):
+            for item in value:
+                visit(item)
+
+    for source in sources:
+        visit(source)
+    return names
+
+
+def _merge_values(*groups) -> list:
+    merged = []
+    for group in groups:
+        for value in group or ():
+            if value and value not in merged:
+                merged.append(value)
+    # Longest first, so a name is never left half-redacted by a shorter one.
+    return sorted(merged, key=len, reverse=True)
+
+
+def _log_events_buckets(events) -> list:
+    found = []
+    for event in events if isinstance(events, list) else ():
+        if isinstance(event, dict):
+            split = _split_log_message(event.get("message"))
+            if split:
+                found += _bucket_names(split[1])
+    return found
+
+
+def _sanitize_log_event(event, redact_values=()) -> Optional[dict]:
+    """Keep a runner log line's text, with infrastructure values redacted.
+
+    JSON event lines (bare, or behind a ``LEVEL:logger:`` prefix) lose the keys
+    that say where results are stored and have their values scrubbed; any
+    other line (library logs, tracebacks) is kept as text, scrubbed.
     """
     if not isinstance(event, dict):
         return None
@@ -136,53 +246,156 @@ def _sanitize_log_event(event) -> Optional[dict]:
     if not isinstance(timestamp, (int, float)) or isinstance(timestamp, bool):
         timestamp = None
     message = event.get("message")
-    if isinstance(message, str):
-        try:
-            message = json.loads(message)
-        except ValueError:
-            if LOG_EVENT_NAME.match(message):
-                return {"timestamp": timestamp, "message": message}
-            return None
-    if not isinstance(message, dict):
+    split = _split_log_message(message)
+    if split:
+        prefix, data = split
+        text = prefix + json.dumps(_scrub_value(data, redact_values))
+    elif isinstance(message, str) and message:
+        text = _scrub(message, redact_values)
+    else:
         return None
-    name = message.get("message")
-    if not isinstance(name, str) or not LOG_EVENT_NAME.match(name):
-        return None
-    clean = {"message": name}
-    for key in LOG_DETAIL_FIELDS:
-        value = message.get(key)
-        if value is not None:
-            clean[key] = _scrub(value)
-    return {"timestamp": timestamp, "message": json.dumps(clean)}
+    return {"timestamp": timestamp, "message": text}
 
 
-def _sanitize_logs(events) -> list:
+def _sanitize_logs(events, redact_values=()) -> list:
     if not isinstance(events, list):
         return []
-    return [clean for clean in map(_sanitize_log_event, events) if clean]
+    redact_values = _merge_values(redact_values, _log_events_buckets(events))
+    return [
+        clean
+        for clean in (_sanitize_log_event(event, redact_values) for event in events)
+        if clean
+    ]
 
 
-def _failure_message(status: Optional[str], logs: list) -> Optional[str]:
+def _field(mapping, name):
+    """Look a key up whatever its case (Step Functions output is PascalCase)."""
+    if not isinstance(mapping, dict):
+        return None
+    wanted = name.lower()
+    for key, value in mapping.items():
+        if isinstance(key, str) and key.lower() == wanted:
+            return value
+    return None
+
+
+def _task_failure_details(task) -> list:
+    """StopCode/StoppedReason and each container's ExitCode/Reason: nothing else."""
+    details = []
+    stop_code = _field(task, "StopCode")
+    stopped_reason = _field(task, "StoppedReason")
+    if stop_code or stopped_reason:
+        details.append(
+            f"Task stopped ({stop_code}): {stopped_reason}"
+            if stop_code and stopped_reason
+            else f"Task stopped: {stop_code or stopped_reason}"
+        )
+    for container in _field(task, "Containers") or []:
+        exit_code = _field(container, "ExitCode")
+        reason = _field(container, "Reason")
+        if reason:
+            details.append(
+                f"Container exited with code {exit_code}: {reason}"
+                if exit_code is not None
+                else f"Container stopped: {reason}"
+            )
+        elif exit_code not in (None, 0):
+            details.append(f"Container exited with code {exit_code}")
+    return details
+
+
+def _sfn_failure_details(value) -> list:
+    """A Step Functions Error/Cause pair (or an error string)."""
+    if isinstance(value, str) and value:
+        return [value]
+    if not isinstance(value, dict):
+        return []
+    error = _field(value, "Error")
+    cause = _field(value, "Cause")
+    details = []
+    if isinstance(cause, str) and cause.lstrip().startswith("{"):
+        # States.TaskFailed's cause is the ECS task description: read it the
+        # same way, never pass it through.
+        try:
+            cause_task = json.loads(cause)
+        except ValueError:
+            cause_task = None
+        if isinstance(cause_task, dict):
+            task_details = _task_failure_details(cause_task)
+            if error:
+                details.append(str(error))
+            return details + task_details
+    if error and cause:
+        details.append(f"{error}: {cause}")
+    elif error or cause:
+        details.append(str(error or cause))
+    return details
+
+
+def _failure_details(status_response: dict, redact_values=()) -> list:
+    """Allowlisted failure explanations from a runner status response."""
+    output = status_response.get("output")
+    details = []
+    if isinstance(output, dict):
+        details += _task_failure_details(_field(output, "ecs"))
+        details += _sfn_failure_details(output)
+        details += _sfn_failure_details(_field(output, "error"))
+    details += _sfn_failure_details(status_response.get("error"))
+    scrubbed = []
+    for detail in details:
+        clean = _scrub(detail, redact_values, MAX_DETAIL_LENGTH)
+        if clean and clean not in scrubbed:
+            scrubbed.append(clean)
+    return scrubbed
+
+
+def _runner_status(status_response: dict) -> dict:
+    """Reduce a runner status response to what the server keeps of it."""
+    status_response = status_response if isinstance(status_response, dict) else {}
+    redact_values = _merge_values(_bucket_names(status_response))
+    normalized = {field: status_response.get(field) for field in RUNNER_STATUS_FIELDS}
+    normalized["redact_values"] = redact_values
+    normalized["failure_details"] = (
+        _failure_details(status_response, redact_values)
+        if status_response.get("status") in FAILURE_MESSAGES
+        else []
+    )
+    return normalized
+
+
+def _runner_error_from_logs(logs: list) -> Optional[str]:
+    for event in reversed(logs or []):
+        split = _split_log_message(event.get("message"))
+        if split and split[1].get("message") == "workflow.failed":
+            error = split[1].get("error")
+            if error:
+                return str(error)
+    return None
+
+
+def _failure_message(status: Optional[str], logs: list, details=()) -> Optional[str]:
     """A user-facing message for a job that did not succeed, else None."""
     message = FAILURE_MESSAGES.get(status or "")
     if message is None:
         return None
-    for event in reversed(logs or []):
-        try:
-            detail = json.loads(event.get("message") or "")
-        except (TypeError, ValueError):
-            continue
-        if isinstance(detail, dict) and detail.get("error"):
-            return f"{message[:-1]}: {detail['error']}"
-    return message
+    parts = []
+    runner_error = _runner_error_from_logs(logs)
+    if runner_error:
+        parts.append(runner_error)
+    parts += [detail for detail in details or () if detail not in parts]
+    if not parts:
+        return message
+    return _truncate(f"{message[:-1]}: " + "; ".join(parts), MAX_ERROR_LENGTH)
 
 
 def _public_job(job: dict) -> dict:
     """Build a job response from the allowlist: nothing else is returned."""
-    logs = _sanitize_logs(job.get("logs") or [])
+    logs = _sanitize_logs(job.get("logs") or [], job.get("redact_values"))
     payload = {field: job.get(field) for field in PUBLIC_JOB_FIELDS}
     payload["logs"] = logs
-    payload["error"] = _failure_message(job.get("status"), logs)
+    payload["error"] = _failure_message(
+        job.get("status"), logs, job.get("failure_details")
+    )
     if job.get("stale"):
         payload["stale"] = True
     return payload
@@ -193,8 +406,10 @@ def _stored_job(job: dict) -> dict:
     record = {
         field: job.get(field) for field in PUBLIC_JOB_FIELDS + INTERNAL_JOB_FIELDS
     }
-    record["logs"] = _sanitize_logs(job.get("logs") or [])
-    record["error"] = _failure_message(job.get("status"), record["logs"])
+    record["logs"] = _sanitize_logs(job.get("logs") or [], job.get("redact_values"))
+    record["error"] = _failure_message(
+        job.get("status"), record["logs"], job.get("failure_details")
+    )
     return record
 
 
@@ -294,8 +509,7 @@ def _get_cached_status(client: Redis, job_id: str) -> Optional[dict]:
 
 
 def _set_cached_status(client: Redis, job_id: str, data: dict) -> None:
-    """Cache the Lambda status fields for *job_id* with a short TTL."""
-    data = {field: data.get(field) for field in RUNNER_STATUS_FIELDS}
+    """Cache a normalized status (_runner_status) for *job_id* with a short TTL."""
     try:
         client.setex(
             _status_cache_key(job_id),
@@ -344,12 +558,20 @@ def _migrate_legacy_job(stored_key: str, job: dict) -> dict:
     """
     execution_arn = job.get("job_id") or stored_key
     public_id = _public_job_id(execution_arn, job.get("artifact_prefix"))
+    # Read the failure explanation and bucket name out of the raw output
+    # before it is dropped.
+    runner = _runner_status({"status": job.get("status"), "output": job.get("output")})
     migrated = dict(job)
+    migrated.pop("output", None)
     migrated.update(
         {
             "job_id": public_id,
             "execution_arn": execution_arn,
             "status_url": f"/meta-analysis-jobs/{public_id}",
+            "redact_values": _merge_values(
+                runner["redact_values"], _log_events_buckets(job.get("logs"))
+            ),
+            "failure_details": runner["failure_details"],
         }
     )
     if public_id == stored_key:
@@ -556,8 +778,8 @@ def get_job_status(job_id: str):
         # Use a short-TTL cache so rapid polls don't each hit the Lambda.
         status_response = _get_cached_status(job_store_client, job_id)
         if status_response is None:
-            status_response = call_lambda(
-                status_url, {"job_id": cached_job["execution_arn"]}
+            status_response = _runner_status(
+                call_lambda(status_url, {"job_id": cached_job["execution_arn"]})
             )
             _set_cached_status(job_store_client, job_id, status_response)
     except ComposeRunnerThrottledError as exc:
@@ -579,7 +801,13 @@ def get_job_status(job_id: str):
     start_time_iso = status_response.get("start_time") or cached_job.get("start_time")
     stop_time_iso = status_response.get("stop_time") or cached_job.get("stop_time")
 
-    new_status = status_response.get("status", cached_job.get("status"))
+    new_status = status_response.get("status") or cached_job.get("status")
+    redact_values = _merge_values(
+        cached_job.get("redact_values"), status_response.get("redact_values")
+    )
+    cached_job["redact_values"] = redact_values
+    if status_response.get("failure_details"):
+        cached_job["failure_details"] = status_response["failure_details"]
     logs = cached_job.get("logs") or []
     logs_refreshed = True
     if artifact_prefix:
@@ -592,7 +820,10 @@ def get_job_status(job_id: str):
             logs_request["end_time"] = stop_ms + LOG_TIME_PADDING_MS
         try:
             logs_payload = call_lambda(logs_url, logs_request)
-            logs = _sanitize_logs(logs_payload.get("events", []) or [])
+            events = logs_payload.get("events", []) or []
+            redact_values = _merge_values(redact_values, _log_events_buckets(events))
+            cached_job["redact_values"] = redact_values
+            logs = _sanitize_logs(events, redact_values)
         except ComposeRunnerThrottledError as exc:
             # Keep the fresh status; reuse previously cached logs.
             logger.warning(

@@ -601,7 +601,7 @@ LEAKED = (
     "subnetId",
     "containerOverrides",
     "execution_arn",
-    "artifact_prefix",
+    ".dkr.ecr.",
 )
 
 
@@ -662,7 +662,7 @@ def _runner_log_events(meta_analysis_id, failed=False):
             environment="production",
             compose_runner_version="1.2.3",
         ),
-        # Not a structured runner line: dropped whatever it says.
+        # Plain text: kept, with the IP redacted.
         {
             "timestamp": 3,
             "message": f"Traceback: /tmp/{ARTIFACT_PREFIX} via {PRIVATE_IP}",
@@ -706,13 +706,15 @@ def _assert_public_job(job):
 
 
 def _assert_job_store_clean(store):
-    """Only a job record's execution_arn may name AWS resources."""
+    """Only execution_arn and the redaction list may name AWS resources."""
     for key, raw in store._store.items():
         record = json.loads(raw.decode("utf-8"))
         assert "output" not in record, key
         record.pop("execution_arn", None)
         record.pop("artifact_prefix", None)
+        record.pop("redact_values", None)
         _assert_no_infrastructure(record)
+        assert PLAIN_BUCKET not in json.dumps(record), key
 
 
 def _set_runner_status(lambda_responses, status, meta_analysis_id, failed=False):
@@ -793,13 +795,26 @@ def test_job_responses_never_expose_infrastructure(
     assert succeeded.json["status"] == "SUCCEEDED"
     assert succeeded.json["stop_time"] == "2026-12-11T10:05:00+00:00"
     assert succeeded.json["error"] is None
-    # Runner progress stays visible, without the infrastructure details.
-    assert [json.loads(log["message"]) for log in succeeded.json["logs"]] == [
-        {"message": "workflow.queued"},
-        {"message": "workflow.start", "meta_analysis_id": meta_analysis.id},
-        {"message": "artifacts.uploaded"},
-        {"message": "workflow.success", "result_url": RESULT_URL},
-    ]
+    # Every runner line stays visible, without the infrastructure details.
+    messages = [log["message"] for log in succeeded.json["logs"]]
+    assert len(messages) == 5
+    assert json.loads(messages[0]) == {
+        "artifact_prefix": ARTIFACT_PREFIX,
+        "message": "workflow.queued",
+    }
+    assert json.loads(messages[1]) == {
+        "artifact_prefix": ARTIFACT_PREFIX,
+        "message": "workflow.start",
+        "meta_analysis_id": meta_analysis.id,
+        "environment": "production",
+        "compose_runner_version": "1.2.3",
+    }
+    assert messages[2] == f"Traceback: /tmp/{ARTIFACT_PREFIX} via [redacted]"
+    assert json.loads(messages[3]) == {
+        "artifact_prefix": ARTIFACT_PREFIX,
+        "message": "artifacts.uploaded",
+    }
+    assert json.loads(messages[4])["result_url"] == RESULT_URL
 
     # Served from the cache once terminal.
     cached = auth_client.get(f"/api/meta-analysis-jobs/{job_id}")
@@ -930,6 +945,7 @@ def test_legacy_cached_job_is_rekeyed_and_sanitized(
         record = json.loads(raw.decode("utf-8"))
         record.pop("execution_arn", None)
         record.pop("artifact_prefix", None)
+        record.pop("redact_values", None)
         _assert_no_infrastructure(record)
 
 
@@ -945,3 +961,255 @@ def test_legacy_job_without_safe_prefix_gets_opaque_id(fake_job_store):
     assert meta_analysis_jobs_resource._load_job(job["job_id"])["job_id"] == (
         job["job_id"]
     )
+
+
+# --- Run logs and failure details are kept: only infrastructure is redacted --
+#
+# Log events shaped like a real production job: each is {timestamp, message},
+# the message a bare JSON runner event, the same JSON behind the logging
+# prefix, or plain library text (NiMARE, tracebacks).
+
+PLAIN_BUCKET = "nsc-compose-results-prod"  # a name no generic pattern matches
+IMAGE = f"{ACCOUNT_ID}.dkr.ecr.us-east-1.amazonaws.com/compose-runner:1.2.3"
+
+
+def _event(timestamp, message, prefixed=False, **details):
+    payload = json.dumps(
+        {"artifact_prefix": ARTIFACT_PREFIX, "message": message, **details}
+    )
+    if prefixed:
+        payload = f"INFO:compose_runner.ecs_task:{payload}"
+    return {"timestamp": timestamp, "message": payload}
+
+
+def _store_running(username):
+    _store_job(
+        {
+            "job_id": ARTIFACT_PREFIX,
+            "execution_arn": EXECUTION_ARN,
+            "artifact_prefix": ARTIFACT_PREFIX,
+            "meta_analysis_id": "meta123",
+            "status": "RUNNING",
+            "user_id": username,
+        }
+    )
+
+
+def _set_runner(lambda_responses, status, events, output=None, error=None):
+    response = {
+        "job_id": EXECUTION_ARN,
+        "status": status,
+        "start_time": "2026-12-11T10:00:00+00:00",
+        "stop_time": "2026-12-11T10:05:00+00:00",
+        "artifact_prefix": ARTIFACT_PREFIX,
+        "output": output or {},
+    }
+    if error is not None:
+        response["error"] = error
+    lambda_responses["set_response"]("https://status.example", response)
+    lambda_responses["set_response"](
+        "https://logs.example", {"artifact_prefix": ARTIFACT_PREFIX, "events": events}
+    )
+
+
+def _oom_task():
+    return {
+        "TaskArn": f"arn:aws:ecs:us-east-1:{ACCOUNT_ID}:task/ComposeRunner/0a1b",
+        "StopCode": "EssentialContainerExited",
+        "StoppedReason": "Essential container in task exited",
+        "Attachments": [
+            {"Details": [{"Name": "privateIPv4Address", "Value": PRIVATE_IP}]}
+        ],
+        "Containers": [
+            {
+                "Name": "ComposeRunnerContainer",
+                "Image": IMAGE,
+                "ExitCode": 137,
+                "Reason": "OutOfMemoryError: Container killed due to memory usage",
+                "NetworkInterfaces": [{"PrivateIpv4Address": PRIVATE_IP}],
+            }
+        ],
+        "Overrides": {
+            "ContainerOverrides": [
+                {"Environment": [{"Name": "NSC_KEY", "Value": ""}]}
+            ]
+        },
+    }
+
+
+OOM_ERROR = (
+    "The meta-analysis run failed: Task stopped (EssentialContainerExited): "
+    "Essential container in task exited; Container exited with code 137: "
+    "OutOfMemoryError: Container killed due to memory usage"
+)
+
+
+def test_successful_run_keeps_library_log_lines(
+    app, auth_client, fake_job_store, lambda_responses, user_data
+):
+    _configure_all_runner_urls(app)
+    _store_running(auth_client.username)
+    nimare_line = (
+        "INFO:nimare.workflows.base:Saving meta-analytic maps, tables and "
+        f"boilerplate to /tmp/{ARTIFACT_PREFIX}..."
+    )
+    _set_runner(
+        lambda_responses,
+        "SUCCEEDED",
+        [
+            _event(1, "workflow.start", meta_analysis_id="meta123"),
+            _event(2, "workflow.start", prefixed=True, meta_analysis_id="meta123"),
+            {"timestamp": 3, "message": nimare_line},
+            _event(4, "artifacts.uploaded", bucket=PLAIN_BUCKET, prefix=RESULTS_PREFIX),
+            _event(
+                5,
+                "artifacts.uploaded",
+                prefixed=True,
+                bucket=PLAIN_BUCKET,
+                prefix=RESULTS_PREFIX,
+            ),
+            _event(6, "workflow.success", result_url=RESULT_URL),
+        ],
+        output=_ecs_execution_output("meta123"),
+    )
+
+    response = auth_client.get(f"/api/meta-analysis-jobs/{ARTIFACT_PREFIX}")
+    assert response.status_code == 200, response.json
+    _assert_public_job(response.json)
+    assert PLAIN_BUCKET not in json.dumps(response.json())
+    assert response.json["error"] is None
+    messages = [log["message"] for log in response.json["logs"]]
+    assert [log["timestamp"] for log in response.json["logs"]] == [1, 2, 3, 4, 5, 6]
+    assert messages[2] == nimare_line
+    # The JSON behind a logging prefix is cleaned the same way, prefix kept.
+    assert messages[1].startswith("INFO:compose_runner.ecs_task:{")
+    prefixed = json.loads(messages[4].split(":", 2)[2])
+    assert prefixed == {"artifact_prefix": ARTIFACT_PREFIX, "message": "artifacts.uploaded"}
+    assert json.loads(messages[3]) == prefixed
+    _assert_job_store_clean(fake_job_store)
+
+
+def test_failed_run_keeps_traceback_with_infrastructure_redacted(
+    app, auth_client, fake_job_store, lambda_responses, user_data
+):
+    _configure_all_runner_urls(app)
+    _store_running(auth_client.username)
+    long_frame = "    " + "x" * 3000  # longer than any old cap: kept whole
+    traceback = [
+        "Traceback (most recent call last):",
+        '  File "/opt/compose_runner/ecs_task.py", line 140, in main',
+        "    _upload_results(artifact_prefix, result_dir, bucket, prefix)",
+        long_frame,
+        "botocore.exceptions.ClientError: An error occurred (AccessDenied) when "
+        "calling the PutObject operation: User: arn:aws:sts::"
+        f"{ACCOUNT_ID}:assumed-role/ComposeRunnerTaskRole/abc is not authorized "
+        f"on {PLAIN_BUCKET} from {PRIVATE_IP} via "
+        f"{PLAIN_BUCKET}.s3.us-east-1.amazonaws.com in {SUBNET_ID}",
+        "UserWarning: NiMARE: 3 studies have no coordinates and were dropped",
+    ]
+    events = [_event(1, "workflow.start", meta_analysis_id="meta123")]
+    events += [
+        {"timestamp": 2 + index, "message": line} for index, line in enumerate(traceback)
+    ]
+    events.append(
+        _event(
+            20,
+            "workflow.failed",
+            error=f"An error occurred (AccessDenied) uploading to s3://{PLAIN_BUCKET}/x",
+        )
+    )
+    _set_runner(
+        lambda_responses,
+        "FAILED",
+        events,
+        output={"results": {"bucket": PLAIN_BUCKET, "prefix": RESULTS_PREFIX}},
+    )
+
+    response = auth_client.get(f"/api/meta-analysis-jobs/{ARTIFACT_PREFIX}")
+    assert response.status_code == 200, response.json
+    _assert_public_job(response.json)
+    body = json.dumps(response.json())
+    assert PLAIN_BUCKET not in body
+
+    messages = [log["message"] for log in response.json["logs"]]
+    assert messages[1:5] == traceback[:4]  # traceback text kept as it was
+    assert messages[5] == (
+        "botocore.exceptions.ClientError: An error occurred (AccessDenied) when "
+        "calling the PutObject operation: User: [redacted] is not authorized "
+        "on [redacted] from [redacted] via [redacted] in [redacted]"
+    )
+    assert messages[6] == traceback[5]
+    assert response.json["error"] == (
+        "The meta-analysis run failed: An error occurred (AccessDenied) "
+        "uploading to [redacted]"
+    )
+    _assert_job_store_clean(fake_job_store)
+
+
+@pytest.mark.parametrize(
+    "shape",
+    ["execution_output", "step_functions_cause"],
+)
+def test_oom_killed_run_reports_stopped_reason(
+    app, auth_client, fake_job_store, lambda_responses, user_data, shape
+):
+    """The container dies without logging workflow.failed: ECS says why."""
+    _configure_all_runner_urls(app)
+    _store_running(auth_client.username)
+    events = [
+        _event(1, "workflow.start", meta_analysis_id="meta123"),
+        {"timestamp": 2, "message": "INFO:nimare.meta.cbma.mkda:Fitting MKDA"},
+    ]
+    if shape == "execution_output":
+        _set_runner(
+            lambda_responses,
+            "FAILED",
+            events,
+            output={**_ecs_execution_output("meta123"), "ecs": _oom_task()},
+        )
+    else:
+        _set_runner(
+            lambda_responses,
+            "FAILED",
+            events,
+            error={"Error": "States.TaskFailed", "Cause": json.dumps(_oom_task())},
+        )
+
+    response = auth_client.get(f"/api/meta-analysis-jobs/{ARTIFACT_PREFIX}")
+    assert response.status_code == 200, response.json
+    _assert_public_job(response.json)
+    expected = OOM_ERROR
+    if shape == "step_functions_cause":
+        expected = OOM_ERROR.replace(": Task stopped", ": States.TaskFailed; Task stopped")
+    assert response.json["error"] == expected
+    assert [log["message"] for log in response.json["logs"]][1] == (
+        "INFO:nimare.meta.cbma.mkda:Fitting MKDA"
+    )
+
+    # Terminal now: served from the cache with the same explanation.
+    again = auth_client.get(f"/api/meta-analysis-jobs/{ARTIFACT_PREFIX}")
+    assert again.json["error"] == expected
+    listed = auth_client.get("/api/meta-analysis-jobs")
+    assert listed.json["results"][0]["error"] == expected
+    _assert_no_infrastructure(listed.json)
+    _assert_job_store_clean(fake_job_store)
+
+
+def test_legacy_failed_job_keeps_failure_details(fake_job_store):
+    legacy = {
+        "job_id": EXECUTION_ARN,
+        "artifact_prefix": ARTIFACT_PREFIX,
+        "meta_analysis_id": "meta123",
+        "status": "FAILED",
+        "output": {**_ecs_execution_output("meta123"), "ecs": _oom_task()},
+        "logs": [_event(1, "artifacts.uploaded", bucket=PLAIN_BUCKET)],
+    }
+    fake_job_store.setex(f"compose:jobs:{EXECUTION_ARN}", 60, json.dumps(legacy))
+
+    job = meta_analysis_jobs_resource._load_job(EXECUTION_ARN)
+    public = meta_analysis_jobs_resource._public_job(job)
+
+    assert public["error"] == OOM_ERROR
+    _assert_public_job(public)
+    assert PLAIN_BUCKET not in json.dumps(public)
+    _assert_job_store_clean(fake_job_store)
