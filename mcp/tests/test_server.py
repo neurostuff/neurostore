@@ -9,6 +9,7 @@ from fastmcp import Client
 from neurostore_mcp import server as server_module
 from neurostore_mcp.auth import Settings
 from neurostore_mcp.operations import OPERATIONS
+from neurostore_mcp.schema import PROPERTY_NAME
 from tests.conftest import RESOURCE, rpc, serve, token
 
 METADATA = "https://neurostore.org/.well-known/oauth-protected-resource/mcp"
@@ -88,6 +89,69 @@ async def test_query_analyses_lists_its_nested_criteria(anonymous_server):
     assert {"task", "medical_condition", "groups", "acquisitions", "or"} <= set(criteria)
     assert "modality" in criteria["acquisitions"]["properties"]
     assert "age_mean" in criteria["groups"]["properties"]
+
+
+async def test_every_property_name_is_one_claude_accepts(server):
+    """Claude clients drop a tool whose input schema names a property, at any depth, outside
+    ^[a-zA-Z0-9_.-]{1,64}$ (as run_public_query's `$select` once did)."""
+
+    def names(node, path=""):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key in ("properties", "patternProperties") and isinstance(value, dict):
+                    for name, sub in value.items():
+                        yield f"{path}/{name}", name
+                        yield from names(sub, f"{path}/{name}")
+                else:
+                    yield from names(value, f"{path}/{key}")
+        elif isinstance(node, list):
+            for i, value in enumerate(node):
+                yield from names(value, f"{path}[{i}]")
+
+    listed = await tools(server)
+    assert "run_public_query" in listed
+    refused = [
+        path
+        for t in listed.values()
+        for path, name in names(t.input_schema, t.name)
+        if not PROPERTY_NAME.match(name)
+    ]
+    assert refused == []
+
+
+async def test_run_public_query_sends_soql_names(anonymous_server, apis):
+    listed = await tools(anonymous_server)
+    schema = listed["run_public_query"].input_schema["properties"]
+    assert {"select", "where", "group", "having", "order", "limit", "offset", "q"} <= set(schema)
+    assert "`select` aliases" in schema["group"]["description"]
+    async with Client(anonymous_server) as client:
+        await client.call_tool(
+            "run_public_query",
+            {
+                "dataset": "base-studies",
+                "select": "year, count(*) AS n",
+                "group": "year",
+                "order": "year",
+                "limit": 50,
+            },
+        )
+    (request,) = apis.requests
+    assert request.url.path == "/api/query/base-studies"
+    assert dict(request.url.params) == {
+        "$select": "year, count(*) AS n",
+        "$group": "year",
+        "$order": "year",
+        "$limit": "50",
+    }
+
+
+async def test_run_public_query_still_takes_the_soql_names(anonymous_server, apis):
+    async with Client(anonymous_server) as client:
+        await client.call_tool(
+            "run_public_query", {"dataset": "base-studies", "$select": "count(*)", "$q": "HCP"}
+        )
+    (request,) = apis.requests
+    assert dict(request.url.params) == {"$select": "count(*)", "$q": "HCP"}
 
 
 async def test_a_read_calls_its_operation_with_the_arguments(anonymous_server, apis):
