@@ -210,8 +210,11 @@ def create_or_update_neurostore_analysis(
 def publish_neurovault_collection(collection_id):
     """Make an unlisted NeuroVault collection public, its meta-analysis having been published.
 
-    NeuroVault reaches a private collection only at its token, so the change is made there.
-    Nothing is done if the meta-analysis was unlisted again before the task ran.
+    NeuroVault changes a private collection only through /api/my_collections/<id>/, which
+    serves the collections the token's user may change: /api/collections/<token or id>/
+    answers 404, because that view looks among public collections only. Afterwards both the
+    id links and the token links open the collection and its images. Nothing is done if the
+    meta-analysis was unlisted again before the task ran.
     """
     from pynv import Client
 
@@ -219,14 +222,15 @@ def publish_neurovault_collection(collection_id):
     from neurosynth_compose.settings import load_settings
 
     record = db.session.get(NeurovaultCollection, collection_id)
-    if record is None or not record.private or not record.private_token:
+    if record is None or not record.private or not record.collection_id:
         return {"collection": collection_id, "published": False, "reason": "not unlisted"}
     meta_analysis = record.result.meta_analysis if record.result else None
     if meta_analysis is None or result_is_private(meta_analysis):
         return {"collection": collection_id, "published": False, "reason": "unlisted again"}
 
-    Client(access_token=load_settings()["NEUROVAULT_ACCESS_TOKEN"]).update_collection(
-        record.private_token, private=False
+    # pynv has no method for my_collections; its request() is public.
+    Client(access_token=load_settings()["NEUROVAULT_ACCESS_TOKEN"]).request(
+        "patch", f"my_collections/{record.collection_id}", json={"private": False}
     )
     record.private = False
     db.session.commit()
