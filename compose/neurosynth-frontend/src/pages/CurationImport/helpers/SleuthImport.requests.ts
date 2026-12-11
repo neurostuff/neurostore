@@ -6,7 +6,6 @@ import {
     BaseStudiesPostRequest,
     BaseStudy,
     BaseStudyReturn,
-    StudyRequest,
     StudyReturn,
 } from 'neurostore-typescript-sdk';
 import { ISleuthFileUploadStubs, PUBMED_API_KEY } from '.';
@@ -33,7 +32,7 @@ const organizeSleuthStubsIntoHTTPRequests = (
 ) => {
     const studyRequestsMap = new Map<string, { studyId: string; analyses: AnalysisRequest[] }>();
 
-    const allRequests: (() => Promise<AxiosResponse<StudyRequest | AnalysisRequest>>)[] = [];
+    const allRequests: (() => Promise<AxiosResponse<StudyReturn | AnalysisReturn>>)[] = [];
     sleuthUpload.sleuthStubs.forEach(({ doi, pmid, analysisName, subjects, coordinates }) => {
         // step 1: validate that we have either a valid DOI or a valid PMID
         // validate that we have a corresponding base study

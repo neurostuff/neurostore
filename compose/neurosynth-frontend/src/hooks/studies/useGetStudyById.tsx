@@ -5,7 +5,7 @@ import { AnalysisReturn } from 'neurostore-typescript-sdk';
 const useGetStudyById = (studyId: string | undefined) => {
     return useQuery({
         queryKey: ['studies', studyId],
-        queryFn: () => API.NeurostoreServices.StudiesService.studiesIdGet(studyId || '', true),
+        queryFn: () => API.NeurostoreServices.StudiesService.studiesIdGet(studyId || '', undefined, true),
 
         select: (res) => {
             const analyses = res.data.analyses as AnalysisReturn[];

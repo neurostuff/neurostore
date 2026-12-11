@@ -213,7 +213,9 @@ const useSaveStudy = (
             const clonedStudyId = clonedStudy.id;
             if (!clonedStudyId) throw new Error('study not cloned correctly');
 
-            const updatedClone = (await API.NeurostoreServices.StudiesService.studiesIdGet(clonedStudyId, true)).data;
+            const updatedClone = (
+                await API.NeurostoreServices.StudiesService.studiesIdGet(clonedStudyId, undefined, true)
+            ).data;
 
             // 2. update the studyset containing the study with our new clone
             const updatedStudies = [...(studyset.studies ?? [])];
