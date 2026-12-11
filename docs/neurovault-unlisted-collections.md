@@ -36,6 +36,6 @@ This is from reading NeuroVault's source. It has not been run against neurovault
 
 ## Not handled
 
-- **Making a meta-analysis public later.** Its collection stays unlisted. The Compose page still shows the maps, through the token. NeuroVault's API updates a private collection only at `/api/my_collections/<id>/`; that call is untested.
+- **Making a meta-analysis public later.** Publishing the project, or the meta-analysis, queues `neurovault.publish_collection`, which sends `PATCH /api/my_collections/<id>/ {"private": false}`. That is the only call NeuroVault accepts: `/api/collections/<token or id>/` answers 404 for a private collection. Tested on a local NeuroVault, on master and with the token fix: afterwards the id links open the collection, its images and files, and with the fix the token links do too.
 - **Making one unlisted later.** Its collection stays public: it has been indexed and released under CC0.
 - **The OpenAPI spec** (`neurosynth_compose/openapi`) doesn't list `neurovault_collection.private` yet.

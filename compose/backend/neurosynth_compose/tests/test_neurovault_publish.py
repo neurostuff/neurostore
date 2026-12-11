@@ -22,9 +22,9 @@ def neurovault(monkeypatch):
         def __init__(self, access_token=None):
             del access_token
 
-        def update_collection(self, collection_id, **data):
-            fake.updated.append((collection_id, data))
-            return {"id": 77, "url": "https://neurovault.org/collections/77/"}
+        def request(self, method, endpoint, json=None, **kwargs):
+            fake.updated.append((method, endpoint, json))
+            return types.SimpleNamespace(json=lambda: {"id": 77, "private": False})
 
     monkeypatch.setitem(sys.modules, "pynv", types.SimpleNamespace(Client=FakeClient))
     monkeypatch.setattr(
@@ -59,8 +59,8 @@ def test_publishing_the_project_publishes_its_unlisted_collections(
     )
 
     assert resp.status_code == 200
-    # NeuroVault reaches an unlisted collection only by its token.
-    assert neurovault.updated == [(TOKEN, {"private": False})]
+    # NeuroVault changes a private collection only through my_collections, by its id.
+    assert neurovault.updated == [("patch", "my_collections/77", {"private": False})]
     assert _collection(session, collection.id).private is False
     links = MetaAnalysisResultSchema().dump(result)["neurovault_collection"]
     assert links["url"] == "https://neurovault.org/api/collections/77"
@@ -76,7 +76,7 @@ def test_publishing_one_meta_analysis_publishes_its_collection(
     )
 
     assert resp.status_code == 200
-    assert neurovault.updated == [(TOKEN, {"private": False})]
+    assert neurovault.updated == [("patch", "my_collections/77", {"private": False})]
     assert _collection(session, collection.id).private is False
 
 
