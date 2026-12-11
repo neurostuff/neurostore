@@ -1,5 +1,5 @@
 import { enqueueSnackbar } from 'notistack';
-import { _getAccessTokenSilentlyFunc, _logoutFunc, axiosInstance } from './api.state';
+import { _authSettled, _getAccessTokenSilentlyFunc, _logoutFunc, axiosInstance } from './api.state';
 import { clearUnloadHandlers } from 'helpers/BeforeUnload.helpers';
 
 const env = import.meta.env.VITE_APP_ENV as 'DEV' | 'STAGING' | 'PROD';
@@ -22,8 +22,21 @@ const logoutExpiredSession = () => {
     }, 2500);
 };
 
+// How long a request waits to learn whether a user is signed in before it goes out without a token.
+export const AUTH_SETTLE_TIMEOUT_MS = 10000;
+
+const waitForAuthToSettle = () =>
+    new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, AUTH_SETTLE_TIMEOUT_MS);
+        _authSettled.then(() => {
+            clearTimeout(timer);
+            resolve();
+        });
+    });
+
 axiosInstance.interceptors.request.use(
     async (config) => {
+        await waitForAuthToSettle();
         try {
             if (!_getAccessTokenSilentlyFunc) {
                 console.warn('Auth not initialized');
