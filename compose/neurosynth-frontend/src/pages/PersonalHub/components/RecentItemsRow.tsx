@@ -13,8 +13,16 @@ export type RecentItem = {
     details?: ReactNode;
 };
 
-const formatUpdatedDate = (updatedAt: string | null | undefined) =>
-    new Date(updatedAt || '').toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+const UpdatedDate = ({ updatedAt }: { updatedAt: string | null | undefined }) => {
+    const date = new Date(updatedAt || '');
+    if (Number.isNaN(date.getTime())) return null;
+
+    return (
+        <Typography sx={RecentItemsRowStyles.cardUpdated}>
+            Updated {date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+        </Typography>
+    );
+};
 
 const RecentItemsRow = ({
     title,
@@ -77,9 +85,7 @@ const RecentItemsRow = ({
                                   sx={RecentItemsRowStyles.card}
                               >
                                   <Typography sx={RecentItemsRowStyles.cardName}>{item.name}</Typography>
-                                  <Typography sx={RecentItemsRowStyles.cardUpdated}>
-                                      Updated {formatUpdatedDate(item.updatedAt)}
-                                  </Typography>
+                                  <UpdatedDate updatedAt={item.updatedAt} />
                                   {item.details}
                               </Box>
                           ))}

@@ -95,4 +95,16 @@ describe('RecentMetaAnalyses', () => {
         await userEvent.click(screen.getByRole('button', { name: /retry/i }));
         expect(refetch).toHaveBeenCalled();
     });
+
+    it('leaves out the updated line when a meta-analysis has no valid date', () => {
+        returnMetaAnalyses([
+            { id: 'ma1', name: 'Undated ALE', project: 'p1', updated_at: null, created_at: null },
+            { id: 'ma2', name: 'Garbled MKDA', project: 'p1', updated_at: 'not-a-date' },
+        ]);
+
+        render(<RecentMetaAnalyses />);
+
+        expect(screen.getByRole('button', { name: /undated ale/i })).not.toHaveTextContent(/updated/i);
+        expect(screen.getByRole('button', { name: /garbled mkda/i })).not.toHaveTextContent(/updated/i);
+    });
 });
