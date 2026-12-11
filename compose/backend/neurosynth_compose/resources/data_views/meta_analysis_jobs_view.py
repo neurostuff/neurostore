@@ -1,5 +1,7 @@
+import hashlib
 import json
 import logging
+import re
 import time
 from datetime import datetime, timezone
 from typing import Optional
@@ -38,6 +40,162 @@ RETRYABLE_STATUS_CODES = frozenset({429, 503})
 LAMBDA_MAX_RETRIES = 2
 LAMBDA_RETRY_BACKOFF_SECONDS = 0.5
 LAMBDA_MAX_RETRY_DELAY_SECONDS = 2.0
+
+
+# --- What a job response may contain -----------------------------------------
+#
+# The compose runner returns the raw AWS Step Functions execution: its ARN
+# (which names the AWS account) and its output, which holds the full ECS task
+# description (account id, subnet, ENI, private IP, container environment
+# variable names) and the S3 results bucket. None of that may reach API clients,
+# so job responses are built from this allowlist and nothing else. The
+# execution ARN is kept in the job store only, for the server's own calls to the
+# runner; the raw output is not kept at all.
+PUBLIC_JOB_FIELDS = (
+    "job_id",
+    "meta_analysis_id",
+    "status",
+    "status_url",
+    "start_time",
+    "stop_time",
+    "created_at",
+    "updated_at",
+    "error",
+    "logs",
+)
+
+# Fields kept in the job store beside the public ones: never returned.
+INTERNAL_JOB_FIELDS = (
+    "execution_arn",
+    "artifact_prefix",
+    "user_id",
+    "environment",
+    "no_upload",
+)
+
+# Status fields read from the runner's status response; everything else in it
+# (output, result, the runner's raw error) is dropped.
+RUNNER_STATUS_FIELDS = ("status", "start_time", "stop_time", "artifact_prefix")
+
+# Keys a runner log line may show, besides its event name.
+LOG_DETAIL_FIELDS = ("meta_analysis_id", "result_url", "error")
+LOG_EVENT_NAME = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
+MAX_ERROR_LENGTH = 500
+
+FAILURE_MESSAGES = {
+    "FAILED": "The meta-analysis run failed.",
+    "TIMED_OUT": "The meta-analysis run took too long and was stopped.",
+    "ABORTED": "The meta-analysis run was cancelled.",
+}
+
+PUBLIC_JOB_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
+
+# Defense in depth for the free-text error a runner log line carries.
+_REDACTIONS = (
+    re.compile(r"arn:aws[a-z-]*:[^\s\"',]*"),
+    re.compile(r"s3://[^\s\"',]*"),
+    re.compile(r"\b[\w.-]+\.amazonaws\.com\b"),
+    re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"),
+    re.compile(r"\b\d{12}\b"),
+    re.compile(r"\b(?:subnet|eni|sg|vpc)-[0-9a-f]{6,}\b"),
+)
+
+
+def _scrub(text) -> Optional[str]:
+    if text is None:
+        return None
+    text = str(text)
+    for pattern in _REDACTIONS:
+        text = pattern.sub("[redacted]", text)
+    if len(text) > MAX_ERROR_LENGTH:
+        text = text[: MAX_ERROR_LENGTH - 1] + "\u2026"
+    return text
+
+
+def _public_job_id(execution_arn: str, artifact_prefix: Optional[str]) -> str:
+    """The id clients see for a job: never the execution ARN.
+
+    The runner names each execution after its artifact prefix (a UUID), so
+    that is used when it is a plain token; otherwise a digest of the ARN.
+    """
+    if artifact_prefix and PUBLIC_JOB_ID.match(artifact_prefix):
+        return artifact_prefix
+    return hashlib.sha256(execution_arn.encode("utf-8")).hexdigest()[:32]
+
+
+def _sanitize_log_event(event) -> Optional[dict]:
+    """Keep a runner log line's event name and allowlisted details only.
+
+    Runner log lines are JSON objects with a ``message`` event name: every
+    other key (bucket, prefix, execution_arn, ...) is dropped. A line that is a
+    bare event name is kept as is; any other line is dropped.
+    """
+    if not isinstance(event, dict):
+        return None
+    timestamp = event.get("timestamp")
+    if not isinstance(timestamp, (int, float)) or isinstance(timestamp, bool):
+        timestamp = None
+    message = event.get("message")
+    if isinstance(message, str):
+        try:
+            message = json.loads(message)
+        except ValueError:
+            if LOG_EVENT_NAME.match(message):
+                return {"timestamp": timestamp, "message": message}
+            return None
+    if not isinstance(message, dict):
+        return None
+    name = message.get("message")
+    if not isinstance(name, str) or not LOG_EVENT_NAME.match(name):
+        return None
+    clean = {"message": name}
+    for key in LOG_DETAIL_FIELDS:
+        value = message.get(key)
+        if value is not None:
+            clean[key] = _scrub(value)
+    return {"timestamp": timestamp, "message": json.dumps(clean)}
+
+
+def _sanitize_logs(events) -> list:
+    if not isinstance(events, list):
+        return []
+    return [clean for clean in map(_sanitize_log_event, events) if clean]
+
+
+def _failure_message(status: Optional[str], logs: list) -> Optional[str]:
+    """A user-facing message for a job that did not succeed, else None."""
+    message = FAILURE_MESSAGES.get(status or "")
+    if message is None:
+        return None
+    for event in reversed(logs or []):
+        try:
+            detail = json.loads(event.get("message") or "")
+        except (TypeError, ValueError):
+            continue
+        if isinstance(detail, dict) and detail.get("error"):
+            return f"{message[:-1]}: {detail['error']}"
+    return message
+
+
+def _public_job(job: dict) -> dict:
+    """Build a job response from the allowlist: nothing else is returned."""
+    logs = _sanitize_logs(job.get("logs") or [])
+    payload = {field: job.get(field) for field in PUBLIC_JOB_FIELDS}
+    payload["logs"] = logs
+    payload["error"] = _failure_message(job.get("status"), logs)
+    if job.get("stale"):
+        payload["stale"] = True
+    return payload
+
+
+def _stored_job(job: dict) -> dict:
+    """The record kept in the job store: public fields plus internal ones."""
+    record = {
+        field: job.get(field) for field in PUBLIC_JOB_FIELDS + INTERNAL_JOB_FIELDS
+    }
+    record["logs"] = _sanitize_logs(job.get("logs") or [])
+    record["error"] = _failure_message(job.get("status"), record["logs"])
+    return record
 
 
 class JobStoreError(RuntimeError):
@@ -94,6 +252,8 @@ def _iso_to_epoch_millis(value: Optional[str]) -> Optional[int]:
 
 
 def _store_job(job_id: str, payload: dict) -> None:
+    """Cache a job record: only allowlisted fields are written (_stored_job)."""
+    payload = _stored_job(payload)
     try:
         client = get_job_store()
         client.setex(_job_cache_key(job_id), JOB_CACHE_TTL_SECONDS, json.dumps(payload))
@@ -134,7 +294,8 @@ def _get_cached_status(client: Redis, job_id: str) -> Optional[dict]:
 
 
 def _set_cached_status(client: Redis, job_id: str, data: dict) -> None:
-    """Cache the Lambda status response for *job_id* with a short TTL."""
+    """Cache the Lambda status fields for *job_id* with a short TTL."""
+    data = {field: data.get(field) for field in RUNNER_STATUS_FIELDS}
     try:
         client.setex(
             _status_cache_key(job_id),
@@ -145,7 +306,7 @@ def _set_cached_status(client: Redis, job_id: str, data: dict) -> None:
         pass  # cache failures are non-fatal
 
 
-def _load_job(job_id: str) -> Optional[dict]:
+def _read_job(job_id: str) -> Optional[dict]:
     try:
         client = get_job_store()
         cached = client.get(_job_cache_key(job_id))
@@ -159,6 +320,59 @@ def _load_job(job_id: str) -> Optional[dict]:
     if isinstance(cached, bytes):
         cached = cached.decode("utf-8")
     return json.loads(cached)
+
+
+def _load_job(job_id: str) -> Optional[dict]:
+    job = _read_job(job_id)
+    if job is None:
+        return None
+    moved_to = job.get("moved_to")
+    if moved_to:
+        return _read_job(moved_to)
+    if not job.get("execution_arn"):
+        job = _migrate_legacy_job(job_id, job)
+    return job
+
+
+def _migrate_legacy_job(stored_key: str, job: dict) -> dict:
+    """Re-key a job cached before job ids stopped being execution ARNs.
+
+    Such records use the execution ARN as their id and may hold the raw
+    runner output. The record is rewritten under its public id, without the
+    output; the old key keeps only a pointer to the new one until it expires,
+    so clients still polling with the old id keep working.
+    """
+    execution_arn = job.get("job_id") or stored_key
+    public_id = _public_job_id(execution_arn, job.get("artifact_prefix"))
+    migrated = dict(job)
+    migrated.update(
+        {
+            "job_id": public_id,
+            "execution_arn": execution_arn,
+            "status_url": f"/meta-analysis-jobs/{public_id}",
+        }
+    )
+    if public_id == stored_key:
+        return migrated
+    try:
+        _store_job(public_id, migrated)
+        client = get_job_store()
+        client.setex(
+            _job_cache_key(stored_key),
+            JOB_CACHE_TTL_SECONDS,
+            json.dumps({"moved_to": public_id}),
+        )
+        if job.get("user_id"):
+            client.srem(_user_job_index_key(job["user_id"]), stored_key)
+        if job.get("meta_analysis_id"):
+            client.srem(
+                _meta_analysis_job_index_key(job["meta_analysis_id"]), stored_key
+            )
+        client.delete(_status_cache_key(stored_key))
+    except Exception:  # noqa: BLE001
+        # The response is built from the allowlist either way; retry next read.
+        logger.warning("Could not migrate cached job %s", public_id, exc_info=True)
+    return migrated
 
 
 def _retry_delay(response, attempt: int) -> float:
@@ -270,17 +484,27 @@ def submit_job():
     except (ComposeRunnerError, Exception) as exc:  # noqa: BLE001
         _abort_with_runner_error(exc)
 
-    job_id = submission_response.get("job_id")
+    # The runner's job_id is the Step Functions execution ARN: kept server-side.
+    execution_arn = submission_response.get("job_id")
     artifact_prefix = submission_response.get("artifact_prefix")
     status = submission_response.get("status", "SUBMITTED")
 
-    if not job_id:
+    if not execution_arn:
         raise_http_error(502, "compose runner returned an invalid response")
+
+    job_id = _public_job_id(execution_arn, artifact_prefix)
+    logger.info(
+        "Submitted compose job %s for meta-analysis %s (execution %s)",
+        job_id,
+        meta_analysis.id,
+        execution_arn,
+    )
 
     now = datetime.now(timezone.utc).isoformat()
     status_url = f"/meta-analysis-jobs/{job_id}"
     cached_payload = {
         "job_id": job_id,
+        "execution_arn": execution_arn,
         "meta_analysis_id": meta_analysis.id,
         "artifact_prefix": artifact_prefix,
         "status": status,
@@ -290,10 +514,9 @@ def submit_job():
         "status_url": status_url,
         "created_at": now,
         "updated_at": now,
-        "output": submission_response.get("output"),
         "start_time": submission_response.get("start_time"),
         "stop_time": submission_response.get("stop_time"),
-        "logs": submission_response.get("logs", []),
+        "logs": [],
     }
 
     try:
@@ -301,10 +524,7 @@ def submit_job():
     except JobStoreError as exc:
         _abort_with_job_store_error(exc)
 
-    response_payload = cached_payload.copy()
-    response_payload["status"] = status
-
-    return make_json_response(response_payload, status=202)
+    return make_json_response(_public_job(cached_payload), status=202)
 
 
 def get_job_status(job_id: str):
@@ -315,11 +535,13 @@ def get_job_status(job_id: str):
 
     if cached_job is None:
         raise_http_error(404, "job not found")
+    # A legacy id (an execution ARN) resolves to the job's public id.
+    job_id = cached_job["job_id"]
 
     # Finished executions never change; serve them from the cache instead of
     # invoking the compose runner Lambdas on every poll.
     if cached_job.get("status") in TERMINAL_STATUSES:
-        return make_json_response(cached_job)
+        return make_json_response(_public_job(cached_job))
 
     config = request.state.settings
     status_url = config.get("COMPOSE_RUNNER_STATUS_URL")
@@ -334,7 +556,9 @@ def get_job_status(job_id: str):
         # Use a short-TTL cache so rapid polls don't each hit the Lambda.
         status_response = _get_cached_status(job_store_client, job_id)
         if status_response is None:
-            status_response = call_lambda(status_url, {"job_id": job_id})
+            status_response = call_lambda(
+                status_url, {"job_id": cached_job["execution_arn"]}
+            )
             _set_cached_status(job_store_client, job_id, status_response)
     except ComposeRunnerThrottledError as exc:
         # Transient throttling: return the last known state rather than a 502.
@@ -345,7 +569,7 @@ def get_job_status(job_id: str):
         )
         stale_job = cached_job.copy()
         stale_job["stale"] = True
-        return make_json_response(stale_job)
+        return make_json_response(_public_job(stale_job))
     except (ComposeRunnerError, Exception) as exc:  # noqa: BLE001
         _abort_with_runner_error(exc)
 
@@ -368,13 +592,7 @@ def get_job_status(job_id: str):
             logs_request["end_time"] = stop_ms + LOG_TIME_PADDING_MS
         try:
             logs_payload = call_lambda(logs_url, logs_request)
-            logs = [
-                {
-                    "timestamp": event.get("timestamp"),
-                    "message": event.get("message"),
-                }
-                for event in logs_payload.get("events", []) or []
-            ]
+            logs = _sanitize_logs(logs_payload.get("events", []) or [])
         except ComposeRunnerThrottledError as exc:
             # Keep the fresh status; reuse previously cached logs.
             logger.warning(
@@ -394,11 +612,19 @@ def get_job_status(job_id: str):
             "artifact_prefix": artifact_prefix,
             "start_time": start_time_iso,
             "stop_time": stop_time_iso,
-            "output": status_response.get("output"),
             "updated_at": now,
         }
     )
     cached_job["logs"] = logs
+
+    if new_status in TERMINAL_STATUSES and new_status != "SUCCEEDED":
+        # Operators look the execution up by ARN; its raw output is not kept.
+        logger.warning(
+            "Compose job %s ended with %s (execution %s)",
+            job_id,
+            new_status,
+            cached_job.get("execution_arn"),
+        )
 
     if not logs_refreshed:
         cached_job["stale"] = True
@@ -417,7 +643,7 @@ def get_job_status(job_id: str):
     except JobStoreError as exc:
         _abort_with_job_store_error(exc)
 
-    return make_json_response(cached_job)
+    return make_json_response(_public_job(cached_job))
 
 
 def list_jobs():
@@ -432,7 +658,7 @@ def list_jobs():
         error.__cause__ = exc
         _abort_with_job_store_error(error)
 
-    jobs = []
+    jobs = {}
     for job_id in job_ids:
         if isinstance(job_id, bytes):
             job_id = job_id.decode("utf-8")
@@ -446,9 +672,11 @@ def list_jobs():
             except Exception:
                 pass
             continue
-        jobs.append(job)
+        public = _public_job(job)
+        jobs[public["job_id"]] = public
 
-    jobs.sort(
+    jobs = sorted(
+        jobs.values(),
         key=lambda job: job.get("updated_at") or job.get("created_at") or "",
         reverse=True,
     )
