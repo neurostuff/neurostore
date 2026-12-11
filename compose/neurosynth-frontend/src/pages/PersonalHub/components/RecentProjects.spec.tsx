@@ -1,3 +1,4 @@
+import { useAuth0 } from '@auth0/auth0-react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import useGetProjects, { ProjectSearchCriteria } from 'hooks/projects/useGetProjects';
@@ -57,6 +58,22 @@ describe('RecentProjects', () => {
         expect(criteria).toEqual(new ProjectSearchCriteria(1, 4, undefined, undefined, undefined, SortBy.LASTUPDATED));
         expect(criteria.descOrder).toBe(true);
         expect(userSub).toBe('some-github-user');
+    });
+
+    it('waits for a user before asking for projects', () => {
+        vi.mocked(useAuth0).mockReturnValueOnce({ ...vi.mocked(useAuth0)(), user: undefined });
+
+        render(<RecentProjects />);
+
+        const [, userSub, enabled] = vi.mocked(useGetProjects).mock.calls[0];
+        expect(userSub).toBeUndefined();
+        expect(enabled).toBe(false);
+    });
+
+    it('asks for projects once there is a user', () => {
+        render(<RecentProjects />);
+
+        expect(vi.mocked(useGetProjects).mock.calls[0][2]).toBe(true);
     });
 
     it('shows each project with its name and last-updated date', () => {

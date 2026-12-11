@@ -23,7 +23,12 @@ const projectPath = (project: INeurosynthProjectReturn) =>
 
 const RecentProjects = () => {
     const { user } = useAuth0();
-    const { data: projects, isLoading, isError, refetch } = useGetProjects(RECENT_PROJECTS_CRITERIA, user?.sub);
+    const {
+        data: projects,
+        isLoading,
+        isError,
+        refetch,
+    } = useGetProjects(RECENT_PROJECTS_CRITERIA, user?.sub, !!user?.sub);
 
     return (
         <RecentItemsRow
