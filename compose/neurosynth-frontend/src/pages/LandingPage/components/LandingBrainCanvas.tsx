@@ -6,7 +6,15 @@ const TEMPLATE_URL = '/static/GenericMNI.nii.gz';
 const Z_THRESHOLD = 1.96;
 const SPIN_DEGREES_PER_SECOND = 10;
 
-const LandingBrainCanvas = ({ map, onError }: { map: LandingBrainMapFile; onError: () => void }) => {
+const LandingBrainCanvas = ({
+    map,
+    spin,
+    onError,
+}: {
+    map: LandingBrainMapFile;
+    spin: boolean;
+    onError: () => void;
+}) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const niivueRef = useRef<Niivue | null>(null);
     const templateLoadRef = useRef<Promise<void> | null>(null);
@@ -92,10 +100,11 @@ const LandingBrainCanvas = ({ map, onError }: { map: LandingBrainMapFile; onErro
     }, [map.fileName, map.buffer]);
 
     useEffect(() => {
+        if (!spin) return;
         let frameId = 0;
         let lastTimestamp: number | null = null;
 
-        const spin = (timestamp: number) => {
+        const spinFrame = (timestamp: number) => {
             const niivue = niivueRef.current;
             if (niivue && niivue.volumes.length > 1 && !document.hidden) {
                 if (lastTimestamp !== null) {
@@ -107,12 +116,12 @@ const LandingBrainCanvas = ({ map, onError }: { map: LandingBrainMapFile; onErro
             } else {
                 lastTimestamp = null;
             }
-            frameId = window.requestAnimationFrame(spin);
+            frameId = window.requestAnimationFrame(spinFrame);
         };
 
-        frameId = window.requestAnimationFrame(spin);
+        frameId = window.requestAnimationFrame(spinFrame);
         return () => window.cancelAnimationFrame(frameId);
-    }, []);
+    }, [spin]);
 
     return <div ref={containerRef} style={{ width: '100%', height: '100%' }} />;
 };

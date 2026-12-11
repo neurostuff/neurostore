@@ -70,8 +70,11 @@ const useLandingBrainMaps = () => {
         return data ? [{ ...requested[index], ...data }] : [];
     });
     const allFailed = failedIds.length === candidates.length;
+    const isLoading = requested.some(
+        ({ metaAnalysisId }) => !arrivedIds.includes(metaAnalysisId) && !failedIds.includes(metaAnalysisId)
+    );
 
-    return { maps, allFailed };
+    return { maps, allFailed, isLoading };
 };
 
 export default useLandingBrainMaps;
