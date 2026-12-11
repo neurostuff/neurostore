@@ -93,4 +93,20 @@ describe('PersonalHub', () => {
         expect(screen.queryByText(/platform comparison/i)).not.toBeInTheDocument();
         expect(screen.queryByText(/supported by the following organizations/i)).not.toBeInTheDocument();
     });
+
+    it("replaces the previous page's title and canonical link with the hub's", () => {
+        document.title = 'Public Meta-Analyses | Neurosynth Compose';
+        const canonical = document.createElement('link');
+        canonical.setAttribute('rel', 'canonical');
+        canonical.setAttribute('href', `${window.location.origin}/meta-analyses`);
+        document.head.appendChild(canonical);
+
+        render(<PersonalHub />);
+
+        expect(document.title).toBe('Home | Neurosynth Compose');
+        expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute(
+            'href',
+            `${window.location.origin}/`
+        );
+    });
 });
