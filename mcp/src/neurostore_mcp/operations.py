@@ -71,7 +71,9 @@ OPERATIONS: dict[tuple[str, str, str], tuple[str, str]] = {
     ),
     ("store", "GET", "/query/{dataset}"): (
         "run_public_query",
-        "Run a SoQL aggregate ($select, $where, $group, $order, ...) over one public dataset.",
+        "Run a SoQL aggregate over one public dataset, e.g. counts by year. The arguments "
+        "select, where, group, having, order, limit, offset and q are SoQL's $select, $where, "
+        "..., as the API's error messages name them.",
     ),
     # Neurostore: studysets and annotations
     ("store", "GET", "/studysets/"): (

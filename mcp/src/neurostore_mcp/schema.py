@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 DROP = {"example", "examples", "title", "readOnly", "xml", "externalDocs"}
@@ -48,3 +49,46 @@ def compact(schema: Any, max_depth: int = 3, description_chars: int = 300) -> An
         return out
 
     return walk(schema, 0)
+
+
+# The property names Anthropic's API accepts in a tool's input schema; a tool with any other
+# name, at any depth, is dropped by Claude clients. The MCP spec itself allows any name.
+PROPERTY_NAME = re.compile(r"^[a-zA-Z0-9_.-]{1,64}$")
+
+
+def argument_names(schema: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
+    """Rename the top-level arguments Claude refuses, e.g. SoQL's `$select` to `select`.
+
+    Returns the schema and {new name: API name}. Field descriptions that name an old
+    argument in backticks name the new one. A name that cannot be renamed is left as it
+    is (the tests refuse it).
+    """
+    properties = schema.get("properties")
+    if not isinstance(properties, dict):
+        return schema, {}
+    renames: dict[str, str] = {}
+    for name in properties:
+        if PROPERTY_NAME.match(name):
+            continue
+        new = re.sub(r"[^a-zA-Z0-9_.-]", "", name)[:64]
+        if new and new not in properties and new not in renames:
+            renames[new] = name
+    if not renames:
+        return schema, {}
+    old_to_new = {old: new for new, old in renames.items()}
+
+    def describe(node: Any) -> Any:
+        if not isinstance(node, dict) or not isinstance(node.get("description"), str):
+            return node
+        text = node["description"]
+        for old, new in old_to_new.items():
+            text = text.replace(f"`{old}`", f"`{new}`")
+        return {**node, "description": text}
+
+    schema = {
+        **schema,
+        "properties": {old_to_new.get(k, k): describe(v) for k, v in properties.items()},
+    }
+    if isinstance(schema.get("required"), list):
+        schema["required"] = [old_to_new.get(k, k) for k in schema["required"]]
+    return schema, renames
