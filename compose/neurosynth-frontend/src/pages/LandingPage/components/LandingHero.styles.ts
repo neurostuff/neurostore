@@ -51,9 +51,9 @@ const LandingHeroStyles: Style = {
     },
     sections: {
         display: 'grid',
-        gridAutoFlow: { xs: 'row', md: 'column' },
+        gridAutoFlow: { xs: 'row', lg: 'column' },
         gridAutoColumns: 'minmax(0, 1fr)',
-        gridTemplateRows: { md: 'auto auto' },
+        gridTemplateRows: { lg: 'auto auto' },
         columnGap: '1.5rem',
         rowGap: '0.55rem',
         marginTop: { xs: '2.5rem', md: '3.5rem' },
@@ -65,7 +65,7 @@ const LandingHeroStyles: Style = {
         letterSpacing: '-0.01em',
         paddingBottom: '0.6rem',
         marginBottom: '0.25rem',
-        marginTop: { xs: '1rem', md: 0 },
+        marginTop: { xs: '1rem', lg: 0 },
         borderBottom: '2px solid',
     },
     sectionTiles: {
