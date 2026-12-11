@@ -1,6 +1,6 @@
 import { Search } from '@mui/icons-material';
 import { InputAdornment, TextField } from '@mui/material';
-import LandingHeroStyles from './LandingHero.styles';
+import LandingSearchBarStyles from './LandingSearchBar.styles';
 
 const LandingSearchBar = () => (
     <TextField
@@ -14,7 +14,7 @@ const LandingSearchBar = () => (
                 </InputAdornment>
             ),
         }}
-        sx={LandingHeroStyles.searchBar}
+        sx={LandingSearchBarStyles.root}
     />
 );
 
