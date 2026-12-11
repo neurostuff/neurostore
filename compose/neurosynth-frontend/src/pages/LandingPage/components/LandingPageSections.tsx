@@ -177,7 +177,7 @@ const LandingPageSections = () => {
                     }}
                 >
                     <Typography variant="h5" sx={{ padding: '3rem 0', textAlign: { xs: 'center', sm: 'left' } }}>
-                        Neurosynth compose is supported by the following organizations:
+                        Neurosynth is supported by the following organizations:
                     </Typography>
 
                     <Box sx={{ width: '100%' }}>

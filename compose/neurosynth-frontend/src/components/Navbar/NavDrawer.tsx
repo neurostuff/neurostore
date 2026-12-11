@@ -31,8 +31,8 @@ const NavDrawer = (props: INav) => {
                 to="/"
                 sx={[NavbarStyles.logoContainer, { flexGrow: 1, justifyContent: 'flex-end' }]}
             >
-                <img style={NavbarStyles.logo as any} alt="neurosynth compose logo" src="/static/synth.png" />
-                <Typography sx={NavbarStyles.logoText}>neurosynth compose</Typography>
+                <img style={NavbarStyles.logo as any} alt="neurosynth logo" src="/static/synth.png" />
+                <Typography sx={NavbarStyles.logoText}>neurosynth</Typography>
             </Box>
             <Box sx={{ flexGrow: 1, justifyContent: 'flex-end', display: 'flex' }}>
                 <IconButton onClick={() => setIsOpen(true)}>
