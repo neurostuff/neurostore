@@ -1,0 +1,17 @@
+import useGetMetaAnalysesByIds from 'hooks/metaAnalyses/useGetMetaAnalysesByIds';
+import { INeurosynthProjectReturn } from 'hooks/projects/Project.types';
+import { MetaAnalysis } from 'neurosynth-compose-typescript-sdk';
+
+const useProjectActiveStep = (project: Pick<INeurosynthProjectReturn, 'provenance' | 'meta_analyses'>) => {
+    const { provenance, meta_analyses = [] } = project;
+    const { data: metaAnalyses = [] } = useGetMetaAnalysesByIds(meta_analyses as string[]);
+
+    if ((provenance?.curationMetadata?.columns || []).length === 0) return -1;
+    if (!provenance?.extractionMetadata?.studysetId) return 0;
+    if (!provenance?.metaAnalysisMetadata?.canEditMetaAnalyses) return 1;
+
+    const hasResults = ((metaAnalyses || []) as MetaAnalysis[]).some((analysis) => (analysis.results?.length || 0) > 0);
+    return hasResults ? 3 : 2;
+};
+
+export default useProjectActiveStep;

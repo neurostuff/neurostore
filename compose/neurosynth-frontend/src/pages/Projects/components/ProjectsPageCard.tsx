@@ -2,6 +2,7 @@ import { ChangeHistory, Lock, Public } from '@mui/icons-material';
 import { Box, Chip, Link as MuiLink, Stepper, Typography } from '@mui/material';
 import { useGetMetaAnalysesByIds, useGetStudysetNonNestedById } from 'hooks';
 import { EAnalysisType, INeurosynthProjectReturn } from 'hooks/projects/Project.types';
+import useProjectActiveStep from 'hooks/projects/useProjectActiveStep';
 import { getCurationSummary } from 'hooks/useGetCurationSummary';
 import { getExtractionSummary } from 'hooks/useGetExtractionSummary';
 import { MetaAnalysis, ProjectReturnTypeEnum } from 'neurosynth-compose-typescript-sdk';
@@ -67,17 +68,7 @@ const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
         return getExtractionSummary(studysetStudies, studyStatusesList);
     }, [provenance.extractionMetadata?.studyStatusList, provenance.extractionMetadata.studysetId, studyset?.studies]);
 
-    const activeStep = useMemo(() => {
-        if (!curationSummary) return -1;
-        if (!extractionSummary) return 0;
-        if (!provenance?.metaAnalysisMetadata?.canEditMetaAnalyses) return 1;
-
-        const metaAnalysesWithResults = ((metaAnalyses || []) as Array<MetaAnalysis>).filter(
-            (analysis) => (analysis.results?.length || 0) > 0
-        );
-        if (metaAnalyses?.length === 0 || metaAnalysesWithResults.length === 0) return 2;
-        return 3; // getting here means that at least one meta-analysis has been run
-    }, [curationSummary, extractionSummary, metaAnalyses, provenance?.metaAnalysisMetadata?.canEditMetaAnalyses]);
+    const activeStep = useProjectActiveStep(props);
 
     const metaAnalysisOptionalText = useMemo(() => {
         if (!metaAnalyses || metaAnalyses.length === 0) {
