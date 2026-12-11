@@ -2,6 +2,7 @@
 
 import copy
 import hashlib
+import json
 import re
 from collections import Counter
 from datetime import datetime, timezone
@@ -11,6 +12,8 @@ import sqlalchemy as sa
 
 from neurostore.database import db
 from neurostore.exceptions.base import NeuroStoreException
+from neurostore import service_migrations
+from neurostore.ingest.analysis_features import current_record_results
 from neurostore.ingest.study_schema import (
     BOTH_DIRECTIONS,
     HISTORY_SOURCE,
@@ -33,6 +36,7 @@ from neurostore.ingest.study_schema import (
 from neurostore.models import (
     Analysis,
     AnalysisConditions,
+    AnalysisFeature,
     BaseStudy,
     BaseStudyLink,
     Condition,
@@ -52,6 +56,8 @@ from neurostore.models import (
 from neurostore.models.data import is_result_analysis, study_entity_hash
 from neurostore.review.core.ops import ReviewState, apply_batch
 from neurostore.services.has_media_flags import recompute_media_flags
+from neurostore.stored_parses import stored_parse
+from neurostore.tests import analysis_fixtures as af
 from neurostore.tests import study_schema_fixtures as fx
 from neurostore.tests.review import records
 
@@ -1444,7 +1450,11 @@ def test_a_later_parse_holding_a_set_aside_key_resolves_its_claims(session):
     summary = ingest_upload({"coordinate_parse": reparse, "base_study_id": base_study_id})
 
     assert summary["set_aside_resolved"] == [
-        {"config_id": first["record"]["config_id"], "keys": [unknown["key"]]}
+        {
+            "result_id": first["provenance"]["record"]["result_id"],
+            "config_id": first["record"]["config_id"],
+            "keys": [unknown["key"]],
+        }
     ]
     assert {c.field_path for c in _claims(base_study_id, unknown["key"])} >= {"name"}
     row = PipelineAnalysisResult.query.filter_by(
@@ -1588,6 +1598,381 @@ def test_a_concurrent_upload_taking_the_run_id_is_refused_as_reused(session, mon
     assert error.value.status_code == 422
     assert "RUN_ID_REUSED" in str(error.value.__dict__)
     assert PipelineStudyResult.query.filter_by(run_id="run-1").count() == 1
+
+
+# ---------------------------------------------------------------------------
+# a record is kept per parse it read
+# ---------------------------------------------------------------------------
+
+EXTRA = fx.table_analysis("tbl9", [0], "Extra > Baseline", [fx.point((9, 9, 9))])
+
+
+def _record_result(summary):
+    return db.session.get(PipelineStudyResult, summary["provenance"]["record"]["result_id"])
+
+
+def _entry_keys(result):
+    """The analysis keys of ``result``'s analysis results, keyless entries as None."""
+    return Counter(
+        row.source_table_analysis
+        for row in PipelineAnalysisResult.query.filter_by(study_result_id=result.id)
+    )
+
+
+def _record_entry_keys(record):
+    return Counter(
+        (a.get("source_table_analysis") or {}).get("value") for a in record["analyses"]
+    )
+
+
+def _reparsed(parse, *analyses):
+    """``parse`` read again by the same producer version, finding ``analyses`` too."""
+    return fx.parse(
+        [*parse["analyses"], *analyses],
+        pmid=parse["header"]["identifiers"]["pmid"],
+    )
+
+
+def test_a_record_of_a_newer_parse_keeps_the_older_record_and_the_parse_it_read(session):
+    body = af.upload_body("6SKTGteXbbBs")
+    first = ingest_upload(body)
+    base_study_id, old_parse = first["base_study_id"], body["coordinate_parse"]
+    new_parse = _reparsed(old_parse, EXTRA)
+    ingest_upload({"coordinate_parse": new_parse})
+    newer = copy.deepcopy(body["record"])
+    newer["analyses"].append(fx.record_analysis("extra", EXTRA["key"], EXTRA["name"]))
+
+    second = ingest_upload(
+        {"record": newer, "parse_id": new_parse["parse_id"], "base_study_id": base_study_id}
+    )
+
+    # One producer version read both parses, so one config holds both records.
+    assert second["record"]["config_id"] == first["record"]["config_id"]
+    old, new = _record_result(first), _record_result(second)
+    assert old.id != new.id
+    assert (old.parse_id, old.result_data) == (old_parse["parse_id"], body["record"])
+    read = [i["fingerprint"] for i in old.file_inputs if i["artifact_kind"] == "coordinate_parse"]
+    assert read == [old_parse["parse_id"]]
+    assert (new.parse_id, new.result_data) == (new_parse["parse_id"], newer)
+    assert stored_parse(db.session, base_study_id, old.parse_id) == old_parse
+    assert _entry_keys(old) == _record_entry_keys(body["record"])
+    assert _entry_keys(new) == _record_entry_keys(newer)
+    assert (first["record"]["current"], second["record"]["current"]) == (True, True)
+    assert current_record_results([base_study_id]) == {base_study_id: new.id}
+
+
+def test_replaying_an_older_record_changes_neither_it_nor_the_current_records_outcomes(
+    session,
+):
+    older = _outcome_record((LOSS, "significant_effect"))
+    first = ingest_upload({"coordinate_parse": ORIGINAL, "record": older})
+    base_study_id = first["base_study_id"]
+    reparse = _reparsed(ORIGINAL, EXTRA)
+    ingest_upload({"coordinate_parse": reparse})
+    ingest_upload(
+        {
+            "record": _outcome_record((LOSS, "no_significant_effect"), (EXTRA, None)),
+            "parse_id": reparse["parse_id"],
+            "base_study_id": base_study_id,
+        }
+    )
+    stored = _record_result(first)
+    stamp = (stored.date_executed, stored.updated_at)
+
+    replay = ingest_upload(
+        {"record": older, "parse_id": ORIGINAL["parse_id"], "base_study_id": base_study_id}
+    )
+
+    assert replay["provenance"]["record"]["result_id"] == stored.id
+    assert (stored.date_executed, stored.updated_at) == stamp
+    assert replay["record"]["current"] is False
+    loss = _by_key(_current(base_study_id))[LOSS["key"]]
+    assert loss.outcome == "no_significant_effect"
+
+
+def test_one_run_id_stores_a_record_for_each_parse_it_read(session):
+    record = _record(GAIN)
+    first = ingest_upload({"coordinate_parse": ORIGINAL, "record": record, "run_id": "run-1"})
+    reparse = _reparsed(ORIGINAL, EXTRA)
+    ingest_upload({"coordinate_parse": reparse, "run_id": "parse-2"})
+    body = {
+        "record": record,
+        "parse_id": reparse["parse_id"],
+        "base_study_id": first["base_study_id"],
+        "run_id": "run-1",
+    }
+
+    second = ingest_upload(body)
+
+    assert second["record"]["config_id"] == first["record"]["config_id"]
+    assert {r.parse_id for r in PipelineStudyResult.query.filter_by(run_id="run-1")} == {
+        ORIGINAL["parse_id"],
+        reparse["parse_id"],
+    }
+    # Per parse, the run_id still names one record.
+    with pytest.raises(NeuroStoreException) as error:
+        ingest_upload({**body, "record": _record(GAIN, LOSS)})
+    assert "RUN_ID_REUSED" in str(error.value.__dict__)
+
+
+def test_the_current_record_is_the_latest_read_from_the_current_parse(session):
+    def dated(record, date):
+        record["extraction_metadata"]["extraction_date"] = date
+        return record
+
+    first = ingest_upload(
+        {
+            "coordinate_parse": ORIGINAL,
+            "record": dated(_outcome_record((LOSS, "significant_effect")), "2027-01-01T00:00:00Z"),
+        }
+    )
+    base_study_id = first["base_study_id"]
+    reparse = _reparsed(ORIGINAL, EXTRA)
+    ingest_upload({"coordinate_parse": reparse})
+    # No record read the new parse yet: the latest of any stays current.
+    assert current_record_results([base_study_id]) == {base_study_id: _record_result(first).id}
+
+    second = ingest_upload(
+        {
+            "record": dated(
+                _outcome_record((LOSS, "no_significant_effect")), "2026-01-01T00:00:00Z"
+            ),
+            "parse_id": reparse["parse_id"],
+            "base_study_id": base_study_id,
+        }
+    )
+
+    assert second["record"]["current"] is True
+    assert current_record_results([base_study_id]) == {base_study_id: _record_result(second).id}
+    assert _by_key(_current(base_study_id))[LOSS["key"]].outcome == "no_significant_effect"
+
+
+def test_a_record_uploaded_again_for_its_parse_keeps_only_its_entries(session):
+    first = ingest_upload({"coordinate_parse": ORIGINAL, "record": _record(GAIN, LOSS)})
+    result = _record_result(first)
+    gain_row = PipelineAnalysisResult.query.filter_by(
+        study_result_id=result.id, source_table_analysis=GAIN["key"]
+    ).one()
+
+    again = _upload_record(first["base_study_id"], _record(GAIN))
+
+    assert _record_result(again).id == result.id
+    assert _entry_keys(result) == Counter({GAIN["key"]: 1})
+    assert PipelineAnalysisResult.query.filter_by(
+        study_result_id=result.id, source_table_analysis=GAIN["key"]
+    ).one().id == gain_row.id
+
+
+def test_the_record_per_parse_migration_backfills_each_results_parse(session):
+    summary = ingest_upload({"coordinate_parse": ORIGINAL, "record": _record(GAIN, LOSS)})
+    parse_result = summary["provenance"]["parse"]["result_id"]
+    record_result = summary["provenance"]["record"]["result_id"]
+    session.commit()
+    session.remove()
+
+    def state():
+        with session.bind.connect() as conn:
+            results = dict(
+                conn.execute(
+                    sa.text("SELECT id, parse_id FROM pipeline_study_results")
+                ).all()
+            )
+            entries = set(
+                conn.execute(
+                    sa.text("SELECT study_result_id FROM pipeline_analysis_results")
+                ).scalars()
+            )
+        return results, entries
+
+    assert state() == (
+        {parse_result: ORIGINAL["parse_id"], record_result: ORIGINAL["parse_id"]},
+        {record_result},
+    )
+    try:
+        service_migrations.downgrade("a88cb14fb489")
+        columns = sa.inspect(session.bind).get_columns("pipeline_study_results")
+        assert "parse_id" not in {c["name"] for c in columns}
+
+        service_migrations.upgrade("heads")
+
+        assert state() == (
+            {parse_result: ORIGINAL["parse_id"], record_result: ORIGINAL["parse_id"]},
+            {record_result},
+        )
+    finally:
+        service_migrations.upgrade("heads")
+
+
+# ---------------------------------------------------------------------------
+# a revision of the parse the current record read gives its replacements that record
+# ---------------------------------------------------------------------------
+
+def _real_paper(name, pmid):
+    """Real record ``name`` on a parse of one table analysis per entry, the i-th with a
+    positive and a negative point; the parse and the record."""
+    document = af.record(name)
+    parsed = [
+        fx.table_analysis(
+            f"tbl{i}",
+            [0, 1],
+            f"{name} analysis {i}",
+            [fx.point((i, i, i)), fx.point((-i - 1, i, i), sign="negative")],
+        )
+        for i, _ in enumerate(af.keys_of(document))
+    ]
+    keys = dict(zip(af.keys_of(document), (a["key"] for a in parsed)))
+    return fx.parse(parsed, pmid=pmid), _rekeyed(document, keys)
+
+
+def _rekeyed(document, keys):
+    text = json.dumps(document)
+    for old, new in keys.items():
+        text = text.replace(old, new)
+    return json.loads(text)
+
+
+def _halves(analysis):
+    original = fx.table_analysis(
+        analysis["table_id"],
+        [0],
+        analysis["name"],
+        analysis["points"][:1],
+        split={"half": "original", "rule": "sign_of_directional_statistic"},
+    )
+    negative = analysis["points"][1]
+    inverse = fx.table_analysis(
+        "tblS",
+        [1],
+        f"inverse of {analysis['name']}",
+        [fx.point(tuple(negative["coordinates"]))],
+        split={
+            "half": "inverse",
+            "original_analysis": original["key"],
+            "rule": "sign_of_directional_statistic",
+        },
+    )
+    return original, inverse
+
+
+def _split_and_merge(parse, pmid):
+    """Split the second analysis by sign; merge the first and third."""
+    first, second, third = parse["analyses"]
+    original, inverse = _halves(second)
+    merged = fx.table_analysis(
+        "tblM", [0, 1, 2, 3], "merged", first["points"] + third["points"]
+    )
+    verdicts = [
+        fx.verdict(second["key"], "split", [original["key"], inverse["key"]]),
+        fx.verdict(first["key"], "merge", [merged["key"]]),
+        fx.verdict(third["key"], "merge", [merged["key"]]),
+    ]
+    revision = fx.parse(
+        [original, inverse, merged], pmid=pmid, revision_of=parse["parse_id"], verdicts=verdicts
+    )
+    # A record of the revision names the original half, and the merged set for both.
+    fresh = {
+        second["key"]: original["key"],
+        first["key"]: merged["key"],
+        third["key"]: merged["key"],
+    }
+    return revision, fresh
+
+
+def _keep_and_correct(parse, pmid):
+    """Keep the first analysis; correct a point of the second."""
+    first, second = parse["analyses"]
+    corrected = fx.table_analysis(
+        "tbl1", [0, 1], second["name"], [fx.point((9, 9, 9)), *second["points"][1:]]
+    )
+    revision = fx.parse(
+        [first, corrected],
+        pmid=pmid,
+        revision_of=parse["parse_id"],
+        verdicts=[
+            fx.verdict(first["key"], "accept", [first["key"]]),
+            fx.verdict(second["key"], "edit", [corrected["key"]]),
+        ],
+    )
+    return revision, {second["key"]: corrected["key"]}
+
+
+def _skeleton(base_study_id):
+    """Per analysis key of the paper's current Study: outcome, conditions, feature row."""
+    skipped = {
+        "id", "analysis_id", "study_id", "base_study_id", "config_id", "created_at", "updated_at"
+    }
+    columns = [c.name for c in AnalysisFeature.__table__.columns if c.name not in skipped]
+    rows = {
+        r.analysis_id: r for r in AnalysisFeature.query.filter_by(base_study_id=base_study_id)
+    }
+    state = {}
+    for analysis in _current(base_study_id).analyses:
+        row = rows.get(analysis.id)
+        state[analysis.source_id] = {
+            "outcome": analysis.outcome,
+            "conditions": sorted(
+                (ac.condition.name, ac.weight) for ac in analysis.analysis_conditions
+            ),
+            "features": None if row is None else {c: getattr(row, c) for c in columns},
+            "display": None if row is None else row.display_row.display,
+        }
+    return state
+
+
+@pytest.mark.parametrize(
+    "name, revise",
+    [("y6qgUVcjRYtn", _split_and_merge), ("myhy8yAbQrAV", _keep_and_correct)],
+)
+def test_a_revision_gives_its_replacements_what_a_record_of_it_would(session, name, revise):
+    parse, record = _real_paper(name, "30000001")
+    revision, fresh_keys = revise(parse, "30000001")
+    first = ingest_upload({"coordinate_parse": parse, "record": record})
+    revised = ingest_upload({"coordinate_parse": revision})
+    carried = _skeleton(first["base_study_id"])
+
+    # The same paper again, with a record of the revision itself.
+    twin, _ = _real_paper(name, "30000002")
+    twin_revision, _ = revise(twin, "30000002")
+    ingest_upload({"coordinate_parse": twin})
+    second = ingest_upload({"coordinate_parse": twin_revision})
+    assert "record_applied" not in second
+    ingest_upload(
+        {
+            "record": _rekeyed(record, fresh_keys),
+            "parse_id": twin_revision["parse_id"],
+            "base_study_id": second["base_study_id"],
+        }
+    )
+
+    assert carried == _skeleton(second["base_study_id"])
+    replacements = set(fresh_keys.values())
+    assert set(revised["record_applied"]["outcomes"]) >= replacements
+    for key in replacements:
+        assert carried[key]["features"] is not None
+        assert carried[key]["outcome"] == "significant_effect"
+        assert carried[key]["conditions"]
+    # The record was not sent again: it stays the one stored against the first parse.
+    assert current_record_results([first["base_study_id"]]) == {
+        first["base_study_id"]: first["provenance"]["record"]["result_id"]
+    }
+
+
+def test_the_inverse_half_of_a_split_takes_its_analysis_conditions_negated(session):
+    parse, record = _real_paper("y6qgUVcjRYtn", "30000003")
+    revision, _ = _split_and_merge(parse, "30000003")
+    first = ingest_upload({"coordinate_parse": parse, "record": record})
+    split = parse["analyses"][1]
+    before = _skeleton(first["base_study_id"])[split["key"]]
+
+    ingest_upload({"coordinate_parse": revision})
+
+    after = _skeleton(first["base_study_id"])
+    original, inverse = (a["key"] for a in revision["analyses"][:2])
+    assert after[original]["conditions"] == before["conditions"]
+    assert after[inverse]["conditions"] == sorted(
+        (name, -weight) for name, weight in before["conditions"]
+    )
+    assert {w for _, w in before["conditions"]} == {1.0, -1.0}
 
 
 def _ingested(parse, *analyses, coordinate_sets=()):

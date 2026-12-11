@@ -33,9 +33,11 @@ The shared cross-stack network name is controlled by `SHARED_PROXY_NETWORK` in `
 Keep the default `nginx-proxy` for normal local development, or use a track-specific
 value when running multiple environments on the same host.
 
-With `APP_ENV=development`, a fresh Postgres volume initializes `store_test_db`
+With `APP_ENV=development`, a fresh Postgres volume initializes `store_dev_db`
 automatically. If you are reusing an older volume created under a different
-environment, recreate the volume or create `store_test_db` manually before migrating.
+environment, recreate the volume or create `store_dev_db` manually before migrating.
+Dev data from before the split sits in `store_test_db`; with the stack stopped, rename
+it: `psql -U postgres -c "ALTER DATABASE store_test_db RENAME TO store_dev_db"`.
 
 Next, apply the existing migrations (they are the canonical definition of the schema).
 
@@ -43,15 +45,16 @@ Next, apply the existing migrations (they are the canonical definition of the sc
 
 The tracked migrations create the `pgvector` extension automatically. If you are recovering from a partially migrated database, it is also safe to run:
 
-    docker compose exec store-pgsql17 psql -U postgres -d store_test_db -c "CREATE EXTENSION IF NOT EXISTS vector;"
+    docker compose exec store-pgsql17 psql -U postgres -d store_dev_db -c "CREATE EXTENSION IF NOT EXISTS vector;"
 
 Finally ingest data
 
     docker compose exec neurostore manage ingest-neurosynth --max-rows 100
 
 Note: the stack now resolves the database from `APP_ENV` automatically.
-Development, testing, and `docker_test` use `store_test_db`; staging and
-production use `neurostore` by default.
+Development uses `store_dev_db`; testing and `docker_test` use `store_test_db`, which the
+tests drop and truncate; staging and production use `neurostore` by default. Set
+`DEV_DB_NAME` or `TEST_DB_NAME` in `.env` to change the first two.
 
 
 ## Maintaining docker image and db
@@ -107,8 +110,8 @@ Because each branch might change the schema independently, recreate the database
 
 ```sh
     docker compose stop neurostore store_outbox_worker store_metadata_outbox_worker store_nginx store-pghero store-grafana
-    docker compose exec store-pgsql17 psql -U postgres -c "DROP DATABASE IF EXISTS store_test_db;"
-    docker compose exec store-pgsql17 psql -U postgres -c "CREATE DATABASE store_test_db;"
+    docker compose exec store-pgsql17 psql -U postgres -c "DROP DATABASE IF EXISTS store_dev_db;"
+    docker compose exec store-pgsql17 psql -U postgres -c "CREATE DATABASE store_dev_db;"
     docker compose up -d
     docker compose exec neurostore manage db upgrade
 ```
@@ -138,11 +141,11 @@ Auth:
 Grant admin access (recommended for any admin UI access):
 ```sh
 # Find the user ID
-docker compose exec store-pgsql17 psql -U postgres -d store_test_db \
+docker compose exec store-pgsql17 psql -U postgres -d store_dev_db \
   -c "SELECT id, external_id FROM users WHERE external_id = 'user-external-id';"
 
 # Assign admin role
-docker compose exec store-pgsql17 psql -U postgres -d store_test_db \
+docker compose exec store-pgsql17 psql -U postgres -d store_dev_db \
   -c "INSERT INTO roles_users (user_id, role_id) VALUES ('user-id', 'admin');"
 ```
 

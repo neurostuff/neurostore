@@ -1,4 +1,4 @@
-# 0023. A Compose project's curation is stored as rows, with citation fields shared per Neurostore id
+# 0024. A Compose project's curation is stored as rows, with citation fields shared per Neurostore id
 
 Status: accepted, backend built; frontend designed, not built
 

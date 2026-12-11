@@ -3,7 +3,7 @@
 Branch `claude/project-curation-tables-db8867`, on neurostuff/neurostore master 17b71b82 (v0.26.0).
 Measured on 2026-11-27 and 28 against a restore of `s3://neurosynth-backup/11-28-2026-at-00-00-01_compose.dump`
 (all tables but snapshot data) and the `base_studies` and `studies` tables of the same day's Neurostore dump,
-in a throwaway local Postgres 17. The decision is recorded in [ADR 0023](../adr/0023-curation-stubs-as-rows.md).
+in a throwaway local Postgres 17. The decision is recorded in [ADR 0024](../adr/0024-curation-stubs-as-rows.md).
 
 ## The question
 

@@ -4,21 +4,21 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "neurostore"
-version = "0.26.0"
+version = "0.26.2"
 description = "neurostore"
 authors = [
     { name = "James Kent", email = "jamesdkent21@gmail.com" }
 ]
 license = { text = "MIT" }
 dependencies = [
-    "auth0-python~=6.10",
+    "auth0-python~=6.11",
     "alembic~=1.20",
     "connexion[swagger-ui,uvicorn]==3.3.0",
     "cachelib~=0.17",
     "gunicorn~=27.0",
     "httpx2~=2.16",
     "uvicorn-worker~=0.4",
-    "ipython~=9.18",
+    "ipython~=9.19",
     "itsdangerous~=2.2",
     "jsonschema~=4.26",
     "marshmallow~=4.4",
@@ -40,9 +40,10 @@ dependencies = [
     "orjson~=3.13",
     "pgvector~=0.5",
     "NiMARE[parquet]==0.22.1",
-    "openai~=3.57",
+    "openai~=3.60",
     "tenacity~=9.2",
-    "sentry-sdk~=2.75",
+    # observability/sentry.py uses sentry-sdk 3 options (data_collection, profile_lifecycle)
+    "sentry-sdk~=3.0",
     # A link's registrable domain, from the public suffix list snapshot it ships.
     "tldextract~=5.4",
     # A journal's name close to a known one (services/journals.py).

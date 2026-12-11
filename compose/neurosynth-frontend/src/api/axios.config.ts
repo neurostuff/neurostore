@@ -1,5 +1,5 @@
 import { enqueueSnackbar } from 'notistack';
-import { _getAccessTokenSilentlyFunc, _logoutFunc, axiosInstance } from './api.state';
+import { authReady, _getAccessTokenSilentlyFunc, _logoutFunc, axiosInstance } from './api.state';
 import { clearUnloadHandlers } from 'helpers/BeforeUnload.helpers';
 
 const env = import.meta.env.VITE_APP_ENV as 'DEV' | 'STAGING' | 'PROD';
@@ -24,6 +24,7 @@ const logoutExpiredSession = () => {
 
 axiosInstance.interceptors.request.use(
     async (config) => {
+        await authReady;
         try {
             if (!_getAccessTokenSilentlyFunc) {
                 console.warn('Auth not initialized');

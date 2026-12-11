@@ -1526,6 +1526,10 @@ class PipelineConfig(BaseMixin, db.Model):
         return value
 
 
+# The rows uq_psr__config_run_study holds to one result per run: every row but a record.
+RUN_UNIQUE_WHERE = "parse_id IS NULL OR parse_id = (result_data ->> 'parse_id')"
+
+
 class PipelineStudyResult(BaseMixin, db.Model):
     __tablename__ = "pipeline_study_results"
     __table_args__ = (
@@ -1534,13 +1538,27 @@ class PipelineStudyResult(BaseMixin, db.Model):
             sa.text("(result_data -> 'Modality')"),
             postgresql_using="gin",
         ),
-        # A run uploads one result per config and paper; replaying it is a no-op.
-        # Rows without a run_id (NULLs are distinct) are not constrained.
+        # A study_schema result is one per config, paper and parse: a parse is stored
+        # once, and a record is kept for each parse it read
+        # (docs/adr/0023-a-record-is-kept-per-parse-it-read.md). Rows without a parse_id
+        # (NULLs are distinct) are not constrained.
         sa.UniqueConstraint(
+            "config_id",
+            "base_study_id",
+            "parse_id",
+            name="uq_psr__config_study_parse",
+        ),
+        # A run uploads one result per config and paper, records aside (one per parse
+        # read, held by the constraint above); replaying it is a no-op. A row that is not
+        # a record holds no parse_id, or its own (a stored parse). Rows without a run_id
+        # are not constrained.
+        sa.Index(
+            "uq_psr__config_run_study",
             "config_id",
             "run_id",
             "base_study_id",
-            name="uq_psr__config_run_study",
+            unique=True,
+            postgresql_where=sa.text(RUN_UNIQUE_WHERE),
         ),
     )
 
@@ -1550,6 +1568,8 @@ class PipelineStudyResult(BaseMixin, db.Model):
     base_study_id = db.Column(db.Text, db.ForeignKey("base_studies.id"), index=True)
     # The caller's id for the pipeline run that produced this result.
     run_id = db.Column(db.String, nullable=True, index=True)
+    # study_schema results: a stored parse's own parse_id, or the parse a record read.
+    parse_id = db.Column(db.Text, nullable=True, index=True)
     date_executed = db.Column(db.DateTime(timezone=True))
     result_data = db.Column(JSONB)
     file_inputs = db.Column(JSONB)
@@ -1611,13 +1631,11 @@ class PipelineAnalysisResult(BaseMixin, db.Model):
 
     __tablename__ = "pipeline_analysis_results"
     __table_args__ = (
-        # Keys are per paper (table ids like "tbl2" repeat across papers), so
-        # the study is part of what makes one unique within a run.
+        # One payload per analysis key of the record it came from.
         sa.UniqueConstraint(
-            "config_id",
-            "base_study_id",
+            "study_result_id",
             "source_table_analysis",
-            name="uq_par__config_study_source_analysis",
+            name="uq_par__study_result_source_analysis",
         ),
         sa.Index(
             "ix_par__analysis_type",
@@ -1630,6 +1648,13 @@ class PipelineAnalysisResult(BaseMixin, db.Model):
         db.Text, db.ForeignKey("pipeline_configs.id", ondelete="CASCADE"), index=True
     )
     base_study_id = db.Column(db.Text, db.ForeignKey("base_studies.id"), index=True)
+    # The record result this payload is an entry of.
+    study_result_id = db.Column(
+        db.Text,
+        db.ForeignKey("pipeline_study_results.id", ondelete="CASCADE"),
+        index=True,
+        nullable=True,
+    )
     # Nullable because an extraction can describe an analysis whose coordinates
     # were never parsed. It must not be *silently* null: the ingester records
     # status FAILURE when source_table_analysis does not resolve, because a
