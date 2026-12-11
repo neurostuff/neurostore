@@ -27,6 +27,9 @@ vi.mock('hooks/studies/useGetDebouncedBaseStudiesFlat', () => ({
 vi.mock('pages/PersonalHub/components/RecentProjects', () => ({
     default: () => <div data-testid="recent-projects" />,
 }));
+vi.mock('pages/PersonalHub/components/RecentMetaAnalyses', () => ({
+    default: () => <div data-testid="recent-meta-analyses" />,
+}));
 
 describe('PersonalHub', () => {
     beforeEach(() => {
@@ -35,12 +38,16 @@ describe('PersonalHub', () => {
         vi.mocked(useAuth0).mockReturnValue({ ...vi.mocked(useAuth0)(), isAuthenticated: true });
     });
 
-    it('puts the recent projects above the destinations', () => {
+    it('puts the recent projects, then the meta-analyses, above the destinations', () => {
         render(<PersonalHub />);
 
         const recentProjects = screen.getByTestId('recent-projects');
+        const recentMetaAnalyses = screen.getByTestId('recent-meta-analyses');
         const compose = screen.getByRole('button', { name: /compose it yourself/i });
-        expect(recentProjects.compareDocumentPosition(compose) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(
+            recentProjects.compareDocumentPosition(recentMetaAnalyses) & Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy();
+        expect(recentMetaAnalyses.compareDocumentPosition(compose) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it('neither fetches nor shows the study and coordinate counts', () => {
