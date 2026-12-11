@@ -1,8 +1,8 @@
 import { useAuth0 } from '@auth0/auth0-react';
 import { Box, Chip, Typography } from '@mui/material';
 import useAuthenticate from 'hooks/useAuthenticate';
-import { HUB_SECTIONS } from 'pages/LandingPage/LandingPage.consts';
-import { HubDestination } from 'pages/LandingPage/LandingPage.types';
+import { HUB_SECTIONS } from 'components/Hub/Hub.consts';
+import { HubDestination } from 'components/Hub/Hub.types';
 import { Fragment } from 'react';
 import { useNavigate } from 'react-router-dom';
 import HubSectionsStyles from './HubSections.styles';
