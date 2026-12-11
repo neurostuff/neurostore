@@ -117,4 +117,24 @@ describe('useLandingBrainMaps', () => {
 
         expect(result.current.maps.map((map) => map.metaAnalysisId)).toEqual([lastRequested, firstRequested]);
     });
+
+    it('is loading until every requested map has arrived or failed', async () => {
+        const pending: Array<() => void> = [];
+        vi.mocked(fetchLandingBrainMap).mockImplementation(
+            (metaAnalysisId) =>
+                new Promise((resolve) => {
+                    pending.push(() => resolve({ fileName: `${metaAnalysisId}.nii.gz`, buffer: new ArrayBuffer(8) }));
+                })
+        );
+
+        const { result } = renderHook(() => useLandingBrainMaps(), { wrapper });
+        await waitFor(() => expect(pending).toHaveLength(5));
+        pending.slice(0, 4).forEach((resolve) => resolve());
+        await waitFor(() => expect(result.current.maps).toHaveLength(4));
+        expect(result.current.isLoading).toBe(true);
+
+        pending[4]();
+        await waitFor(() => expect(result.current.isLoading).toBe(false));
+        expect(result.current.maps).toHaveLength(5);
+    });
 });

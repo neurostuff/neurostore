@@ -62,7 +62,7 @@ describe('LandingBrainCanvas', () => {
 
     it('releases the WebGL context, resize handling and spin loop when it unmounts', () => {
         const cancelAnimationFrame = vi.spyOn(window, 'cancelAnimationFrame');
-        const { unmount } = render(<LandingBrainCanvas map={map} onError={vi.fn()} />);
+        const { unmount } = render(<LandingBrainCanvas map={map} spin onError={vi.fn()} />);
         const [niivue] = niivueInstances;
 
         unmount();
@@ -74,12 +74,20 @@ describe('LandingBrainCanvas', () => {
     });
 
     it('draws on a fresh canvas each time it mounts', () => {
-        const first = render(<LandingBrainCanvas map={map} onError={vi.fn()} />);
+        const first = render(<LandingBrainCanvas map={map} spin onError={vi.fn()} />);
         first.unmount();
-        render(<LandingBrainCanvas map={map} onError={vi.fn()} />);
+        render(<LandingBrainCanvas map={map} spin onError={vi.fn()} />);
 
         expect(niivueInstances).toHaveLength(2);
         expect(niivueInstances[1].canvas).not.toBe(niivueInstances[0].canvas);
         expect(niivueInstances[1].canvas?.isConnected).toBe(true);
+    });
+
+    it('does not start the spin loop when spinning is off', () => {
+        const requestAnimationFrame = vi.spyOn(window, 'requestAnimationFrame');
+
+        render(<LandingBrainCanvas map={map} spin={false} onError={vi.fn()} />);
+
+        expect(requestAnimationFrame).not.toHaveBeenCalled();
     });
 });
