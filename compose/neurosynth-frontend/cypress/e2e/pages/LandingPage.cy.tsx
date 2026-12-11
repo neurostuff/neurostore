@@ -49,11 +49,14 @@ describe(PAGE_NAME, () => {
         cy.location('pathname').should('eq', '/');
     });
 
-    it('should show a signed-in user the personal hub and take them to their projects from compose', () => {
+    it('should show a signed-in user with no projects the personal hub and take them to their projects from compose', () => {
         cy.login('mocked').visit('/').wait('@projectsFixture');
         cy.contains('Welcome to neurosynth').should('not.exist');
         cy.contains('Neurosynth is supported by the following organizations:').should('not.exist');
-        cy.contains('Recent projects').should('not.exist');
+        cy.contains('section', 'Recent projects').within(() => {
+            cy.contains('No projects yet');
+            cy.contains('button', 'NEW PROJECT').should('be.visible');
+        });
         cy.contains('Your meta-analyses').should('not.exist');
         cy.contains('coordinates').should('not.exist');
         cy.contains('button', 'Explore meta-analyses').should('be.disabled').and('contain', 'Coming soon');
