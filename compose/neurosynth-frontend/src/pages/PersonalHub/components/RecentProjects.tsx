@@ -39,7 +39,7 @@ const RecentProjects = () => {
             errorMessage="Couldn't load your projects."
             onRetry={() => refetch()}
             viewAll={{ label: 'View all projects', href: '/projects' }}
-            action={<CreateProjectButton />}
+            headerAction={<CreateProjectButton />}
             emptyMessage="No projects yet"
             items={(projects || []).map((project) => ({
                 id: project.id || '',
