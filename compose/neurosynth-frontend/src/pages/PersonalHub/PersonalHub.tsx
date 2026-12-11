@@ -2,8 +2,8 @@ import { Box } from '@mui/material';
 import HubSections from 'components/Hub/HubSections';
 import HubSearchBar from 'components/Hub/HubSearchBar';
 import { EXPLORE_SEARCH_ENABLED } from 'components/Hub/Hub.consts';
-import RecentMetaAnalyses from 'pages/PersonalHub/components/RecentMetaAnalyses';
-import RecentProjects from 'pages/PersonalHub/components/RecentProjects';
+import RecentMetaAnalyses from './components/RecentMetaAnalyses';
+import RecentProjects from './components/RecentProjects';
 import PersonalHubStyles from './PersonalHub.styles';
 import { usePageMetadata } from '../../../seo/hooks';
 
