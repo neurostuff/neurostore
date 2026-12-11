@@ -34,6 +34,7 @@ from neurosynth_compose.resources.data_views.tags_view import (
 )
 from neurosynth_compose.resources.project_cloning import ProjectCloneService
 from neurosynth_compose.resources.resource_services import (
+    queue_neurovault_publication,
     create_or_update_neurostore_study,
 )
 from neurosynth_compose.resources.view_core import ListView, ObjectView, view_maker
@@ -757,5 +758,16 @@ class ProjectsView(ObjectView, ListView):
                     .execution_options(synchronize_session=False)
                 )
                 commit_session()
+            if data.get("public") is True:
+                # Published: its meta-analyses' unlisted NeuroVault collections follow.
+                queue_neurovault_publication(
+                    db.session.execute(
+                        select(MetaAnalysis.id).where(
+                            MetaAnalysis.project_id == record.id
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
 
         return make_json_response(self.serialize_record(record, {}))

@@ -564,7 +564,10 @@ class NeurovaultCollectionSchema(BaseSchema):
     def create_neurovault_url(self, data, original, **kwargs):
         # NeuroVault serves an unlisted collection, and its images, only at its private
         # token: /collections/<token> and /images/<token>-<image id>.
-        token = getattr(original, "private_token", None)
+        # Once published it is served at its id; the token is kept but no longer linked.
+        token = None
+        if getattr(original, "private", False):
+            token = getattr(original, "private_token", None)
         if token:
             data["url"] = "/".join([NV_BASE, "collections", token])
             for file in data.get("files") or []:

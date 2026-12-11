@@ -204,3 +204,30 @@ def create_or_update_neurostore_analysis(
 
     db.session.add(ns_analysis)
     db.session.commit()
+
+
+@celery_app.task(name="neurovault.publish_collection")
+def publish_neurovault_collection(collection_id):
+    """Make an unlisted NeuroVault collection public, its meta-analysis having been published.
+
+    NeuroVault reaches a private collection only at its token, so the change is made there.
+    Nothing is done if the meta-analysis was unlisted again before the task ran.
+    """
+    from pynv import Client
+
+    from neurosynth_compose.resources.resource_services import result_is_private
+    from neurosynth_compose.settings import load_settings
+
+    record = db.session.get(NeurovaultCollection, collection_id)
+    if record is None or not record.private or not record.private_token:
+        return {"collection": collection_id, "published": False, "reason": "not unlisted"}
+    meta_analysis = record.result.meta_analysis if record.result else None
+    if meta_analysis is None or result_is_private(meta_analysis):
+        return {"collection": collection_id, "published": False, "reason": "unlisted again"}
+
+    Client(access_token=load_settings()["NEUROVAULT_ACCESS_TOKEN"]).update_collection(
+        record.private_token, private=False
+    )
+    record.private = False
+    db.session.commit()
+    return {"collection": collection_id, "published": True}
