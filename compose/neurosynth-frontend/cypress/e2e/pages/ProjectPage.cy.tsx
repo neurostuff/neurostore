@@ -1,5 +1,7 @@
 /// <reference types="cypress" />
 
+import { requestJson } from '../../support/requestJson';
+
 export {};
 
 const PATH = '/projects/abc123';
@@ -25,10 +27,12 @@ describe(PAGE_NAME, () => {
         cy.login('mocked');
         cy.visit(PATH).wait('@projectFixture');
         cy.contains('button', 'Public').click();
-        cy.wait('@updateProjectFixture').then((res) => {
-            assert.exists(res.request.body.public);
-            assert.isTrue(res.request.body.public);
-        });
+        cy.wait('@updateProjectFixture')
+            .then((res) => requestJson<{ public?: boolean }>(res.request.body))
+            .then((body) => {
+                assert.exists(body.public);
+                assert.isTrue(body.public);
+            });
     });
 
     it('should set the project from public to private when logged in and you own the project', () => {
@@ -39,10 +43,12 @@ describe(PAGE_NAME, () => {
         });
         cy.visit(PATH).wait('@projectFixturePublic');
         cy.contains('button', 'Private').click();
-        cy.wait('@updateProjectFixture').then((res) => {
-            assert.exists(res.request.body.public);
-            assert.isFalse(res.request.body.public);
-        });
+        cy.wait('@updateProjectFixture')
+            .then((res) => requestJson<{ public?: boolean }>(res.request.body))
+            .then((body) => {
+                assert.exists(body.public);
+                assert.isFalse(body.public);
+            });
     });
 
     it('should show both tabs for projects that can access meta-analyses', () => {
