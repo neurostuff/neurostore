@@ -95,11 +95,26 @@ describe('useLandingBrainMaps', () => {
         expect(result.current.maps).toHaveLength(0);
     });
 
-    it('is loading until the first map arrives', async () => {
-        const { result } = renderHook(() => useLandingBrainMaps(), { wrapper });
+    it('lists maps in the order they arrive so a late map never lands ahead of an earlier one', async () => {
+        const pending = new Map<string, () => void>();
+        vi.mocked(fetchLandingBrainMap).mockImplementation(
+            (metaAnalysisId) =>
+                new Promise((resolve) => {
+                    pending.set(metaAnalysisId, () =>
+                        resolve({ fileName: `${metaAnalysisId}.nii.gz`, buffer: new ArrayBuffer(8) })
+                    );
+                })
+        );
 
-        expect(result.current.isLoading).toBe(true);
-        await waitFor(() => expect(result.current.maps.length).toBeGreaterThan(0));
-        expect(result.current.isLoading).toBe(false);
+        const { result } = renderHook(() => useLandingBrainMaps(), { wrapper });
+        await waitFor(() => expect(pending.size).toBe(5));
+        const [firstRequested, , , , lastRequested] = requestedIds();
+
+        pending.get(lastRequested)?.();
+        await waitFor(() => expect(result.current.maps).toHaveLength(1));
+        pending.get(firstRequested)?.();
+        await waitFor(() => expect(result.current.maps).toHaveLength(2));
+
+        expect(result.current.maps.map((map) => map.metaAnalysisId)).toEqual([lastRequested, firstRequested]);
     });
 });
