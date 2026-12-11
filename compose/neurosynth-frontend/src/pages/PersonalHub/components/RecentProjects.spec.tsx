@@ -1,5 +1,5 @@
 import { useAuth0 } from '@auth0/auth0-react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import useGetProjects, { ProjectSearchCriteria } from 'hooks/projects/useGetProjects';
 import useProjectActiveStep from 'hooks/projects/useProjectActiveStep';
@@ -16,6 +16,9 @@ vi.mock('hooks/projects/useGetProjects', async (importOriginal) => ({
     default: vi.fn(),
 }));
 vi.mock('hooks/projects/useProjectActiveStep', () => ({ default: vi.fn() }));
+vi.mock('components/Buttons/CreateProjectButton', () => ({
+    default: () => <button type="button">NEW PROJECT</button>,
+}));
 
 const ACTIVE_STEPS: Record<string, number> = { p1: 1, p2: 3, p3: -1, p4: 0 };
 
@@ -140,12 +143,22 @@ describe('RecentProjects', () => {
         expect(useNavigate()).toHaveBeenCalledWith('/projects');
     });
 
-    it('renders nothing when the user has no projects', () => {
+    it('offers a new project button in the header', () => {
+        render(<RecentProjects />);
+
+        const section = screen.getByRole('region', { name: /recent projects/i });
+        expect(within(section).getByRole('button', { name: 'NEW PROJECT' })).toBeInTheDocument();
+    });
+
+    it('stays visible with a new project button when the user has no projects', () => {
         returnProjects([]);
 
-        const { container } = render(<RecentProjects />);
+        render(<RecentProjects />);
 
-        expect(container).toBeEmptyDOMElement();
+        const section = screen.getByRole('region', { name: /recent projects/i });
+        expect(section).toHaveTextContent('No projects yet');
+        expect(within(section).getByRole('button', { name: 'NEW PROJECT' })).toBeInTheDocument();
+        expect(within(section).queryByRole('button', { name: /updated/i })).not.toBeInTheDocument();
     });
 
     it('holds the space with a skeleton row while projects load', () => {
