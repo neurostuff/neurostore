@@ -1,0 +1,105 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { renderHook, waitFor } from '@testing-library/react';
+import { LANDING_BRAIN_MAP_CONCEPTS } from 'pages/LandingPage/LandingPage.consts';
+import type { ReactNode } from 'react';
+import { vi } from 'vitest';
+import fetchLandingBrainMap from './fetchLandingBrainMap';
+import useLandingBrainMaps from './useLandingBrainMaps';
+
+vi.mock('./fetchLandingBrainMap');
+
+const ALL_CONCEPT_IDS = LANDING_BRAIN_MAP_CONCEPTS.map((concept) => concept.metaAnalysisId);
+
+const requestedIds = () => vi.mocked(fetchLandingBrainMap).mock.calls.map(([metaAnalysisId]) => metaAnalysisId);
+
+describe('useLandingBrainMaps', () => {
+    let queryClient: QueryClient;
+
+    const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        queryClient = new QueryClient();
+        vi.mocked(fetchLandingBrainMap).mockImplementation(async (metaAnalysisId) => ({
+            fileName: `${metaAnalysisId}.nii.gz`,
+            buffer: new ArrayBuffer(8),
+        }));
+    });
+
+    afterEach(() => {
+        queryClient.clear();
+    });
+
+    it('fetches five different concepts picked from the sixteen', async () => {
+        const { result } = renderHook(() => useLandingBrainMaps(), { wrapper });
+
+        await waitFor(() => expect(result.current.maps).toHaveLength(5));
+
+        const ids = requestedIds();
+        expect(ids).toHaveLength(5);
+        expect(new Set(ids).size).toBe(5);
+        ids.forEach((id) => expect(ALL_CONCEPT_IDS).toContain(id));
+    });
+
+    it('labels each map with its concept name', async () => {
+        const { result } = renderHook(() => useLandingBrainMaps(), { wrapper });
+
+        await waitFor(() => expect(result.current.maps).toHaveLength(5));
+
+        result.current.maps.forEach((map) => {
+            const concept = LANDING_BRAIN_MAP_CONCEPTS.find((c) => c.metaAnalysisId === map.metaAnalysisId);
+            expect(map.label).toBe(concept?.label);
+            expect(map.fileName).toBe(`${map.metaAnalysisId}.nii.gz`);
+        });
+    });
+
+    it('picks a different set of concepts across page loads', async () => {
+        const picks = new Set<string>();
+        for (let load = 0; load < 6; load++) {
+            vi.mocked(fetchLandingBrainMap).mockClear();
+            queryClient.clear();
+            const { result, unmount } = renderHook(() => useLandingBrainMaps(), { wrapper });
+            await waitFor(() => expect(result.current.maps).toHaveLength(5));
+            picks.add([...requestedIds()].sort().join(','));
+            unmount();
+        }
+
+        expect(picks.size).toBeGreaterThan(1);
+    });
+
+    it('replaces a map that fails with another concept', async () => {
+        let failedId: string | undefined;
+        vi.mocked(fetchLandingBrainMap).mockImplementation(async (metaAnalysisId) => {
+            if (failedId === undefined) failedId = metaAnalysisId;
+            if (metaAnalysisId === failedId) throw new Error('could not load');
+            return { fileName: `${metaAnalysisId}.nii.gz`, buffer: new ArrayBuffer(8) };
+        });
+
+        const { result } = renderHook(() => useLandingBrainMaps(), { wrapper });
+
+        await waitFor(() => expect(result.current.maps).toHaveLength(5));
+        expect(requestedIds()).toHaveLength(6);
+        expect(result.current.maps.map((map) => map.metaAnalysisId)).not.toContain(failedId);
+        expect(result.current.allFailed).toBe(false);
+    });
+
+    it('reports that every map failed once all sixteen concepts fail', async () => {
+        vi.mocked(fetchLandingBrainMap).mockRejectedValue(new Error('could not load'));
+
+        const { result } = renderHook(() => useLandingBrainMaps(), { wrapper });
+
+        await waitFor(() => expect(result.current.allFailed).toBe(true));
+        expect(new Set(requestedIds()).size).toBe(16);
+        expect(result.current.maps).toHaveLength(0);
+    });
+
+    it('is loading until the first map arrives', async () => {
+        const { result } = renderHook(() => useLandingBrainMaps(), { wrapper });
+
+        expect(result.current.isLoading).toBe(true);
+        await waitFor(() => expect(result.current.maps.length).toBeGreaterThan(0));
+        expect(result.current.isLoading).toBe(false);
+    });
+});
