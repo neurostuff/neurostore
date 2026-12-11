@@ -96,7 +96,7 @@ describe('RecentProjects', () => {
 
         render(<RecentProjects />);
 
-        expect(screen.getByTestId('recent-projects-skeleton')).toBeInTheDocument();
+        expect(screen.getByRole('region', { name: /recent projects/i })).toHaveAttribute('aria-busy', 'true');
         expect(screen.queryByRole('button', { name: /updated/i })).not.toBeInTheDocument();
     });
 });
