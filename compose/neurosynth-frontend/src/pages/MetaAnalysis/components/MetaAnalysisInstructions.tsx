@@ -1,5 +1,6 @@
 import { OpenInNew } from '@mui/icons-material';
-import { Button, Card, CardActions, CardContent, CardHeader, Link, Typography } from '@mui/material';
+import { Alert, Button, Card, CardActions, CardContent, CardHeader, Link, Typography } from '@mui/material';
+import { isSynthesizerOrigin } from 'components/SynthesizerEditLock/SynthesizerEditLock.context';
 import { Box } from '@mui/system';
 import CodeSnippet from 'components/CodeSnippet/CodeSnippet';
 import useSubmitMetaAnalysisJob from '../hooks/useSubmitMetaAnalysisJob';
@@ -30,6 +31,9 @@ const MetaAnalysisInstructions = ({
     const [showConfirmationDialog, setShowConfirmationDialog] = useState(false);
     const { data: metaAnalysis } = useGetMetaAnalysisById(metaAnalysisId);
     const specificationId = getMetaAnalysisSpecificationId(metaAnalysis);
+    const fromSynthesizer = isSynthesizerOrigin(
+        (metaAnalysis?.provenance as { origin?: { source?: string } } | null | undefined)?.origin
+    );
     const { data: specification } = useGetSpecificationById(specificationId);
     const annotationId = getMetaAnalysisAnnotationId(metaAnalysis);
     const { data: annotationSnapshot } = useGetSnapshotAnnotationById(annotationId);
@@ -70,6 +74,14 @@ const MetaAnalysisInstructions = ({
 
     return (
         <Box sx={{ marginBottom: '4rem' }}>
+            {fromSynthesizer && (
+                <Alert severity="info" sx={{ marginTop: 3 }}>
+                    Synthesizer already ran this meta-analysis on your computer when it finished the review. Its maps
+                    stay there until the review is pushed with maps (<code>compose.py push --maps</code>), which puts
+                    them here. You can also run it here with one of the methods below, from the studyset and annotation
+                    as they now stand.
+                </Alert>
+            )}
             <Typography variant="h5" sx={{ fontWeight: 'bold' }} my={3}>
                 Run your meta-analysis via one of the following methods:
             </Typography>
