@@ -31,6 +31,21 @@ describe('CreateProjectButton', () => {
         (useCreateProject as Mock).mockReturnValue({ isPending: false, isError: false, mutate: mockMutate });
     });
 
+    it('is sized like a page header button, with normal button text and no fixed width', () => {
+        render(<CreateProjectButton />);
+
+        const buttonClasses = Array.from(screen.getByRole('button', { name: 'NEW PROJECT' }).classList);
+        const buttonCss = Array.from(document.querySelectorAll('style'))
+            .map((style) => style.textContent || '')
+            .join('')
+            .split('}')
+            .filter((rule) => buttonClasses.some((className) => rule.includes(`.${className}`)))
+            .join('}');
+
+        expect(buttonCss).not.toMatch(/[{;]width:/);
+        expect(buttonCss).not.toMatch(/font-size:0\.7rem/);
+    });
+
     it('creates a CBMA project and opens it', async () => {
         render(<CreateProjectButton />);
 

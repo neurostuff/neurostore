@@ -3,7 +3,6 @@ import { ButtonProps } from '@mui/material';
 import CreateProjectDialog from 'components/Buttons/CreateProjectDialog';
 import LoadingButton from 'components/Buttons/LoadingButton';
 import ConfirmationDialog from 'components/Dialogs/ConfirmationDialog';
-import NavToolbarStyles from 'components/Navbar/NavToolbar.styles';
 import { hasUnsavedChanges, unsetUnloadHandler } from 'helpers/BeforeUnload.helpers';
 import { useCreateProject } from 'hooks';
 import { EAnalysisType } from 'hooks/projects/Project.types';
@@ -12,6 +11,7 @@ import { generateNewProjectData, getNextUntitledProjectName } from 'stores/proje
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AddCircleOutline } from '@mui/icons-material';
+import CreateProjectButtonStyles from './CreateProjectButton.styles';
 
 const projectSearchCriteria = new ProjectSearchCriteria(1, 1000);
 
@@ -70,8 +70,7 @@ const CreateProjectButton = (props?: { buttonProps?: ButtonProps }) => {
     };
 
     const sx = {
-        ...NavToolbarStyles.menuItem,
-        ...NavToolbarStyles.createProjectButton,
+        ...CreateProjectButtonStyles.button,
         ...props?.buttonProps?.sx,
     };
 
