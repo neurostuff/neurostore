@@ -1,0 +1,107 @@
+import { Niivue, NVImage, SLICE_TYPE } from '@niivue/niivue';
+import { LandingBrainMapFile } from 'pages/LandingPage/hooks/fetchLandingBrainMap';
+import { useEffect, useRef } from 'react';
+
+const TEMPLATE_URL = '/static/GenericMNI.nii.gz';
+const Z_THRESHOLD = 1.96;
+const SPIN_DEGREES_PER_SECOND = 10;
+
+const LandingBrainCanvas = ({ map, onError }: { map: LandingBrainMapFile; onError: () => void }) => {
+    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const niivueRef = useRef<Niivue | null>(null);
+    const templateLoadRef = useRef<Promise<void> | null>(null);
+    const onErrorRef = useRef(onError);
+    onErrorRef.current = onError;
+
+    useEffect(() => {
+        const canvas = canvasRef.current;
+        if (!canvas || niivueRef.current) return;
+
+        const niivue = new Niivue({
+            show3Dcrosshair: false,
+            isResizeCanvas: true,
+            isHighResolutionCapable: true,
+            backColor: [0, 0, 0, 1],
+        });
+        niivue.attachToCanvas(canvas);
+        niivue.opts.isColorbar = false;
+        niivue.setCrosshairWidth(0);
+        niivue.setSliceMM(false);
+        niivue.setInterpolation(false);
+        niivueRef.current = niivue;
+        templateLoadRef.current = niivue
+            .addVolumeFromUrl({ url: TEMPLATE_URL, colormap: 'gray', opacity: 1, colorbarVisible: false })
+            .then(async () => {
+                niivue.setSliceType(SLICE_TYPE.RENDER);
+                await niivue.setVolumeRenderIllumination(0.6);
+            });
+    }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        const showMap = async () => {
+            const niivue = niivueRef.current;
+            if (!niivue || !templateLoadRef.current) return;
+            await templateLoadRef.current;
+            if (cancelled) return;
+
+            const overlay = await NVImage.loadFromUrl({
+                url: map.fileName,
+                name: map.fileName,
+                buffer: map.buffer,
+                colormap: 'warm',
+                colormapNegative: 'winter',
+                colorbarVisible: false,
+            });
+            if (cancelled) return;
+
+            const largestAbsoluteValue = Math.max(
+                Math.abs(overlay.global_max ?? 0),
+                Math.abs(overlay.global_min ?? 0),
+                Z_THRESHOLD
+            );
+            overlay.cal_min = Z_THRESHOLD;
+            overlay.cal_max = largestAbsoluteValue;
+
+            while (niivue.volumes.length > 1) niivue.removeVolume(niivue.volumes[1]);
+            niivue.addVolume(overlay);
+            niivue.updateGLVolume();
+        };
+
+        showMap().catch(() => {
+            if (!cancelled) onErrorRef.current();
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [map.fileName, map.buffer]);
+
+    useEffect(() => {
+        let frameId = 0;
+        let lastTimestamp: number | null = null;
+
+        const spin = (timestamp: number) => {
+            const niivue = niivueRef.current;
+            if (niivue && niivue.volumes.length > 1 && !document.hidden) {
+                if (lastTimestamp !== null) {
+                    const deltaSeconds = (timestamp - lastTimestamp) / 1000;
+                    const azimuth = (niivue.scene.renderAzimuth + SPIN_DEGREES_PER_SECOND * deltaSeconds) % 360;
+                    niivue.setRenderAzimuthElevation(azimuth, niivue.scene.renderElevation);
+                }
+                lastTimestamp = timestamp;
+            } else {
+                lastTimestamp = null;
+            }
+            frameId = window.requestAnimationFrame(spin);
+        };
+
+        frameId = window.requestAnimationFrame(spin);
+        return () => window.cancelAnimationFrame(frameId);
+    }, []);
+
+    return <canvas ref={canvasRef} style={{ width: '100%', height: '100%' }} />;
+};
+
+export default LandingBrainCanvas;
