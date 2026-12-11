@@ -13,6 +13,7 @@ import {
     useProjectMetaAnalysisCanEdit,
     useProjectName,
     useProjectOrigin,
+    useProjectSynthesizerReview,
     useProjectType,
     useProjectUser,
     useProjectUsername,
@@ -47,16 +48,19 @@ const ProjectPage = () => {
     const projectType = useProjectType();
     const projectUserName = useProjectUsername();
     const projectOrigin = useProjectOrigin();
+    const hasReview = !!useProjectSynthesizerReview();
     const projectDescription = useProjectDescription();
     const userCanEdit = useUserCanEdit(projectUser || undefined);
     const isPublic = useProjectIsPublic();
     const updateProjectIsPublic = useUpdateProjectIsPublic();
     const updateProjectIsLoading = useUpdateProjectIsLoading();
 
+    // Tabs are matched by value, so the Review tab keeps its place whether or not Meta-Analyses shows.
     const tab = useMemo(() => {
+        if (hasReview && location.pathname.endsWith('/review')) return 2;
         if (!metaAnalysesTabEnabled) return 0;
         return location.pathname.includes('meta-analyses') ? 1 : 0;
-    }, [location.pathname, metaAnalysesTabEnabled]);
+    }, [location.pathname, metaAnalysesTabEnabled, hasReview]);
 
     return (
         <Box sx={{ marginBottom: '5rem' }}>
@@ -206,6 +210,17 @@ const ProjectPage = () => {
                                 fontWeight: tab === 1 ? 'bold' : 'normal',
                             }}
                             label="Meta-Analyses"
+                        />
+                    )}
+                    {hasReview && (
+                        <Tab
+                            value={2}
+                            onClick={() => navigate(`/projects/${projectId}/review`)}
+                            sx={{
+                                color: tab === 2 ? '#ef8a24 !important' : 'primary.main',
+                                fontWeight: tab === 2 ? 'bold' : 'normal',
+                            }}
+                            label="Review"
                         />
                     )}
                 </Tabs>
