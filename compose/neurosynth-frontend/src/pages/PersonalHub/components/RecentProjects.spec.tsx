@@ -17,7 +17,7 @@ vi.mock('hooks/projects/useGetProjects', async (importOriginal) => ({
 }));
 vi.mock('hooks/projects/useProjectActiveStep', () => ({ default: vi.fn() }));
 
-const ACTIVE_STEPS: Record<string, ReturnType<typeof useProjectActiveStep>> = { p1: 1, p2: 3, p3: -1, p4: 0 };
+const ACTIVE_STEPS: Record<string, number> = { p1: 1, p2: 3, p3: -1, p4: 0 };
 
 const project = (id: string, name: string, updatedAt: string, canEditMetaAnalyses = false) =>
     ({
@@ -47,7 +47,10 @@ describe('RecentProjects', () => {
         vi.clearAllMocks();
         returnProjects(PROJECTS);
         vi.mocked(useProjectActiveStep).mockImplementation(
-            (p) => ACTIVE_STEPS[(p as INeurosynthProjectReturn).id || '']
+            (p) =>
+                ({ activeStep: ACTIVE_STEPS[(p as INeurosynthProjectReturn).id || ''] }) as ReturnType<
+                    typeof useProjectActiveStep
+                >
         );
     });
 

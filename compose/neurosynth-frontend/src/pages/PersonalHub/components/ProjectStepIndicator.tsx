@@ -13,7 +13,7 @@ const stepStatus = (stepIndex: number, activeStep: number) => {
 };
 
 const ProjectStepIndicator = ({ project }: { project: INeurosynthProjectReturn }) => {
-    const activeStep = useProjectActiveStep(project);
+    const { activeStep } = useProjectActiveStep(project);
 
     return (
         <Stepper orientation="vertical" activeStep={activeStep} sx={ProjectStepIndicatorStyles.stepper}>

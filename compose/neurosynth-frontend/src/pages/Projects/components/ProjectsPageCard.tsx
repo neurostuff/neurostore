@@ -1,11 +1,11 @@
 import { ChangeHistory, Lock, Public } from '@mui/icons-material';
 import { Box, Chip, Link as MuiLink, Stepper, Typography } from '@mui/material';
-import { useGetMetaAnalysesByIds, useGetStudysetNonNestedById } from 'hooks';
+import { useGetStudysetNonNestedById } from 'hooks';
 import { EAnalysisType, INeurosynthProjectReturn } from 'hooks/projects/Project.types';
 import useProjectActiveStep from 'hooks/projects/useProjectActiveStep';
 import { getCurationSummary } from 'hooks/useGetCurationSummary';
 import { getExtractionSummary } from 'hooks/useGetExtractionSummary';
-import { MetaAnalysis, ProjectReturnTypeEnum } from 'neurosynth-compose-typescript-sdk';
+import { ProjectReturnTypeEnum } from 'neurosynth-compose-typescript-sdk';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import ProjectsPageCardStep from './ProjectsPageCardStep';
@@ -36,7 +36,6 @@ const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
     } = props;
 
     const { data: studyset } = useGetStudysetNonNestedById(provenance?.extractionMetadata?.studysetId);
-    const { data: metaAnalyses = [] } = useGetMetaAnalysesByIds(meta_analyses as string[]);
 
     const lastUpdateDate = useMemo(() => {
         const lastUpdated = new Date(updated_at || '');
@@ -68,21 +67,18 @@ const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
         return getExtractionSummary(studysetStudies, studyStatusesList);
     }, [provenance.extractionMetadata?.studyStatusList, provenance.extractionMetadata.studysetId, studyset?.studies]);
 
-    const activeStep = useProjectActiveStep(props);
+    const { activeStep, metaAnalyses, metaAnalysesWithResults } = useProjectActiveStep(props);
 
     const metaAnalysisOptionalText = useMemo(() => {
-        if (!metaAnalyses || metaAnalyses.length === 0) {
+        if (metaAnalyses.length === 0) {
             return 'Not started';
         }
-        const metaAnalysesWithResultsList = ((metaAnalyses || []) as Array<MetaAnalysis>).filter(
-            (analysis) => (analysis.results?.length || 0) > 0
-        );
-        if (metaAnalysesWithResultsList.length === 0) {
+        if (metaAnalysesWithResults.length === 0) {
             return 'In progress.';
         } else {
-            return `Ran ${metaAnalysesWithResultsList.length}/${metaAnalyses.length} meta-analyses`;
+            return `Ran ${metaAnalysesWithResults.length}/${metaAnalyses.length} meta-analyses`;
         }
-    }, [metaAnalyses]);
+    }, [metaAnalyses, metaAnalysesWithResults]);
 
     return (
         <Box sx={{ display: 'flex', padding: '1rem', marginBottom: '0.5rem' }}>

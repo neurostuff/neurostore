@@ -29,7 +29,8 @@ const returnMetaAnalyses = (metaAnalyses: object[] | undefined) => {
     >);
 };
 
-const activeStepOf = (p: INeurosynthProjectReturn) => renderHook(() => useProjectActiveStep(p)).result.current;
+const activeStepOf = (p: INeurosynthProjectReturn) =>
+    renderHook(() => useProjectActiveStep(p)).result.current.activeStep;
 
 describe('useProjectActiveStep', () => {
     beforeEach(() => {
@@ -86,5 +87,20 @@ describe('useProjectActiveStep', () => {
         activeStepOf(project({ metaAnalysisIds: ['ma1', 'ma2'] }));
 
         expect(useGetMetaAnalysesByIds).toHaveBeenCalledWith(['ma1', 'ma2']);
+    });
+
+    it('exposes the meta-analyses and those with results', () => {
+        returnMetaAnalyses([
+            { id: 'ma1', results: [] },
+            { id: 'ma2', results: ['result-1'] },
+        ]);
+
+        const { result } = renderHook(() => useProjectActiveStep(project({ metaAnalysisIds: ['ma1', 'ma2'] })));
+
+        expect(result.current.metaAnalyses).toEqual([
+            { id: 'ma1', results: [] },
+            { id: 'ma2', results: ['result-1'] },
+        ]);
+        expect(result.current.metaAnalysesWithResults).toEqual([{ id: 'ma2', results: ['result-1'] }]);
     });
 });
