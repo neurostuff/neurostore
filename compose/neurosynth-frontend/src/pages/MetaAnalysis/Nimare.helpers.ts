@@ -92,16 +92,7 @@ export const parseNimareFileName = (
 };
 
 export const sortNimareFiles = <T extends { name?: string | null }>(files: T[], estimatorType?: string): T[] => {
-    // In the array, z is first. However, we want it to have more weight so we reverse the array and give it a higher index
-    // Note: This array must be cloned as reverse() will mutate the array
     const orderMap = new Map([...NimareOutputs].reverse().map((output, index) => [output.key, index]));
-
-    // We want the order of the files to be very specific:
-    // if algorithm is MKDAChi2, then set 1st image to be z_desc-associationMass
-    //                                set 2nd image to be z_desc-uniformityMass
-    // otherwise, sort all file names by value type as hardcoded in the NimareOutputs array
-    //                                if multiple of the same value type, prioritize level-cluster, then level-voxel
-    // note that generally, this is just alphabetical order
 
     const sorted = [...files].sort((a, b) => {
         const filenameA = parseNimareFileName(a.name);
@@ -129,7 +120,6 @@ export const sortNimareFiles = <T extends { name?: string | null }>(files: T[], 
         return 0;
     });
 
-    // if MKDAChi2, move both z_desc-associationMass and z_desc-uniformityMass to the top respectively
     if (estimatorType === 'MKDAChi2') {
         const uniformityMassIndex = sorted.findIndex((sortedElement) =>
             sortedElement.name?.includes('z_desc-uniformityMass')
