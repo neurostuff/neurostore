@@ -1881,7 +1881,8 @@ def test_only_result_analyses_give_a_paper_coordinates(session):
     summary = ingest_upload({"coordinate_parse": fx.parse(cited, pmid="88888888")})
     study = _current(summary["base_study_id"])
 
-    assert not any(a.has_coordinates for a in study.analyses)
+    # Each analysis says whether it has points, whatever its role.
+    assert all(a.has_coordinates for a in study.analyses)
     assert not study.has_coordinates
     assert not session.get(BaseStudy, summary["base_study_id"]).has_coordinates
 
@@ -1889,7 +1890,7 @@ def test_only_result_analyses_give_a_paper_coordinates(session):
     summary = ingest_upload({"coordinate_parse": fx.parse([*cited, result], pmid="88888888")})
     study = _current(summary["base_study_id"])
 
-    assert {a.name for a in study.analyses if a.has_coordinates} == {"Faces > Houses"}
+    assert all(a.has_coordinates for a in study.analyses)
     assert study.has_coordinates
     assert session.get(BaseStudy, summary["base_study_id"]).has_coordinates
 
