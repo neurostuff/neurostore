@@ -13,6 +13,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import { toHttpsUrl } from 'helpers/Neurovault.helpers';
 import useGetNeurovaultImages from 'hooks/metaAnalyses/useGetNeurovaultImages';
 import type { ImageReturn } from 'neurostore-typescript-sdk';
 import EditImageFieldsDialog, { type EditImageFieldsPayload } from 'pages/StudyIBMA/components/EditImageFieldsDialog';
@@ -39,7 +40,7 @@ function normalizeMetadataToArray(metadata: object | null | undefined): KeyValue
 function neurovaultApiUrlFromImageUrl(url: string | null | undefined): string | null {
     if (!url || !url.includes('neurovault.org')) return null;
     try {
-        const u = new URL(url.replace(/^http:/, 'https:'));
+        const u = new URL(toHttpsUrl(url));
         if (!u.hostname.includes('neurovault.org')) return null;
         if (u.pathname.includes('/api/')) return u.toString();
         const match = u.pathname.match(/\/images\/(\d+)/);

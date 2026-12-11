@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { toHttpsUrl } from 'helpers/Neurovault.helpers';
 import { executeHTTPRequestsAsBatches } from 'helpers/requests';
 import { useQuery } from '@tanstack/react-query';
 
@@ -72,7 +73,7 @@ function useGetNeurovaultImages(neurovaultImages: string[]) {
 
             return res.map((x) => ({
                 ...x.data,
-                file: (x.data.file || '').replace(/http/, 'https'), // without this, link will redirect but result in an error
+                file: toHttpsUrl(x.data.file || ''), // without this, link will redirect but result in an error
             }));
         },
         enabled: neurovaultImages.length > 0,
