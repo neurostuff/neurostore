@@ -3,7 +3,6 @@ import { Box, Button, Card, CardContent, Typography } from '@mui/material';
 import NavToolbarPopupSubMenu from 'components/Navbar/NavToolbarPopupSubMenu';
 import { useCitationCopy } from 'hooks/useCitationCopy';
 import { NEUROSYNTH_COMPOSE_CITATION } from 'hooks/useCitationCopy.consts';
-import PlatformComparisonTable from 'pages/LandingPage/components/PlatformComparisonTable';
 import { LOGOS } from 'pages/LandingPage/LandingPage.helpers';
 import LandingPageStyles from 'pages/LandingPage/LandingPage.styles';
 
@@ -147,26 +146,6 @@ const LandingPageSections = () => {
                             </CardContent>
                         </Card>
                     </Box>
-                </Box>
-            </Box>
-            <Box sx={[LandingPageStyles.sectionContainer, { backgroundColor: 'secondary.main' }]}>
-                <Box sx={LandingPageStyles.sectionContents}>
-                    <Typography
-                        variant="h3"
-                        color="primary.main"
-                        sx={{
-                            marginBottom: '2rem',
-                            color: 'secondary.contrastText',
-                            textAlign: {
-                                xs: 'center',
-                                lg: 'left',
-                            },
-                        }}
-                    >
-                        Platform Comparison
-                    </Typography>
-
-                    <PlatformComparisonTable />
                 </Box>
             </Box>
             <Box sx={{ width: '100%', backgroundColor: 'lightgray' }}>
