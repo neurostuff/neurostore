@@ -1,5 +1,6 @@
 import { ChangeHistory, Lock, Public } from '@mui/icons-material';
 import { Box, Chip, Link as MuiLink, Stepper, Typography } from '@mui/material';
+import ProjectOriginChip from 'components/ProjectOriginChip';
 import { useGetMetaAnalysesByIds, useGetStudysetNonNestedById } from 'hooks';
 import { EAnalysisType, INeurosynthProjectReturn } from 'hooks/projects/Project.types';
 import { getCurationSummary } from 'hooks/useGetCurationSummary';
@@ -158,6 +159,7 @@ const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
                             sx={{ mr: '6px', pl: '2px' }}
                         />
                     )}
+                    <ProjectOriginChip origin={provenance?.origin} sx={{ mr: '6px', pl: '2px' }} />
                     {studyset && (
                         <Chip size="small" label={`${(studyset.studies || []).length} studies`} sx={{ mr: '6px' }} />
                     )}

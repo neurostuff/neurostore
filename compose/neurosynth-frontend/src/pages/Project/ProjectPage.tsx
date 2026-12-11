@@ -3,6 +3,7 @@ import { Box, Chip, Tab, Tabs, Typography } from '@mui/material';
 import LoadingStateIndicatorProject from 'components/LoadingStateIndicator/LoadingStateIndicatorProject';
 import NeurosynthBreadcrumbs from 'components/NeurosynthBreadcrumbs';
 import PrivacyToggle from 'components/PrivacyToggle';
+import ProjectOriginChip from 'components/ProjectOriginChip';
 import TextEdit from 'components/TextEdit/TextEdit';
 import useUserCanEdit from 'hooks/useUserCanEdit';
 import {
@@ -11,6 +12,7 @@ import {
     useProjectIsPublic,
     useProjectMetaAnalysisCanEdit,
     useProjectName,
+    useProjectOrigin,
     useProjectType,
     useProjectUser,
     useProjectUsername,
@@ -44,6 +46,7 @@ const ProjectPage = () => {
     const projectUser = useProjectUser();
     const projectType = useProjectType();
     const projectUserName = useProjectUsername();
+    const projectOrigin = useProjectOrigin();
     const projectDescription = useProjectDescription();
     const userCanEdit = useUserCanEdit(projectUser || undefined);
     const isPublic = useProjectIsPublic();
@@ -140,6 +143,7 @@ const ProjectPage = () => {
                             color="info"
                             sx={{ marginRight: '0.5rem' }}
                         />
+                        <ProjectOriginChip origin={projectOrigin} sx={{ marginRight: '0.5rem', pl: '2px' }} />
                         {projectUserName && (
                             <Chip
                                 size="small"
