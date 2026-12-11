@@ -32,7 +32,7 @@ const RecentItemsRow = ({
     errorMessage,
     onRetry,
     viewAll,
-    action,
+    headerAction,
     emptyMessage,
 }: {
     title: string;
@@ -42,7 +42,7 @@ const RecentItemsRow = ({
     errorMessage: string;
     onRetry: () => void;
     viewAll?: { label: string; href: string };
-    action?: ReactNode;
+    headerAction?: ReactNode;
     emptyMessage?: string;
 }) => {
     const navigate = useNavigate();
@@ -68,7 +68,7 @@ const RecentItemsRow = ({
                             {viewAll.label}
                         </Button>
                     )}
-                    {action}
+                    {headerAction}
                 </Box>
             </Box>
             {isError ? (
