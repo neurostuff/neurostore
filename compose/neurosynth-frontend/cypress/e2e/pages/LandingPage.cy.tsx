@@ -17,6 +17,10 @@ describe(PAGE_NAME, () => {
             { method: 'GET', pathname: '/api/projects' },
             { body: { metadata: { total_count: 0 }, results: [] } }
         ).as('projectsFixture');
+        cy.intercept(
+            { method: 'GET', pathname: '/api/meta-analyses' },
+            { body: { metadata: { total_count: 0 }, results: [] } }
+        ).as('userMetaAnalysesFixture');
     });
 
     it('should load successfully', () => {
@@ -50,6 +54,7 @@ describe(PAGE_NAME, () => {
         cy.contains('Welcome to neurosynth compose').should('not.exist');
         cy.contains('Neurosynth compose is supported by the following organizations:').should('not.exist');
         cy.contains('Recent projects').should('not.exist');
+        cy.contains('Your meta-analyses').should('not.exist');
         cy.contains('coordinates').should('not.exist');
         cy.contains('button', 'Explore meta-analyses').should('be.disabled').and('contain', 'Coming soon');
         cy.contains('button', 'Compose it yourself').click();
@@ -82,13 +87,41 @@ describe(PAGE_NAME, () => {
 
         cy.login('mocked').visit('/').wait('@recentProjectsFixture');
         cy.contains('Recent projects');
-        cy.contains('button', 'Second project').should('contain', 'Updated');
+        cy.contains('button', 'Second project').should('contain', 'Updated').and('contain', 'Curation');
         cy.contains('button', 'View all projects').click();
         cy.location('pathname').should('eq', '/projects');
 
         cy.visit('/').wait('@recentProjectsFixture');
         cy.contains('button', 'Second project').click();
         cy.location('pathname').should('match', /^\/projects\/second-project/);
+    });
+
+    it('should show a signed-in user their meta-analyses and open one', () => {
+        cy.intercept({ method: 'GET', pathname: '/api/meta-analyses' }, (req) => {
+            if (!req.query.user_id) {
+                req.reply({ body: { metadata: { total_count: 0 }, results: [] } });
+                return;
+            }
+            req.reply({
+                body: {
+                    metadata: { total_count: 1 },
+                    results: [
+                        {
+                            id: 'user-meta-analysis',
+                            name: 'My working memory meta-analysis',
+                            project: 'user-project',
+                            updated_at: '2025-03-04T12:00:00+00:00',
+                        },
+                    ],
+                },
+            });
+        }).as('recentMetaAnalysesFixture');
+
+        cy.login('mocked').visit('/');
+        cy.wait('@recentMetaAnalysesFixture').its('request.query').should('include.keys', ['user_id', 'page_size']);
+        cy.contains('Your meta-analyses');
+        cy.contains('button', 'My working memory meta-analysis').should('contain', 'Updated').click();
+        cy.location('pathname').should('eq', '/projects/user-project/meta-analyses/user-meta-analysis');
     });
 
     it('should stack the personal hub without sideways scrolling at 390px', () => {
