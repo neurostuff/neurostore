@@ -18,13 +18,8 @@ const NavToolbar = (props: INav) => {
             <Box sx={NavbarStyles.toolbar}>
                 <Box sx={{ display: 'flex', alignItems: 'center' }}>
                     <Box component={NavLink} to="/" sx={NavbarStyles.logoContainer}>
-                        <Box
-                            component="img"
-                            sx={NavbarStyles.logo}
-                            alt="neurosynth compose logo"
-                            src="/static/synth.png"
-                        />
-                        <Typography sx={NavbarStyles.logoText}>neurosynth compose</Typography>
+                        <Box component="img" sx={NavbarStyles.logo} alt="neurosynth logo" src="/static/synth.png" />
+                        <Typography sx={NavbarStyles.logoText}>neurosynth</Typography>
                     </Box>
                 </Box>
 

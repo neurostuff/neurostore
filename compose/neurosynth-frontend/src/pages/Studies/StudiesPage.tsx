@@ -26,9 +26,9 @@ const StudiesPage = () => {
     const isPrerenderReady = !isLoading && (!!studyData || !!error);
 
     usePageMetadata({
-        title: 'Base Studies | Neurosynth Compose',
+        title: 'Base Studies | Neurosynth',
         description:
-            'Search curated neuroimaging studies with coordinates, metadata, and provenance for meta-analysis in Neurosynth Compose.',
+            'Search curated neuroimaging studies with coordinates, metadata, and provenance for meta-analysis in Neurosynth.',
         canonicalPath: '/base-studies',
     });
     usePrerenderReady(isPrerenderReady);

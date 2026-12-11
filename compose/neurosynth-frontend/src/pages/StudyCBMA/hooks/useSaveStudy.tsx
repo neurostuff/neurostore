@@ -269,7 +269,7 @@ const useSaveStudy = (
 
             return clonedStudyId;
         } catch (e) {
-            enqueueSnackbar('We encountered an error saving your study. Please contact the neurosynth-compose team', {
+            enqueueSnackbar('We encountered an error saving your study. Please contact the neurosynth team', {
                 variant: 'error',
             });
             console.error(e);

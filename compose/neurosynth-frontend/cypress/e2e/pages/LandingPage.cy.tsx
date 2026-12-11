@@ -25,8 +25,8 @@ describe(PAGE_NAME, () => {
 
     it('should load successfully', () => {
         cy.visit('/').wait('@baseStudiesFixture').wait('@pointsFixture');
-        cy.contains('Welcome to neurosynth compose');
-        cy.contains('Neurosynth compose is supported by the following organizations:');
+        cy.contains('Welcome to neurosynth');
+        cy.contains('Neurosynth is supported by the following organizations:');
     });
 
     it('should show composing as the only live destination', () => {
@@ -45,14 +45,14 @@ describe(PAGE_NAME, () => {
     it('should authenticate for real and show the personal hub', () => {
         cy.login('real').visit('/');
         cy.contains('button', 'Compose it yourself');
-        cy.contains('Welcome to neurosynth compose').should('not.exist');
+        cy.contains('Welcome to neurosynth').should('not.exist');
         cy.location('pathname').should('eq', '/');
     });
 
     it('should show a signed-in user the personal hub and take them to their projects from compose', () => {
         cy.login('mocked').visit('/').wait('@projectsFixture');
-        cy.contains('Welcome to neurosynth compose').should('not.exist');
-        cy.contains('Neurosynth compose is supported by the following organizations:').should('not.exist');
+        cy.contains('Welcome to neurosynth').should('not.exist');
+        cy.contains('Neurosynth is supported by the following organizations:').should('not.exist');
         cy.contains('Recent projects').should('not.exist');
         cy.contains('Your meta-analyses').should('not.exist');
         cy.contains('coordinates').should('not.exist');

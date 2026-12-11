@@ -12,9 +12,9 @@ const MetaAnalysesPage = () => {
     const isPrerenderReady = !isLoading && (typeof data !== 'undefined' || isError);
 
     usePageMetadata({
-        title: 'Public Meta-Analyses | Neurosynth Compose',
+        title: 'Public Meta-Analyses | Neurosynth',
         description:
-            'Explore public neuroimaging meta-analyses and results derived from curated studysets in Neurosynth Compose.',
+            'Explore public neuroimaging meta-analyses and results derived from curated studysets in Neurosynth.',
         canonicalPath: '/meta-analyses',
     });
     usePrerenderReady(isPrerenderReady);

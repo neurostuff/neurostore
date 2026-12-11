@@ -55,6 +55,12 @@ describe('LandingHero', () => {
         vi.unstubAllGlobals();
     });
 
+    it('welcomes the visitor to neurosynth', () => {
+        render(<LandingHero />);
+
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Welcome to neurosynth$/);
+    });
+
     it('shows the study and coordinate counts', () => {
         render(<LandingHero />);
 
