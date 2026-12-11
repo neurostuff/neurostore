@@ -538,18 +538,23 @@ class MetaAnalysisJobLogSchema(Schema):
 
 
 class MetaAnalysisJobResponseSchema(Schema):
+    """What a job response may contain.
+
+    Mirrors PUBLIC_JOB_FIELDS in meta_analysis_jobs_view: the runner's raw
+    output, execution ARN and artifact location are never part of it.
+    """
+
     job_id = fields.String()
     meta_analysis_id = fields.String()
-    artifact_prefix = fields.String(allow_none=True)
     status = fields.String()
     status_url = fields.String(allow_none=True)
-    environment = fields.String()
-    no_upload = fields.Boolean()
     start_time = fields.String(allow_none=True)
-    output = fields.Dict(allow_none=True)
+    stop_time = fields.String(allow_none=True)
+    error = fields.String(allow_none=True)
     logs = fields.List(fields.Nested(MetaAnalysisJobLogSchema), allow_none=True)
     created_at = fields.String(allow_none=True)
     updated_at = fields.String(allow_none=True)
+    stale = fields.Boolean()
 
 
 class NeurovaultCollectionSchema(BaseSchema):
