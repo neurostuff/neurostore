@@ -1,14 +1,16 @@
-import { ListItem, ListItemButton, ListItemText, Menu, Button, ButtonProps } from '@mui/material';
-import { useState } from 'react';
+import { Box, Button, ButtonProps, Chip, ListItem, ListItemButton, ListItemText, Menu } from '@mui/material';
+import HubSectionsStyles from 'components/Hub/HubSections.styles';
+import { ReactNode, useState } from 'react';
 
 export interface INavToolbarPopupSubMenu {
     buttonProps: ButtonProps;
-    buttonLabel: string;
+    buttonLabel: ReactNode;
     compactOptions?: boolean;
     options: {
         label: string | React.ReactNode;
         secondary?: string;
-        onClick: () => void;
+        comingSoon?: boolean;
+        onClick?: () => void;
     }[];
 }
 
@@ -39,14 +41,31 @@ const NavToolbarPopupSubMenu = (props: INavToolbarPopupSubMenu) => {
                     <ListItem key={index} disablePadding={props.compactOptions}>
                         <ListItemButton
                             dense={props.compactOptions}
+                            disabled={option.comingSoon}
                             sx={props.compactOptions ? { py: 0.35, px: 1.25 } : undefined}
                             onClick={() => {
-                                option.onClick();
+                                option.onClick?.();
                                 handleCloseNavMenu();
                             }}
                         >
                             <ListItemText
-                                primary={option.label}
+                                primary={
+                                    option.comingSoon ? (
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                            {option.label}
+                                            <Chip
+                                                label="Coming soon"
+                                                size="small"
+                                                sx={[
+                                                    HubSectionsStyles.comingSoonTag,
+                                                    HubSectionsStyles.lightComingSoonTag,
+                                                ]}
+                                            />
+                                        </Box>
+                                    ) : (
+                                        option.label
+                                    )
+                                }
                                 secondary={option?.secondary || ''}
                                 primaryTypographyProps={props.compactOptions ? { variant: 'body2' } : undefined}
                                 secondaryTypographyProps={props.compactOptions ? { variant: 'caption' } : undefined}

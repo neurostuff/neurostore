@@ -1,7 +1,8 @@
 import { useAuth0 } from '@auth0/auth0-react';
-import { Menu, OpenInNew } from '@mui/icons-material';
+import { KeyboardArrowDownOutlined, Menu, OpenInNew } from '@mui/icons-material';
 import {
     Box,
+    Chip,
     Drawer,
     IconButton,
     List,
@@ -12,12 +13,28 @@ import {
     Toolbar,
     Typography,
 } from '@mui/material';
-import CreateProjectButton from 'components/Buttons/CreateProjectButton';
+import HubSectionsStyles from 'components/Hub/HubSections.styles';
 import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import DrawerToggleMenu from './DrawerToggleSubMenu';
 import { INav } from './Navbar';
 import NavbarStyles from './Navbar.styles';
+
+const ComingSoonItem = ({ label }: { label: string }) => (
+    <ListItem>
+        <ListItemButton disabled>
+            <ListItemIcon />
+            <ListItemText primaryTypographyProps={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                {label}
+                <Chip
+                    label="Coming soon"
+                    size="small"
+                    sx={[HubSectionsStyles.comingSoonTag, HubSectionsStyles.lightComingSoonTag]}
+                />
+            </ListItemText>
+        </ListItemButton>
+    </ListItem>
+);
 
 const NavDrawer = (props: INav) => {
     const { isAuthenticated } = useAuth0();
@@ -41,21 +58,6 @@ const NavDrawer = (props: INav) => {
             </Box>
             <Drawer anchor="right" open={isOpen} onClose={() => setIsOpen(false)}>
                 <List sx={{ width: '260px' }}>
-                    {isAuthenticated && (
-                        <>
-                            <ListItem>
-                                <ListItemButton sx={{ padding: 0 }}>
-                                    <CreateProjectButton buttonProps={{ sx: { width: '100%', fontSize: '1rem' } }} />
-                                </ListItemButton>
-                            </ListItem>
-                            <ListItem>
-                                <ListItemButton onClick={() => navigate('/projects')}>
-                                    <ListItemIcon />
-                                    <ListItemText primary="MY PROJECTS" />
-                                </ListItemButton>
-                            </ListItem>
-                        </>
-                    )}
                     <DrawerToggleMenu labelText="EXPLORE">
                         <List>
                             <ListItem>
@@ -64,14 +66,34 @@ const NavDrawer = (props: INav) => {
                                     <ListItemText primary="STUDIES" />
                                 </ListItemButton>
                             </ListItem>
-                            <ListItem>
-                                <ListItemButton onClick={() => navigate('/meta-analyses')}>
-                                    <ListItemIcon />
-                                    <ListItemText primary="META-ANALYSES" />
-                                </ListItemButton>
-                            </ListItem>
+                            <ComingSoonItem label="DECODE" />
+                            <ComingSoonItem label="LOCATION SEARCH" />
                         </List>
                     </DrawerToggleMenu>
+                    {isAuthenticated ? (
+                        <DrawerToggleMenu labelText="COMPOSE">
+                            <List>
+                                <ListItem>
+                                    <ListItemButton onClick={() => navigate('/projects')}>
+                                        <ListItemIcon />
+                                        <ListItemText primary="MY PROJECTS" />
+                                    </ListItemButton>
+                                </ListItem>
+                                <ComingSoonItem label="MY META-ANALYSES" />
+                            </List>
+                        </DrawerToggleMenu>
+                    ) : (
+                        <ListItem>
+                            <ListItemButton onClick={props.onLogin}>
+                                <ListItemIcon>
+                                    <KeyboardArrowDownOutlined />
+                                </ListItemIcon>
+                                <ListItemText primary="COMPOSE" />
+                            </ListItemButton>
+                        </ListItem>
+                    )}
+                    <ComingSoonItem label="DATA STORIES" />
+                    <ComingSoonItem label="TEAM" />
                     <DrawerToggleMenu labelText="Help">
                         <List>
                             <ListItem>

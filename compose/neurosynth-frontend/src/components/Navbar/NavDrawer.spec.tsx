@@ -1,163 +1,127 @@
-import { Mock, vi } from 'vitest';
+import { vi } from 'vitest';
 import { useAuth0 } from '@auth0/auth0-react';
-import { render, RenderResult, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useCreateProject } from 'hooks';
-import { clearUnloadHandlers } from 'helpers/BeforeUnload.helpers';
 import { useNavigate } from 'react-router-dom';
 import NavDrawer from './NavDrawer';
 
-const { mockMutate, mockProjectsSearchHelper } = vi.hoisted(() => ({
-    mockMutate: vi.fn(),
-    mockProjectsSearchHelper: vi.fn().mockResolvedValue({ data: { results: [] } }),
-}));
-
 vi.mock('@auth0/auth0-react');
 vi.mock('react-router-dom');
-vi.mock('hooks');
-vi.mock('hooks/projects/useGetProjects', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('hooks/projects/useGetProjects')>();
-    return {
-        ...actual,
-        projectsSearchHelper: mockProjectsSearchHelper,
-    };
-});
-vi.mock('components/Dialogs/ConfirmationDialog');
+
+const signIn = (isAuthenticated: boolean) => {
+    vi.mocked(useAuth0).mockReturnValue({ ...vi.mocked(useAuth0)(), isAuthenticated });
+};
+
+const expectComingSoon = (name: RegExp) => {
+    const item = screen.getByRole('button', { name });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveTextContent('Coming soon');
+};
 
 describe('NavDrawer component', () => {
-    let renderResult: RenderResult;
-
     const mockOnLogin = vi.fn();
     const mockOnLogout = vi.fn();
 
-    beforeEach(async () => {
-        vi.clearAllMocks();
-        clearUnloadHandlers();
-        useAuth0().isAuthenticated = false;
-        mockProjectsSearchHelper.mockResolvedValue({ data: { results: [] } });
-        mockMutate.mockImplementation((_project, options) => {
-            options?.onSuccess?.({ data: { id: 'new-project-id' } });
-        });
-        (useCreateProject as Mock).mockReturnValue({
-            isPending: false,
-            isError: false,
-            mutate: mockMutate,
-        });
-
-        renderResult = render(<NavDrawer onLogin={mockOnLogin} onLogout={mockOnLogout} />);
-
-        await userEvent.click(screen.getByTestId('MenuIcon'));
-    });
-
-    it('should render', async () => {
+    const openDrawer = async () => {
         render(<NavDrawer onLogin={mockOnLogin} onLogout={mockOnLogout} />);
+        await userEvent.click(screen.getByTestId('MenuIcon'));
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        signIn(false);
     });
 
     it('should open the drawer', async () => {
-        expect(screen.queryByRole('presentation')).toBeInTheDocument();
+        await openDrawer();
+
+        expect(screen.getByRole('presentation')).toBeInTheDocument();
     });
 
-    it('should show limited options when not authenticated', async () => {
-        expect(screen.queryByText('new project')).not.toBeInTheDocument();
-        expect(screen.queryByText('my projects')).not.toBeInTheDocument();
-        expect(screen.queryByText('LOGOUT')).not.toBeInTheDocument();
+    it('mirrors the navbar: explore, compose, data stories, team, help, then sign in', async () => {
+        await openDrawer();
 
-        expect(screen.queryByText('EXPLORE')).toBeInTheDocument();
-        expect(screen.queryByText('Help')).toBeInTheDocument();
-        expect(screen.queryByText('SIGN IN/SIGN UP')).toBeInTheDocument();
+        const labels = screen.getAllByRole('button').map((button) => button.textContent);
+        expect(labels).toEqual([
+            'EXPLORE',
+            'COMPOSE',
+            'DATA STORIESComing soon',
+            'TEAMComing soon',
+            'Help',
+            'SIGN IN/SIGN UP',
+        ]);
     });
 
-    it('should show the full range of options when authenticated', async () => {
-        useAuth0().isAuthenticated = true;
+    it('no longer offers new project or my projects at the top level', async () => {
+        signIn(true);
+        await openDrawer();
 
-        renderResult.rerender(<NavDrawer onLogin={mockOnLogin} onLogout={mockOnLogout} />);
-
-        expect(screen.queryByText('NEW PROJECT')).toBeInTheDocument();
-        expect(screen.queryByText('MY PROJECTS')).toBeInTheDocument();
-        expect(screen.queryByText('LOGOUT')).toBeInTheDocument();
-        expect(screen.queryByText('EXPLORE')).toBeInTheDocument();
-        expect(screen.queryByText('Help')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /new project/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /my projects/i })).not.toBeInTheDocument();
     });
 
-    it('creates a new CBMA project when NEW PROJECT is clicked', async () => {
-        useAuth0().isAuthenticated = true;
+    it('expands explore into studies, with decode and location search coming soon', async () => {
+        await openDrawer();
 
-        renderResult.rerender(<NavDrawer onLogin={mockOnLogin} onLogout={mockOnLogout} />);
+        await userEvent.click(screen.getByRole('button', { name: 'EXPLORE' }));
 
-        const [, createProjectButton] = screen.getAllByRole('button', { name: 'NEW PROJECT' });
-        expect(createProjectButton?.tagName).toBe('BUTTON');
-        await userEvent.click(createProjectButton!);
-
-        await userEvent.click(screen.getByRole('button', { name: 'Create new project' }));
-
-        await waitFor(() => {
-            expect(mockProjectsSearchHelper).toHaveBeenCalled();
-            expect(mockMutate).toHaveBeenCalledWith(
-                expect.objectContaining({ name: 'Untitled CBMA' }),
-                expect.objectContaining({ onSuccess: expect.any(Function) })
-            );
-        });
-        expect(useNavigate()).toHaveBeenCalledWith('/projects/new-project-id');
+        expectComingSoon(/decode/i);
+        expectComingSoon(/location search/i);
+        expect(screen.queryByText(/meta-analyses/i)).not.toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'STUDIES' }));
+        expect(useNavigate()).toHaveBeenCalledWith('/base-studies');
     });
 
-    it('creates a new IBMA project when NEW PROJECT is clicked and IBMA is selected', async () => {
-        useAuth0().isAuthenticated = true;
+    it('expands compose into my projects, with my meta-analyses coming soon, when signed in', async () => {
+        signIn(true);
+        await openDrawer();
 
-        renderResult.rerender(<NavDrawer onLogin={mockOnLogin} onLogout={mockOnLogout} />);
+        await userEvent.click(screen.getByRole('button', { name: 'COMPOSE' }));
 
-        const [, createProjectButton] = screen.getAllByRole('button', { name: 'NEW PROJECT' });
-        expect(createProjectButton?.tagName).toBe('BUTTON');
-        await userEvent.click(createProjectButton!);
+        expectComingSoon(/my meta-analyses/i);
+        await userEvent.click(screen.getByRole('button', { name: 'MY PROJECTS' }));
+        expect(useNavigate()).toHaveBeenCalledWith('/projects');
+    });
 
-        await userEvent.click(screen.getByRole('button', { name: /IBMA BETA/i }));
-        await userEvent.click(screen.getByRole('button', { name: 'Create new project' }));
+    it('starts login instead of expanding compose when signed out', async () => {
+        await openDrawer();
 
-        await waitFor(() => {
-            expect(mockProjectsSearchHelper).toHaveBeenCalled();
-            expect(mockMutate).toHaveBeenCalledWith(
-                expect.objectContaining({ name: 'Untitled IBMA' }),
-                expect.objectContaining({ onSuccess: expect.any(Function) })
-            );
-        });
-        expect(useNavigate()).toHaveBeenCalledWith('/projects/new-project-id');
+        await userEvent.click(screen.getByRole('button', { name: 'COMPOSE' }));
+
+        expect(mockOnLogin).toHaveBeenCalled();
+        expect(screen.queryByRole('button', { name: 'MY PROJECTS' })).not.toBeInTheDocument();
+    });
+
+    it('marks data stories and team as coming soon', async () => {
+        await openDrawer();
+
+        expectComingSoon(/data stories/i);
+        expectComingSoon(/team/i);
+    });
+
+    it('expands help into get help', async () => {
+        await openDrawer();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Help' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Get Help' }));
+
+        expect(useNavigate()).toHaveBeenCalledWith('/help');
     });
 
     it('should login', async () => {
-        const signInButton = screen.getByText('SIGN IN/SIGN UP');
-        await userEvent.click(signInButton);
+        await openDrawer();
+
+        await userEvent.click(screen.getByText('SIGN IN/SIGN UP'));
 
         expect(mockOnLogin).toHaveBeenCalled();
     });
 
     it('should logout', async () => {
-        useAuth0().isAuthenticated = true;
-
-        renderResult.rerender(<NavDrawer onLogin={mockOnLogin} onLogout={mockOnLogout} />);
+        signIn(true);
+        await openDrawer();
 
         await userEvent.click(screen.getByText('LOGOUT'));
+
         expect(mockOnLogout).toHaveBeenCalled();
-    });
-
-    it('should show the menu with the given menu items', async () => {
-        render(<NavDrawer onLogin={mockOnLogin} onLogout={mockOnLogout} />);
-
-        expect(screen.queryByText('STUDIES')).not.toBeInTheDocument();
-        expect(screen.queryByText('META-ANALYSES')).not.toBeInTheDocument();
-        await userEvent.click(screen.getByText('EXPLORE'));
-        expect(screen.getByText('STUDIES')).toBeInTheDocument();
-        expect(screen.getByText('META-ANALYSES')).toBeInTheDocument();
-    });
-
-    it('should hide the menu with the given menu items', async () => {
-        render(<NavDrawer onLogin={mockOnLogin} onLogout={mockOnLogout} />);
-
-        expect(screen.queryByText('STUDIES')).not.toBeInTheDocument();
-        expect(screen.queryByText('META-ANALYSES')).not.toBeInTheDocument();
-        await userEvent.click(screen.getByText('EXPLORE'));
-        expect(screen.getByText('STUDIES')).toBeInTheDocument();
-        expect(screen.getByText('META-ANALYSES')).toBeInTheDocument();
-        await userEvent.click(screen.getByText('EXPLORE'));
-        expect(screen.queryByText('STUDIES')).not.toBeInTheDocument();
-        expect(screen.queryByText('META-ANALYSES')).not.toBeInTheDocument();
     });
 });
