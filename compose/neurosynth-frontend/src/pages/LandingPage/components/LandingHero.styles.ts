@@ -101,7 +101,7 @@ const LandingHeroStyles: Style = {
         fontSize: '0.85rem',
         lineHeight: 1.35,
     },
-    tileShort: {
+    tileDescription: {
         color: 'rgba(255,255,255,0.72)',
         fontSize: '0.75rem',
         lineHeight: 1.45,
