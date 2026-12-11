@@ -21,6 +21,17 @@ const NavToolbarStyles: Style = {
             lg: '1rem',
         },
     },
+    comingSoonMenuItem: {
+        '&.Mui-disabled': { color: 'rgba(255, 255, 255, 0.5)' },
+    },
+    exploreGroup: {
+        '& .MuiButtonGroup-grouped': { minWidth: 0 },
+        '& .MuiButtonGroup-grouped:not(:last-of-type)': { borderColor: 'transparent' },
+    },
+    exploreArrow: {
+        paddingLeft: '2px',
+        paddingRight: '2px',
+    },
     createProjectButton: {
         width: {
             sm: '136px',

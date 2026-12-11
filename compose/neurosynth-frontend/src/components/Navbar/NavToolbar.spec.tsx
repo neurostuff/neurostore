@@ -1,78 +1,131 @@
 import { vi } from 'vitest';
 import { useAuth0 } from '@auth0/auth0-react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useNavigate } from 'react-router-dom';
 import NavToolbar from './NavToolbar';
 
-const { mockCiteAsync, mockFormat, mockEnqueueSnackbar } = vi.hoisted(() => ({
-    mockCiteAsync: vi.fn(),
-    mockFormat: vi.fn(),
-    mockEnqueueSnackbar: vi.fn(),
-}));
-
-vi.mock('notistack', () => ({
-    useSnackbar: () => ({
-        enqueueSnackbar: mockEnqueueSnackbar,
-    }),
-}));
 vi.mock('@auth0/auth0-react');
 vi.mock('hooks');
 vi.mock('react-router-dom');
-vi.mock('components/Dialogs/CreateDetailsDialog');
-vi.mock('components/Navbar/NavToolbarPopupSubMenu');
+
+const signIn = (isAuthenticated: boolean) => {
+    vi.mocked(useAuth0).mockReturnValue({ ...vi.mocked(useAuth0)(), isAuthenticated });
+};
+
+const expectComingSoonTooltip = async (label: string) => {
+    const button = screen.getByRole('button', { name: label });
+    expect(button).toBeDisabled();
+    await userEvent.hover(button.parentElement as HTMLElement);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Coming soon');
+};
+
+const expectComingSoonMenuItem = (name: RegExp) => {
+    const item = within(screen.getByRole('menu')).getByRole('button', { name });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveTextContent('Coming soon');
+};
 
 describe('NavToolbar Component', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-        useAuth0().isAuthenticated = false;
-        mockCiteAsync.mockResolvedValue({
-            format: mockFormat,
-        });
-        mockFormat.mockImplementation((outputType, options) => {
-            if (outputType === 'bibtex') {
-                return 'BIBTEX CITATION TEXT';
-            }
-
-            if (options?.template === 'apa') return 'APA CITATION TEXT';
-            if (options?.template === 'vancouver') return 'VANCOUVER CITATION TEXT';
-            if (options?.template === 'harvard1') return 'HARVARD CITATION TEXT';
-            return '';
-        });
-
-        Object.defineProperty(window.navigator, 'clipboard', {
-            value: { writeText: vi.fn().mockResolvedValue(undefined) },
-            configurable: true,
-        });
-    });
-
     const mockLogin = vi.fn();
     const mockLogout = vi.fn();
-    it('should render', async () => {
-        render(<NavToolbar onLogin={mockLogin} onLogout={mockLogout} />);
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        signIn(false);
     });
 
-    it('should show limited options when not authenticated', async () => {
+    it('lays out explore, compose, data stories, team, help and sign in from left to right', () => {
         render(<NavToolbar onLogin={mockLogin} onLogout={mockLogout} />);
 
-        expect(screen.queryByText('NEW PROJECT')).not.toBeInTheDocument();
-        expect(screen.queryByText('my projects')).not.toBeInTheDocument();
-        expect(screen.queryByTestId('PersonIcon')).not.toBeInTheDocument();
-
-        expect(screen.queryByText('explore')).toBeInTheDocument();
-        expect(screen.queryByText('help')).toBeInTheDocument();
-        expect(screen.queryByText('Sign In/Sign Up')).toBeInTheDocument();
+        const labels = screen
+            .getAllByRole('button')
+            .map((button) => button.getAttribute('aria-label') || button.textContent);
+        expect(labels).toEqual([
+            'explore',
+            'Open explore menu',
+            'compose',
+            'data stories',
+            'team',
+            'help',
+            'Sign In/Sign Up',
+        ]);
     });
 
-    it('should show the full list of options when authenticated', async () => {
-        useAuth0().isAuthenticated = true;
-
+    it('shows the avatar instead of sign in when signed in', () => {
+        signIn(true);
         render(<NavToolbar onLogin={mockLogin} onLogout={mockLogout} />);
 
-        expect(screen.queryByText('NEW PROJECT')).toBeInTheDocument();
-        expect(screen.queryByText('my projects')).toBeInTheDocument();
-        expect(screen.queryByText('explore')).toBeInTheDocument();
-        expect(screen.queryByText('help')).toBeInTheDocument();
         expect(screen.getByTestId('PersonIcon')).toBeInTheDocument();
+        expect(screen.queryByText('Sign In/Sign Up')).not.toBeInTheDocument();
+    });
+
+    it('no longer offers new project or my projects in the bar', () => {
+        signIn(true);
+        render(<NavToolbar onLogin={mockLogin} onLogout={mockLogout} />);
+
+        expect(screen.queryByRole('button', { name: /new project/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /my projects/i })).not.toBeInTheDocument();
+    });
+
+    it('disables the main explore button until the explore page exists', async () => {
+        render(<NavToolbar onLogin={mockLogin} onLogout={mockLogout} />);
+
+        await expectComingSoonTooltip('explore');
+    });
+
+    it('opens the explore menu from its arrow, with studies live and decode and location search coming soon', async () => {
+        render(<NavToolbar onLogin={mockLogin} onLogout={mockLogout} />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Open explore menu' }));
+
+        expectComingSoonMenuItem(/decode/i);
+        expectComingSoonMenuItem(/location search/i);
+        expect(within(screen.getByRole('menu')).queryByText(/meta-analyses/i)).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Studies' }));
+        expect(useNavigate()).toHaveBeenCalledWith('/base-studies');
+    });
+
+    it('opens the compose menu for a signed-in user, with my meta-analyses coming soon', async () => {
+        signIn(true);
+        render(<NavToolbar onLogin={mockLogin} onLogout={mockLogout} />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'compose' }));
+
+        expectComingSoonMenuItem(/my meta-analyses/i);
+        await userEvent.click(screen.getByRole('button', { name: 'My projects' }));
+        expect(useNavigate()).toHaveBeenCalledWith('/projects');
+    });
+
+    it('starts login instead of opening the compose menu when signed out', async () => {
+        render(<NavToolbar onLogin={mockLogin} onLogout={mockLogout} />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'compose' }));
+
+        expect(mockLogin).toHaveBeenCalled();
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+
+    it('dims data stories until it exists', async () => {
+        render(<NavToolbar onLogin={mockLogin} onLogout={mockLogout} />);
+
+        await expectComingSoonTooltip('data stories');
+    });
+
+    it('dims team until it exists', async () => {
+        render(<NavToolbar onLogin={mockLogin} onLogout={mockLogout} />);
+
+        await expectComingSoonTooltip('team');
+    });
+
+    it('keeps the help menu', async () => {
+        render(<NavToolbar onLogin={mockLogin} onLogout={mockLogout} />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'help' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Get Help' }));
+
+        expect(useNavigate()).toHaveBeenCalledWith('/help');
     });
 
     it('should login', async () => {
@@ -83,23 +136,11 @@ describe('NavToolbar Component', () => {
     });
 
     it('should logout', async () => {
-        useAuth0().isAuthenticated = true;
-
+        signIn(true);
         render(<NavToolbar onLogin={mockLogin} onLogout={mockLogout} />);
 
-        // open popup
         await userEvent.click(screen.getByTestId('PersonIcon'));
         await userEvent.click(screen.getByText('Logout'));
         expect(mockLogout).toHaveBeenCalled();
-    });
-
-    it('should open the navpopup menu with the given menu items', async () => {
-        render(<NavToolbar onLogin={mockLogin} onLogout={mockLogout} />);
-
-        const exploreLabel = screen.getByText('explore');
-        const exploreTriggerButton = exploreLabel.nextElementSibling as HTMLElement;
-        await userEvent.click(exploreTriggerButton);
-        expect(screen.getByText('Studies')).toBeInTheDocument();
-        expect(screen.getByText('Meta-Analyses')).toBeInTheDocument();
     });
 });
