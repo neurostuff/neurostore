@@ -47,10 +47,11 @@ export const projectsSearchHelper = (
     );
 };
 
-const useGetProjects = (projectSearchCriteria: ProjectSearchCriteria, userSub?: string) => {
+const useGetProjects = (projectSearchCriteria: ProjectSearchCriteria, userSub?: string, enabled?: boolean) => {
     return useQuery({
         queryKey: ['projects', { ...projectSearchCriteria }, userSub],
         queryFn: () => projectsSearchHelper(projectSearchCriteria, userSub),
+        enabled,
         select: (axiosResponse) => (axiosResponse.data.results as INeurosynthProjectReturn[]) || [],
         refetchOnWindowFocus: false,
     });

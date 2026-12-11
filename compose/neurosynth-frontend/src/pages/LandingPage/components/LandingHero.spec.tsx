@@ -10,7 +10,7 @@ const flags = vi.hoisted(() => ({ exploreSearchEnabled: false }));
 vi.mock('@auth0/auth0-react');
 vi.mock('react-router-dom');
 vi.mock('notistack');
-vi.mock('pages/LandingPage/LandingPage.consts', async (importOriginal) => ({
+vi.mock('components/Hub/Hub.consts', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     get EXPLORE_SEARCH_ENABLED() {
         return flags.exploreSearchEnabled;
