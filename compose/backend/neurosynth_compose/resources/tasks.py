@@ -43,8 +43,10 @@ def file_upload_neurovault(fpath, id, neurovault_access_token):
     map_type = canonicalize_map_type(map_type)
 
     try:
+        collection = record.neurovault_collection
         nv_file = api.add_image(
-            record.collection_id,
+            # An unlisted collection takes uploads only at its private token.
+            collection.neurovault_id if collection is not None else record.collection_id,
             fpath,
             # https://github.com/NeuroVault/NeuroVault/blob/e3dc3c7767af12a3a7574eda64dcc9b749da8728/neurovault/apps/statmaps/models.py#LL1409C5-L1421C6
             modality="Other",  # no good way to determine if all inputs were the same modality

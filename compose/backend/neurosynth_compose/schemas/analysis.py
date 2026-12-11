@@ -554,14 +554,25 @@ class MetaAnalysisJobResponseSchema(Schema):
 
 class NeurovaultCollectionSchema(BaseSchema):
     collection_id = fields.String()
+    private = fields.Boolean(dump_only=True)
     url = fields.String(dump_only=True)
     files = fields.Nested(
         NeurovaultFileSchema, exclude=("collection_id", "id"), many=True
     )
 
-    @post_dump
-    def create_neurovault_url(self, data, **kwargs):
-        if data.get("collection_id", None):
+    @post_dump(pass_original=True)
+    def create_neurovault_url(self, data, original, **kwargs):
+        # NeuroVault serves an unlisted collection, and its images, only at its private
+        # token: /collections/<token> and /images/<token>-<image id>.
+        token = getattr(original, "private_token", None)
+        if token:
+            data["url"] = "/".join([NV_BASE, "collections", token])
+            for file in data.get("files") or []:
+                if file.get("image_id"):
+                    file["url"] = "/".join(
+                        [NV_BASE, "images", f"{token}-{file['image_id']}"]
+                    )
+        elif data.get("collection_id", None):
             data["url"] = "/".join([NV_BASE, "collections", data["collection_id"]])
         return data
 
