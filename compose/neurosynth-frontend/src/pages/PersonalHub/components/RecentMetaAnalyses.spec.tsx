@@ -15,8 +15,10 @@ const META_ANALYSES = [
     { id: 'ma3', name: 'Reward KDA', project: 'p3', updated_at: null, created_at: '2025-01-20T12:00:00+00:00' },
 ];
 
-const returnMetaAnalyses = (data: object[] | undefined, isLoading = false) => {
-    vi.mocked(useGetRecentMetaAnalyses).mockReturnValue({ data, isLoading } as ReturnType<
+const refetch = vi.fn();
+
+const returnMetaAnalyses = (data: object[] | undefined, isLoading = false, isError = false) => {
+    vi.mocked(useGetRecentMetaAnalyses).mockReturnValue({ data, isLoading, isError, refetch } as unknown as ReturnType<
         typeof useGetRecentMetaAnalyses
     >);
 };
@@ -81,5 +83,16 @@ describe('RecentMetaAnalyses', () => {
 
         expect(screen.getByRole('region', { name: /your meta-analyses/i })).toHaveAttribute('aria-busy', 'true');
         expect(screen.queryByRole('button', { name: /updated/i })).not.toBeInTheDocument();
+    });
+
+    it('keeps the section and offers a retry when meta-analyses fail to load', async () => {
+        returnMetaAnalyses(undefined, false, true);
+
+        render(<RecentMetaAnalyses />);
+
+        const section = screen.getByRole('region', { name: /your meta-analyses/i });
+        expect(section).toHaveTextContent("Couldn't load your meta-analyses.");
+        await userEvent.click(screen.getByRole('button', { name: /retry/i }));
+        expect(refetch).toHaveBeenCalled();
     });
 });

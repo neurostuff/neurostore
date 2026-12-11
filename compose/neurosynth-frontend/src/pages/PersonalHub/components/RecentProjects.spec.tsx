@@ -33,8 +33,12 @@ const PROJECTS = [
     project('p4', 'Language lateralization', '2024-12-01T12:00:00+00:00'),
 ];
 
-const returnProjects = (data: INeurosynthProjectReturn[] | undefined, isLoading = false) => {
-    vi.mocked(useGetProjects).mockReturnValue({ data, isLoading } as ReturnType<typeof useGetProjects>);
+const refetch = vi.fn();
+
+const returnProjects = (data: INeurosynthProjectReturn[] | undefined, isLoading = false, isError = false) => {
+    vi.mocked(useGetProjects).mockReturnValue({ data, isLoading, isError, refetch } as unknown as ReturnType<
+        typeof useGetProjects
+    >);
 };
 
 describe('RecentProjects', () => {
@@ -131,5 +135,16 @@ describe('RecentProjects', () => {
 
         expect(screen.getByRole('region', { name: /recent projects/i })).toHaveAttribute('aria-busy', 'true');
         expect(screen.queryByRole('button', { name: /updated/i })).not.toBeInTheDocument();
+    });
+
+    it('keeps the section and offers a retry when projects fail to load', async () => {
+        returnProjects(undefined, false, true);
+
+        render(<RecentProjects />);
+
+        const section = screen.getByRole('region', { name: /recent projects/i });
+        expect(section).toHaveTextContent("Couldn't load your projects.");
+        await userEvent.click(screen.getByRole('button', { name: /retry/i }));
+        expect(refetch).toHaveBeenCalled();
     });
 });

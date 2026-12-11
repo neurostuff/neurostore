@@ -24,6 +24,16 @@ const RecentItemsRowStyles: Style = {
         fontWeight: 600,
         textTransform: 'none',
     },
+    error: {
+        display: 'flex',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: '0.75rem',
+    },
+    errorMessage: {
+        color: 'text.secondary',
+        fontSize: '0.9rem',
+    },
     cards: {
         display: 'grid',
         gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' },
