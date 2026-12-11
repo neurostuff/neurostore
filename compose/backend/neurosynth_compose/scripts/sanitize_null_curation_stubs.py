@@ -10,6 +10,7 @@ CLEANED = "cleaned"
 UNCHANGED = "unchanged"
 MISSING = "missing"
 REFUSED = "refused"
+FAILED = "failed"
 
 # https://github.com/neurostuff/neurostore/issues/2029
 TARGET_PROJECT_IDS = (
@@ -34,7 +35,7 @@ class ProjectOutcome:
     project_id: str
     status: str
     removed: tuple[ColumnRemoval, ...] = ()
-    refusal: str | None = None
+    reason: str | None = None
 
 
 class _Refusal(Exception):
@@ -50,6 +51,13 @@ def _strip_null_stubs(provenance):
     curation = provenance.get("curationMetadata") if isinstance(provenance, dict) else None
     columns = curation.get("columns") if isinstance(curation, dict) else None
     if not isinstance(columns, list):
+        return provenance, ()
+    if not any(
+        isinstance(column, dict)
+        and isinstance(column.get("stubStudies"), list)
+        and any(stub is None for stub in column["stubStudies"])
+        for column in columns
+    ):
         return provenance, ()
 
     cleaned = copy.deepcopy(provenance)
@@ -90,29 +98,36 @@ def _sanitize_project(project_id, dry_run):
         cleaned, removed = _strip_null_stubs(project.provenance)
     except _Refusal as refusal:
         db.session.rollback()
-        return ProjectOutcome(project_id, REFUSED, refusal=str(refusal))
+        return ProjectOutcome(project_id, REFUSED, reason=str(refusal))
 
     if not removed:
         db.session.rollback()
         return ProjectOutcome(project_id, UNCHANGED)
 
-    if dry_run:
-        db.session.rollback()
-    else:
+    try:
         db.session.execute(
             update(Project)
             .where(Project.id == project_id)
             .values(provenance=cleaned, updated_at=Project.updated_at)
         )
-        db.session.commit()
+        if dry_run:
+            db.session.rollback()
+        else:
+            db.session.commit()
+    except Exception as error:
+        db.session.rollback()
+        return ProjectOutcome(
+            project_id, FAILED, reason=f"{type(error).__name__}: {error}"
+        )
     return ProjectOutcome(project_id, CLEANED, removed=removed)
 
 
 def sanitize_null_curation_stubs(project_ids=None, *, dry_run=True):
-    """Yield each project's outcome once its own transaction ends, rolled back on a dry run.
+    """Return an iterator of each project's outcome, run in its own transaction as it is
+    reached and rolled back on a dry run.
 
     ``project_ids`` defaults to ``TARGET_PROJECT_IDS`` and may only narrow it: an id outside
-    that list raises ``ValueError`` before any project is read.
+    that list raises ``ValueError`` from this call, before any project is read.
     """
     requested = tuple(
         dict.fromkeys(TARGET_PROJECT_IDS if project_ids is None else project_ids)
@@ -122,5 +137,4 @@ def sanitize_null_curation_stubs(project_ids=None, *, dry_run=True):
         raise ValueError(
             "project id(s) outside the target list: " + ", ".join(outside)
         )
-    for project_id in requested:
-        yield _sanitize_project(project_id, dry_run)
+    return (_sanitize_project(project_id, dry_run) for project_id in requested)

@@ -275,6 +275,7 @@ def sanitize_null_curation_stubs_command(execute):
     """
     from neurosynth_compose.scripts.sanitize_null_curation_stubs import (
         CLEANED,
+        FAILED,
         MISSING,
         REFUSED,
         UNCHANGED,
@@ -286,7 +287,10 @@ def sanitize_null_curation_stubs_command(execute):
         for outcome in sanitize_null_curation_stubs(dry_run=not execute):
             if outcome.status == REFUSED:
                 problem = True
-                click.echo(f"REFUSED {outcome.project_id}: {outcome.refusal}")
+                click.echo(f"REFUSED {outcome.project_id}: {outcome.reason}")
+            elif outcome.status == FAILED:
+                problem = True
+                click.echo(f"FAILED {outcome.project_id}: {outcome.reason}")
             elif outcome.status == MISSING:
                 problem = True
                 click.echo(f"missing {outcome.project_id}: no such project")
