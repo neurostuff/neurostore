@@ -1,6 +1,6 @@
 import { Style } from 'index';
 
-const RecentProjectsStyles: Style = {
+const RecentItemsRowStyles: Style = {
     root: {
         paddingBottom: { xs: '1.5rem', md: '2rem' },
         marginBottom: { xs: '1.5rem', md: '2rem' },
@@ -69,4 +69,4 @@ const RecentProjectsStyles: Style = {
     },
 };
 
-export default RecentProjectsStyles;
+export default RecentItemsRowStyles;
