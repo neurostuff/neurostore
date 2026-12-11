@@ -1,5 +1,5 @@
 import { useAuth0 } from '@auth0/auth0-react';
-import { KeyboardArrowDownOutlined, Menu, OpenInNew } from '@mui/icons-material';
+import { Menu, OpenInNew } from '@mui/icons-material';
 import {
     Box,
     Drawer,
@@ -81,9 +81,7 @@ const NavDrawer = (props: INav) => {
                     ) : (
                         <ListItem>
                             <ListItemButton onClick={props.onLogin}>
-                                <ListItemIcon>
-                                    <KeyboardArrowDownOutlined />
-                                </ListItemIcon>
+                                <ListItemIcon />
                                 <ListItemText primary="COMPOSE" />
                             </ListItemButton>
                         </ListItem>

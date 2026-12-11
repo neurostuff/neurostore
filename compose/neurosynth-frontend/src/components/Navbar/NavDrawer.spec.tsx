@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { useAuth0 } from '@auth0/auth0-react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useNavigate } from 'react-router-dom';
 import NavDrawer from './NavDrawer';
@@ -81,6 +81,16 @@ describe('NavDrawer component', () => {
         expectComingSoon(/my meta-analyses/i);
         await userEvent.click(screen.getByRole('button', { name: 'MY PROJECTS' }));
         expect(useNavigate()).toHaveBeenCalledWith('/projects');
+    });
+
+    it('shows compose like the other top-level rows when signed out, without an expand arrow', async () => {
+        await openDrawer();
+
+        const compose = screen.getByRole('button', { name: 'COMPOSE' });
+        const helpLabel = within(screen.getByRole('button', { name: 'Help' })).getByText('Help');
+
+        expect(within(compose).queryByTestId('KeyboardArrowDownOutlinedIcon')).not.toBeInTheDocument();
+        expect(within(compose).getByText('COMPOSE').className).toBe(helpLabel.className);
     });
 
     it('starts login instead of expanding compose when signed out', async () => {
