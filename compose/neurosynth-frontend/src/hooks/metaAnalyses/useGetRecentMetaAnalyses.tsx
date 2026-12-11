@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import API from 'api/api.config';
-
-const RECENT_META_ANALYSES_COUNT = 4;
+import { RECENT_ITEMS_COUNT } from 'pages/PersonalHub/PersonalHub.consts';
 
 const useGetRecentMetaAnalyses = (userId: string | undefined) =>
     useQuery({
@@ -11,7 +10,7 @@ const useGetRecentMetaAnalyses = (userId: string | undefined) =>
                 false,
                 undefined,
                 1,
-                RECENT_META_ANALYSES_COUNT,
+                RECENT_ITEMS_COUNT,
                 undefined,
                 undefined,
                 undefined,
