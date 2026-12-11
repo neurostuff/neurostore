@@ -13,6 +13,10 @@ describe(PAGE_NAME, () => {
         }).as('baseStudiesFixture');
         cy.intercept('GET', `**/api/points/**`, { fixture: 'points' }).as('pointsFixture');
         cy.intercept('GET', `**/api/meta-analyses/**`, { statusCode: 404, body: {} }).as('metaAnalysesFixture');
+        cy.intercept(
+            { method: 'GET', pathname: '/api/projects' },
+            { body: { metadata: { total_count: 0 }, results: [] } }
+        ).as('projectsFixture');
     });
 
     it('should load successfully', () => {
@@ -34,18 +38,78 @@ describe(PAGE_NAME, () => {
         cy.get('img[src="/static/brain-analysis.png"]').should('be.visible');
     });
 
-    it('should authenticate for real and stay on the landing page', () => {
+    it('should authenticate for real and show the personal hub', () => {
         cy.login('real').visit('/');
-        cy.contains('Welcome to neurosynth compose');
+        cy.contains('button', 'Compose it yourself');
+        cy.contains('Welcome to neurosynth compose').should('not.exist');
         cy.location('pathname').should('eq', '/');
     });
 
-    it('should keep a signed-in user on the landing page and take them to their projects from compose', () => {
-        cy.login('mocked').visit('/');
-        cy.contains('Welcome to neurosynth compose');
-        cy.location('pathname').should('eq', '/');
+    it('should show a signed-in user the personal hub and take them to their projects from compose', () => {
+        cy.login('mocked').visit('/').wait('@projectsFixture');
+        cy.contains('Welcome to neurosynth compose').should('not.exist');
+        cy.contains('Neurosynth compose is supported by the following organizations:').should('not.exist');
+        cy.contains('Recent projects').should('not.exist');
+        cy.contains('coordinates').should('not.exist');
+        cy.contains('button', 'Explore meta-analyses').should('be.disabled').and('contain', 'Coming soon');
         cy.contains('button', 'Compose it yourself').click();
         cy.location('pathname').should('eq', '/projects');
+    });
+
+    it('should show a signed-in user their recent projects and open one', () => {
+        cy.fixture('projects/project').then((project) => {
+            cy.intercept(
+                { method: 'GET', pathname: '/api/projects' },
+                {
+                    body: {
+                        metadata: { total_count: 2 },
+                        results: [
+                            project,
+                            {
+                                ...project,
+                                id: 'second-project',
+                                name: 'Second project',
+                                provenance: {
+                                    ...project.provenance,
+                                    metaAnalysisMetadata: { canEditMetaAnalyses: false },
+                                },
+                            },
+                        ],
+                    },
+                }
+            ).as('recentProjectsFixture');
+        });
+
+        cy.login('mocked').visit('/').wait('@recentProjectsFixture');
+        cy.contains('Recent projects');
+        cy.contains('button', 'Second project').should('contain', 'Updated');
+        cy.contains('button', 'View all projects').click();
+        cy.location('pathname').should('eq', '/projects');
+
+        cy.visit('/').wait('@recentProjectsFixture');
+        cy.contains('button', 'Second project').click();
+        cy.location('pathname').should('match', /^\/projects\/second-project/);
+    });
+
+    it('should stack the personal hub without sideways scrolling at 390px', () => {
+        cy.fixture('projects/project').then((project) => {
+            cy.intercept(
+                { method: 'GET', pathname: '/api/projects' },
+                {
+                    body: {
+                        metadata: { total_count: 4 },
+                        results: [1, 2, 3, 4].map((n) => ({ ...project, id: `p${n}` })),
+                    },
+                }
+            ).as('recentProjectsFixture');
+        });
+
+        cy.viewport(390, 844).login('mocked').visit('/').wait('@recentProjectsFixture');
+        cy.contains('Recent projects');
+        cy.contains('button', 'Compose it yourself').should('be.visible');
+        cy.document().then((doc) => {
+            expect(doc.documentElement.scrollWidth).to.be.at.most(390);
+        });
     });
 
     it('should change the viewport property', () => {
