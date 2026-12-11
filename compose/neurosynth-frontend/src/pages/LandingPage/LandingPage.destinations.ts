@@ -10,9 +10,7 @@ export type HubDestination = {
     label: string;
     short: string;
     Icon: typeof SearchIcon;
-    // Light accent that reads on the blue hero.
     tint: string;
-    // null means the destination is coming soon.
     href: string | null;
     requiresLogin: boolean;
 };

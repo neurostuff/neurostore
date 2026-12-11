@@ -2,7 +2,6 @@ export const EXPLORE_SEARCH_ENABLED = false;
 
 export const LANDING_BRAIN_MAP_COUNT = 5;
 
-// Root concepts of the CogSynth atlas (Compose project wpGgdcQaMxFL), each with the id of its meta-analysis.
 export const LANDING_BRAIN_MAP_CONCEPTS: { label: string; metaAnalysisId: string }[] = [
     { label: 'perception', metaAnalysisId: 'SXx7F9Dgjxdo' },
     { label: 'memory', metaAnalysisId: 'LbiPwGPK59es' },
