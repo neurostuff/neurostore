@@ -1,6 +1,7 @@
 import API from 'api/api.config';
 import axios from 'axios';
 import { getLatestMetaAnalysisResultId } from 'helpers/MetaAnalysis.helpers';
+import { toHttpsUrl } from 'helpers/Neurovault.helpers';
 import { fetchMetaAnalysisNonNested } from 'hooks/metaAnalyses/metaAnalysisQueries';
 import { LandingBrainMapFile } from 'pages/LandingPage/LandingPage.types';
 import { sortNimareFiles } from 'pages/MetaAnalysis/Nimare.helpers';
@@ -26,7 +27,7 @@ const fetchMapFile = async (metaAnalysisId: string): Promise<LandingBrainMapFile
     const [firstMap] = sortNimareFiles(listing.results);
     if (!firstMap?.name || !firstMap.file) throw new Error(`Collection ${collectionId} has no maps`);
 
-    const { data: buffer } = await axios.get<ArrayBuffer>(firstMap.file.replace(/^http:/, 'https:'), {
+    const { data: buffer } = await axios.get<ArrayBuffer>(toHttpsUrl(firstMap.file), {
         responseType: 'arraybuffer',
     });
     return { fileName: firstMap.name, buffer };
