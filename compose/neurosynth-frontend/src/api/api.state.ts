@@ -31,20 +31,19 @@ export const axiosInstance = axios.create({
 export let _getAccessTokenSilentlyFunc: (() => Promise<string>) | null = null;
 export const _setAccessTokenSilentlyFunc = (getAccessTokenSilently: () => Promise<string>) => {
     _getAccessTokenSilentlyFunc = getAccessTokenSilently;
-    _setAuthSettled();
 };
 
-/**
- * Resolves once Auth0 has said whether anyone is signed in. Requests wait for it, so that
- * one made while the session is still loading (a page opened at a project's link) is not
- * sent without the user's token. The API serves a record's owner only to that owner, so an
- * anonymous answer about the user's own private project reads as "not yours".
- */
-let _resolveAuthSettled: () => void = () => {};
-export const _authSettled: Promise<void> = new Promise((resolve) => {
-    _resolveAuthSettled = resolve;
+export const AUTH_READY_TIMEOUT_MS = 10000;
+
+let markAuthReady: () => void = () => {};
+export const authReady = new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, AUTH_READY_TIMEOUT_MS);
+    markAuthReady = () => {
+        clearTimeout(timer);
+        resolve();
+    };
 });
-export const _setAuthSettled = () => _resolveAuthSettled();
+export const _markAuthReady = () => markAuthReady();
 
 export let _logoutFunc: ((opts?: LogoutOptions) => void) | null = null;
 export const _setLogoutFunc = (logout: (opts?: LogoutOptions) => void) => {

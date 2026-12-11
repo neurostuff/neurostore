@@ -1,12 +1,12 @@
 import { useAuth0 } from '@auth0/auth0-react';
 import { renderHook } from '@testing-library/react';
-import { initAPIAuthSettled, initAPISetAccessTokenFunc, initAPISetLogoutFunc } from 'api';
+import { initAPIAuthReady, initAPISetAccessTokenFunc, initAPISetLogoutFunc } from 'api';
 import { vi, type Mock } from 'vitest';
 import useConfigureAPIWithAuth from './useConfigureAPIWithAuth';
 
 vi.mock('@auth0/auth0-react', () => ({ useAuth0: vi.fn() }));
 vi.mock('api', () => ({
-    initAPIAuthSettled: vi.fn(),
+    initAPIAuthReady: vi.fn(),
     initAPISetAccessTokenFunc: vi.fn(),
     initAPISetLogoutFunc: vi.fn(),
 }));
@@ -27,7 +27,7 @@ describe('useConfigureAPIWithAuth', () => {
 
         renderHook(() => useConfigureAPIWithAuth());
 
-        expect(initAPIAuthSettled).not.toHaveBeenCalled();
+        expect(initAPIAuthReady).not.toHaveBeenCalled();
         expect(initAPISetAccessTokenFunc).not.toHaveBeenCalled();
     });
 
@@ -39,7 +39,7 @@ describe('useConfigureAPIWithAuth', () => {
         expect(initAPISetAccessTokenFunc).toHaveBeenCalledWith(getAccessTokenSilently);
         expect(initAPISetLogoutFunc).toHaveBeenCalled();
         expect((initAPISetAccessTokenFunc as Mock).mock.invocationCallOrder[0]).toBeLessThan(
-            (initAPIAuthSettled as Mock).mock.invocationCallOrder[0]
+            (initAPIAuthReady as Mock).mock.invocationCallOrder[0]
         );
     });
 
@@ -48,7 +48,7 @@ describe('useConfigureAPIWithAuth', () => {
 
         renderHook(() => useConfigureAPIWithAuth());
 
-        expect(initAPIAuthSettled).toHaveBeenCalledOnce();
+        expect(initAPIAuthReady).toHaveBeenCalledOnce();
         expect(initAPISetAccessTokenFunc).not.toHaveBeenCalled();
     });
 });
