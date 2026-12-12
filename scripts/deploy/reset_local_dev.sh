@@ -50,6 +50,9 @@ upsert_env_value() {
   mv "${tmp}" "${target}"
 }
 
+# Production pushes its backups to staging; copy the reduced ones from there over SSH.
+export NEUROSTORE_BACKUPS="${NEUROSTORE_BACKUPS:-neurostore.xyz:/srv/neurostore-backups}"
+
 docker network inspect "${DEV_PROXY_NETWORK}" >/dev/null 2>&1 || docker network create "${DEV_PROXY_NETWORK}" >/dev/null
 
 ensure_file "${ROOT_DIR}/store/.env" "${ROOT_DIR}/store/.env.example"
@@ -73,7 +76,7 @@ popd >/dev/null
 
 "${ROOT_DIR}/scripts/deploy/bootstrap_reduced_backup_seed.sh" \
   --compose-dir "${ROOT_DIR}/store" \
-  --bucket "neurostore-backup" \
+  --backups store/dev-reduced \
   --container "store-pgsql17" \
   --target-database "${DEV_DB_NAME:-store_dev_db}" \
   --cache-dir "${TMPDIR:-/tmp}/neurostore-deploy-state/dev/store-seed" \
@@ -95,7 +98,7 @@ popd >/dev/null
 
 "${ROOT_DIR}/scripts/deploy/bootstrap_reduced_backup_seed.sh" \
   --compose-dir "${ROOT_DIR}/compose" \
-  --bucket "neurosynth-backup" \
+  --backups compose/dev-reduced \
   --container "compose-pgsql17" \
   --target-database "compose_test_db" \
   --cache-dir "${TMPDIR:-/tmp}/neurostore-deploy-state/dev/compose-seed"

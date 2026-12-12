@@ -2,6 +2,10 @@
 historical/
 store/.migrations-work/
 compose/.migrations-work/
+store/backups/
+compose/backups/
+store/backup-push-ssh/
+compose/backup-push-ssh/
 
 # node
 node_modules/

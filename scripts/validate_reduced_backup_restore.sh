@@ -69,13 +69,32 @@ docker compose exec -T "${PG_SERVICE}" bash -lc \
 
 docker compose run -e "APP_ENV=docker_test" --rm --no-deps "${APP_SERVICE}" bash -lc "manage db upgrade"
 
+if [ "${STACK}" = "compose" ]; then
+  # A project the seed keeps, with columns it must carry over (type) or fix up (draft).
+  docker compose exec -T "${PG_SERVICE}" psql -U postgres -d "${APP_DB}" -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO users (id, external_id, name, active)
+VALUES ('seedcheckuser', 'github|12564882', 'seed check', true);
+INSERT INTO projects (id, name, user_id, type, draft)
+VALUES ('seedcheckproj', 'seed check', 'github|12564882', 'IBMA', NULL);
+SQL
+fi
+
 docker compose exec -T "${PG_SERVICE}" bash -lc \
-  "rm -f '${DUMP_PATH}' && KEEP_REDUCED_DUMP=1 UPLOAD_REDUCED_DUMP=0 /home/build-reduced-dev-backup.sh '${APP_DB}' '${NOW}' && test -s '${DUMP_PATH}'"
+  "rm -f '${DUMP_PATH}' && /home/build-reduced-dev-backup.sh '${APP_DB}' '${DUMP_PATH}' && test -s '${DUMP_PATH}'"
 
 # Restore back into the default app database name so the app's normal config
 # path can run migrations against the reduced dump without extra overrides.
 docker compose exec -T "${PG_SERVICE}" bash -lc \
   "psql -U postgres -d postgres -c \"DROP DATABASE IF EXISTS ${APP_DB} WITH (FORCE);\" && psql -U postgres -d postgres -c \"CREATE DATABASE ${APP_DB};\" && pg_restore -U postgres -d '${APP_DB}' --no-owner --no-privileges -Fc '${DUMP_PATH}'"
+
+if [ "${STACK}" = "compose" ]; then
+  SEEDED_PROJECT="$(docker compose exec -T "${PG_SERVICE}" psql -U postgres -d "${APP_DB}" -tA \
+    -c "SELECT type || ',' || draft FROM projects WHERE id = 'seedcheckproj'")"
+  if [ "${SEEDED_PROJECT}" != "IBMA,false" ]; then
+    echo "Reduced dump project row: expected 'IBMA,false', got '${SEEDED_PROJECT}'" >&2
+    exit 1
+  fi
+fi
 
 docker compose run -e "APP_ENV=docker_test" --rm --no-deps "${APP_SERVICE}" bash -lc "manage db upgrade"
 
