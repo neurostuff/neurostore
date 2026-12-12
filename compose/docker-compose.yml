@@ -82,6 +82,7 @@ services:
       dockerfile: ./Dockerfile
     volumes:
       - postgres17_data:/var/lib/postgresql/data
+      - ${LOCAL_BACKUP_HOST_DIR:-./backups}:/backups
     expose:
       - '5432'
     env_file:

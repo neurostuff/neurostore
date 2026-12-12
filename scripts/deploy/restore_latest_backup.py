@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Restore a PostgreSQL custom-format backup into a target database."""
+"""Restore a PostgreSQL custom-format backup into a target database.
+
+The backup is a local file, or the newest dump production keeps on its host, copied over SSH.
+"""
 
 from __future__ import annotations
 
@@ -7,10 +10,11 @@ import argparse
 import hashlib
 import json
 import os
-import shutil
+import shlex
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 
@@ -34,100 +38,73 @@ def compose_exec_cmd(project_name: str | None, *args: str) -> list[str]:
     return cmd
 
 
-def resolve_aws_cli() -> str:
-    configured = os.environ.get("AWS_CLI")
-    if configured:
-        return configured
-
-    discovered = shutil.which("aws")
-    if discovered:
-        return discovered
-
-    repo_aws = Path(__file__).resolve().parents[2] / ".venv" / "bin" / "aws"
-    if repo_aws.exists():
-        return str(repo_aws)
-
-    user_aws = Path.home() / ".local" / "bin" / "aws"
-    if user_aws.exists():
-        return str(user_aws)
-
-    raise FileNotFoundError(
-        "Unable to find the aws CLI. Set AWS_CLI or install aws in PATH or at REPO_ROOT/.venv/bin/aws."
-    )
+# Production's release checkout; the database containers keep their dumps under it.
+PRODUCTION_CHECKOUT = os.environ.get("PRODUCTION_CHECKOUT", "neurostore.org:/var/www/store")
 
 
-def cache_record_name(prefix: str | None) -> str:
-    if not prefix:
-        return "selected-key.txt"
+@dataclass(frozen=True)
+class SshSource:
+    """The dumps in a directory on another host, copied with rsync over SSH."""
 
-    sanitized = "".join(
-        character if character.isalnum() or character in {"-", "_"} else "_"
-        for character in prefix.strip("/")
-    )
-    if not sanitized:
-        sanitized = "root"
-    return f"selected-key-{sanitized}.txt"
+    host: str
+    directory: str
 
+    @classmethod
+    def parse(cls, spec: str) -> "SshSource":
+        host, separator, directory = spec.partition(":")
+        if not (host and separator and directory):
+            raise ValueError(f"Expected HOST:DIRECTORY, got {spec!r}")
+        return cls(host, directory.rstrip("/"))
 
-def latest_s3_key(bucket: str, prefix: str | None = None) -> str:
-    aws_cli = resolve_aws_cli()
-    cmd = [
-        aws_cli,
-        "s3api",
-        "list-objects-v2",
-        "--bucket",
-        bucket,
-        "--delimiter",
-        "/",
-    ]
-    if prefix:
-        cmd.extend(["--prefix", f"{prefix.strip('/')}/"])
-    cmd.extend(
-        [
-        "--query",
-        "reverse(sort_by(Contents,&LastModified))[0].Key",
-        "--output",
-        "text",
-        ]
-    )
-    result = subprocess.run(cmd, check=True, text=True, capture_output=True)
-    key = result.stdout.strip()
-    if not key or key == "None":
-        location = f"s3://{bucket}/{prefix.strip('/')}" if prefix else f"s3://{bucket}"
-        raise RuntimeError(f"No backups found in {location}")
-    return key
+    def latest_key(self) -> str:
+        """Name of the newest complete dump (in-progress dumps don't end in .dump)."""
+        remote = f"cd {shlex.quote(self.directory)} && ls -1t -- *.dump | head -n 1"
+        result = subprocess.run(
+            ["ssh", "-o", "BatchMode=yes", self.host, remote],
+            check=True,
+            text=True,
+            capture_output=True,
+        )
+        key = result.stdout.strip()
+        if not key:
+            raise RuntimeError(f"No backups found in {self.host}:{self.directory}")
+        return key
 
-
-def download_dump(bucket: str, key: str, destination: Path) -> None:
-    aws_cli = resolve_aws_cli()
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        [aws_cli, "s3", "cp", f"s3://{bucket}/{key}", str(destination)],
-        check=True,
-    )
+    def download(self, key: str, destination: Path) -> None:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        # --partial keeps a cut-off copy for the next run to resume.
+        partial = destination.with_name(f"{destination.name}.partial")
+        subprocess.run(
+            [
+                "rsync",
+                "--partial",
+                "--protect-args",
+                "-e",
+                "ssh -o BatchMode=yes",
+                f"{self.host}:{self.directory}/{key}",
+                str(partial),
+            ],
+            check=True,
+        )
+        partial.rename(destination)
 
 
-def prune_cached_dumps(cache_dir: Path) -> None:
-    """Delete the cached dumps that no selected-key record names."""
-    kept = {
-        Path(record.read_text().strip()).name
-        for record in cache_dir.glob("selected-key*.txt")
-    }
+def prune_cached_dumps(cache_dir: Path, keep: Path) -> None:
+    """Delete the cached dumps other than ``keep``."""
     for dump in cache_dir.glob("*.dump"):
-        if dump.name not in kept:
+        if dump != keep:
             dump.unlink()
 
 
 def resolve_cached_dump(
-    bucket: str,
+    source: SshSource,
     cache_dir: Path,
-    prefix: str | None = None,
     *,
     refresh_latest: bool = False,
     prune: bool = False,
 ) -> tuple[str, Path]:
     cache_dir.mkdir(parents=True, exist_ok=True)
-    key_record_path = cache_dir / cache_record_name(prefix)
+    key_record_path = cache_dir / "selected-key.txt"
     if not refresh_latest and key_record_path.exists():
         key = key_record_path.read_text().strip()
         if key:
@@ -135,13 +112,13 @@ def resolve_cached_dump(
             if dump_path.exists():
                 return key, dump_path
 
-    key = latest_s3_key(bucket, prefix)
+    key = source.latest_key()
     dump_path = cache_dir / Path(key).name
     if not dump_path.exists():
-        download_dump(bucket, key, dump_path)
+        source.download(key, dump_path)
     key_record_path.write_text(key)
     if prune:
-        prune_cached_dumps(cache_dir)
+        prune_cached_dumps(cache_dir, dump_path)
     return key, dump_path
 
 
@@ -359,9 +336,20 @@ def restore_into_database(args: argparse.Namespace, compose_dir: Path, key: str,
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--compose-dir", required=True)
-    parser.add_argument("--bucket")
-    parser.add_argument("--prefix")
-    parser.add_argument("--dump-path")
+    sources = parser.add_mutually_exclusive_group(required=True)
+    sources.add_argument(
+        "--backups",
+        metavar="SUBDIR",
+        help="Copy the newest *.dump in SUBDIR of production's checkout over SSH, "
+        "e.g. store/backups or store/backups/dev-reduced.",
+    )
+    sources.add_argument("--dump-path")
+    parser.add_argument(
+        "--production-checkout",
+        metavar="HOST:DIRECTORY",
+        default=PRODUCTION_CHECKOUT,
+        help="Where production's checkout is (default: $PRODUCTION_CHECKOUT or %(default)s).",
+    )
     parser.add_argument("--container", required=True)
     parser.add_argument("--database", required=True)
     parser.add_argument("--project-name")
@@ -370,7 +358,7 @@ def main() -> int:
     parser.add_argument(
         "--prune-cache",
         action="store_true",
-        help="With --cache-dir: delete cached dumps other than the selected ones.",
+        help="With --cache-dir: delete cached dumps other than the selected one.",
     )
     parser.add_argument("--with-vector-extension", action="store_true")
     parser.add_argument("--jobs", type=int, default=1, help="pg_restore --jobs")
@@ -393,35 +381,31 @@ def main() -> int:
         parser.error("--prune-cache requires --cache-dir")
 
     compose_dir = Path(args.compose_dir).resolve()
-
+    source = None
     if args.dump_path:
         key = f"local:{Path(args.dump_path).name}"
         dump_path = Path(args.dump_path).resolve()
         template = restore_into_database(args, compose_dir, key, dump_path)
-    elif args.cache_dir:
-        if not args.bucket:
-            raise RuntimeError("--bucket is required unless --dump-path is provided")
-        key, dump_path = resolve_cached_dump(
-            args.bucket,
-            Path(args.cache_dir).resolve(),
-            args.prefix,
-            refresh_latest=args.refresh_latest,
-            prune=args.prune_cache,
-        )
-        template = restore_into_database(args, compose_dir, key, dump_path)
     else:
-        if not args.bucket:
-            raise RuntimeError("--bucket is required unless --dump-path is provided")
-        key = latest_s3_key(args.bucket, args.prefix)
-        with tempfile.TemporaryDirectory(prefix="deploy-backup-") as temp_dir:
-            dump_path = Path(temp_dir) / Path(key).name
-            download_dump(args.bucket, key, dump_path)
+        source = SshSource.parse(f"{args.production_checkout.rstrip('/')}/{args.backups}")
+        if args.cache_dir:
+            key, dump_path = resolve_cached_dump(
+                source,
+                Path(args.cache_dir).resolve(),
+                refresh_latest=args.refresh_latest,
+                prune=args.prune_cache,
+            )
             template = restore_into_database(args, compose_dir, key, dump_path)
+        else:
+            key = source.latest_key()
+            with tempfile.TemporaryDirectory(prefix="deploy-backup-") as temp_dir:
+                dump_path = Path(temp_dir) / Path(key).name
+                source.download(key, dump_path)
+                template = restore_into_database(args, compose_dir, key, dump_path)
 
     json.dump(
         {
-            "bucket": args.bucket,
-            "prefix": args.prefix,
+            "source": source and f"{source.host}:{source.directory}",
             "key": key,
             "dump_path": str(dump_path),
             "database": args.database,

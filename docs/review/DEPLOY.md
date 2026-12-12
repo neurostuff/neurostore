@@ -8,7 +8,7 @@ Staging and dev deploys (`scripts/deploy/deploy_environment.sh`) do all of this 
 
 ## Once, before the first deploy
 
-1. **Backups that need authentication (W20).** The review tables hold reviewers' work, and `fulltexts` holds article text. Before either reaches production, the database backups must need credentials to read. Create the credentials with the AWS CLI and put them on the maintainers' machines, the neurostore.org server and the neurostore.xyz server, never in the repos.
+1. **Backups that need authentication (W20).** The review tables hold reviewers' work, and `fulltexts` holds article text. Before either reaches production, the database backups must need credentials to read. The newest ones stay on the neurostore.org server (`store/backups` and `compose/backups` in the release checkout), read over SSH; the full dumps' off-site copies are in S3. Give SSH keys and AWS credentials only to the maintainers and the hosts that use them, never to the repos.
 
 2. **Auth0.** The review app uses the main site's Auth0 tenant and SPA client: the same domain, client id and audience as `compose/neurosynth-frontend/.env.production`. In that SPA client's settings, add `https://neurostore.org/review/` to:
    - Allowed Callback URLs

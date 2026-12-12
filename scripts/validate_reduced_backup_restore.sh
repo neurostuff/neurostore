@@ -70,7 +70,7 @@ docker compose exec -T "${PG_SERVICE}" bash -lc \
 docker compose run -e "APP_ENV=docker_test" --rm --no-deps "${APP_SERVICE}" bash -lc "manage db upgrade"
 
 docker compose exec -T "${PG_SERVICE}" bash -lc \
-  "rm -f '${DUMP_PATH}' && KEEP_REDUCED_DUMP=1 UPLOAD_REDUCED_DUMP=0 /home/build-reduced-dev-backup.sh '${APP_DB}' '${NOW}' && test -s '${DUMP_PATH}'"
+  "rm -f '${DUMP_PATH}' && /home/build-reduced-dev-backup.sh '${APP_DB}' '${DUMP_PATH}' && test -s '${DUMP_PATH}'"
 
 # Restore back into the default app database name so the app's normal config
 # path can run migrations against the reduced dump without extra overrides.

@@ -73,7 +73,7 @@ popd >/dev/null
 
 "${ROOT_DIR}/scripts/deploy/bootstrap_reduced_backup_seed.sh" \
   --compose-dir "${ROOT_DIR}/store" \
-  --bucket "neurostore-backup" \
+  --backups store/backups/dev-reduced \
   --container "store-pgsql17" \
   --target-database "${DEV_DB_NAME:-store_dev_db}" \
   --cache-dir "${TMPDIR:-/tmp}/neurostore-deploy-state/dev/store-seed" \
@@ -95,7 +95,7 @@ popd >/dev/null
 
 "${ROOT_DIR}/scripts/deploy/bootstrap_reduced_backup_seed.sh" \
   --compose-dir "${ROOT_DIR}/compose" \
-  --bucket "neurosynth-backup" \
+  --backups compose/backups/dev-reduced \
   --container "compose-pgsql17" \
   --target-database "compose_test_db" \
   --cache-dir "${TMPDIR:-/tmp}/neurostore-deploy-state/dev/compose-seed"

@@ -1,59 +1,22 @@
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 import restore_latest_backup
 
 
-def test_latest_s3_key_limits_unprefixed_lookup_to_bucket_root() -> None:
-    completed = subprocess.CompletedProcess(
-        args=[],
-        returncode=0,
-        stdout="04-20-2026-at-00-00-01_neurostore.dump\n",
-    )
-
-    with patch.object(restore_latest_backup, "resolve_aws_cli", return_value="aws"), patch(
-        "subprocess.run", return_value=completed
-    ) as run:
-        assert (
-            restore_latest_backup.latest_s3_key("neurostore-backup")
-            == "04-20-2026-at-00-00-01_neurostore.dump"
-        )
-
-    command = run.call_args.args[0]
-    assert "--delimiter" in command
-    assert "/" == command[command.index("--delimiter") + 1]
-    assert "--prefix" not in command
-
-
-def test_latest_s3_key_keeps_explicit_prefix_for_dev_reduced_dumps() -> None:
-    completed = subprocess.CompletedProcess(
-        args=[],
-        returncode=0,
-        stdout="dev-reduced/05-12-2026-at-00-00-01_neurostore_dev-reduced.dump\n",
-    )
-
-    with patch.object(restore_latest_backup, "resolve_aws_cli", return_value="aws"), patch(
-        "subprocess.run", return_value=completed
-    ) as run:
-        assert restore_latest_backup.latest_s3_key(
-            "neurostore-backup", "dev-reduced"
-        ) == "dev-reduced/05-12-2026-at-00-00-01_neurostore_dev-reduced.dump"
-
-    command = run.call_args.args[0]
-    assert command[command.index("--prefix") + 1] == "dev-reduced/"
-    assert command[command.index("--delimiter") + 1] == "/"
-
-
-def test_local_dump_path_bypasses_s3_lookup(tmp_path: Path) -> None:
+def test_local_dump_path_bypasses_production_lookup(tmp_path: Path) -> None:
     dump_path = tmp_path / "snapshot.dump"
     dump_path.write_bytes(b"dump")
 
     with patch.object(restore_latest_backup, "recreate_database") as recreate, patch.object(
         restore_latest_backup, "restore_dump"
-    ) as restore, patch.object(restore_latest_backup, "latest_s3_key") as latest:
+    ) as restore, patch.object(restore_latest_backup.SshSource, "latest_key") as latest:
         with patch(
             "sys.argv",
             [
@@ -155,33 +118,127 @@ def test_template_only_leaves_the_database_alone(tmp_path: Path) -> None:
     assert not any("DATABASE neurostore " in sql for sql in statements)
 
 
-def test_prune_keeps_only_the_dumps_a_key_record_names(tmp_path: Path) -> None:
+def test_prune_keeps_only_the_selected_dump(tmp_path: Path) -> None:
     for name in (
         "11-05-2026-at-00-00-01_neurostore.dump",
         "11-06-2026-at-00-00-01_neurostore.dump",
-        "05-12-2026-at-00-00-01_neurostore_dev-reduced.dump",
-        "05-13-2026-at-00-00-01_neurostore_dev-reduced.dump",
     ):
         (tmp_path / name).write_bytes(b"dump")
     (tmp_path / "notes.txt").write_text("not a dump")
-    (tmp_path / "selected-key-dev-reduced.txt").write_text(
-        "dev-reduced/05-13-2026-at-00-00-01_neurostore_dev-reduced.dump"
-    )
 
     with patch.object(
-        restore_latest_backup,
-        "latest_s3_key",
+        restore_latest_backup.SshSource,
+        "latest_key",
         return_value="11-06-2026-at-00-00-01_neurostore.dump",
     ):
         key, dump_path = restore_latest_backup.resolve_cached_dump(
-            "neurostore-backup", tmp_path, refresh_latest=True, prune=True
+            restore_latest_backup.SshSource("prod", "/backups"),
+            tmp_path,
+            refresh_latest=True,
+            prune=True,
         )
 
     assert dump_path.name == "11-06-2026-at-00-00-01_neurostore.dump"
     assert sorted(path.name for path in tmp_path.iterdir()) == [
-        "05-13-2026-at-00-00-01_neurostore_dev-reduced.dump",
         "11-06-2026-at-00-00-01_neurostore.dump",
         "notes.txt",
-        "selected-key-dev-reduced.txt",
         "selected-key.txt",
     ]
+
+
+def test_backups_are_copied_from_under_the_production_checkout(
+    tmp_path: Path, monkeypatch
+) -> None:
+    fake_ssh_on_path(tmp_path, monkeypatch)
+    checkout = tmp_path / "www store"
+    reduced = checkout / "store" / "backups" / "dev-reduced"
+    reduced.mkdir(parents=True)
+    dump = reduced / "12-12-2026-at-00-00-01_neurostore_dev-reduced.dump"
+    dump.write_bytes(b"reduced")
+    (checkout / "store" / "backups" / "12-12-2026-at-00-00-01_neurostore.dump").write_bytes(
+        b"full"
+    )
+
+    restored: list[bytes] = []
+    with patch.object(restore_latest_backup, "recreate_database"), patch.object(
+        restore_latest_backup,
+        "restore_dump",
+        side_effect=lambda *args, **kwargs: restored.append(args[4].read_bytes()),
+    ), patch(
+        "sys.argv",
+        [
+            "restore_latest_backup.py",
+            "--compose-dir",
+            ".",
+            "--backups",
+            "store/backups/dev-reduced",
+            "--production-checkout",
+            f"prod:{checkout}/",
+            "--container",
+            "pgsql",
+            "--database",
+            "store_dev_db",
+            "--cache-dir",
+            str(tmp_path / "cache"),
+        ],
+    ):
+        assert restore_latest_backup.main() == 0
+
+    assert restored == [b"reduced"]
+
+
+def test_a_dump_source_is_required() -> None:
+    with patch(
+        "sys.argv",
+        ["restore_latest_backup.py", "--compose-dir", ".", "--container", "c", "--database", "d"],
+    ), pytest.raises(SystemExit):
+        restore_latest_backup.main()
+
+
+def fake_ssh_on_path(tmp_path: Path, monkeypatch) -> None:
+    """Put an ``ssh`` on PATH that runs the remote command on this machine."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    ssh = bin_dir / "ssh"
+    ssh.write_text(
+        "#!/bin/sh\n"
+        'while [ "${1#-}" != "$1" ]; do [ "$1" = -o ] && shift; shift; done\n'
+        "shift\n"
+        'exec sh -c "$*"\n'
+    )
+    ssh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+
+
+def test_ssh_source_copies_the_newest_complete_dump(tmp_path: Path, monkeypatch) -> None:
+    fake_ssh_on_path(tmp_path, monkeypatch)
+    remote = tmp_path / "remote backups"
+    remote.mkdir()
+    older = remote / "12-10-2026-at-00-00-01_neurostore.dump"
+    newer = remote / "12-11-2026-at-00-00-01_neurostore.dump"
+    in_progress = remote / "12-12-2026-at-00-00-01_neurostore.dump.partial"
+    for age, path in enumerate((in_progress, newer, older)):
+        path.write_bytes(path.name.encode())
+        os.utime(path, (1_000_000 - age, 1_000_000 - age))
+
+    cache = tmp_path / "cache"
+    key, dump_path = restore_latest_backup.resolve_cached_dump(
+        restore_latest_backup.SshSource.parse(f"prod:{remote}/"), cache, refresh_latest=True
+    )
+
+    assert key == newer.name
+    assert dump_path.read_bytes() == newer.name.encode()
+    assert sorted(path.name for path in cache.iterdir()) == [newer.name, "selected-key.txt"]
+
+
+def test_ssh_source_with_no_dumps_fails(tmp_path: Path, monkeypatch) -> None:
+    fake_ssh_on_path(tmp_path, monkeypatch)
+
+    with pytest.raises(RuntimeError, match="No backups found"):
+        restore_latest_backup.SshSource("prod", str(tmp_path)).latest_key()
+
+
+@pytest.mark.parametrize("spec", ["prod", "prod:", ":/backups"])
+def test_ssh_source_needs_host_and_directory(spec: str) -> None:
+    with pytest.raises(ValueError):
+        restore_latest_backup.SshSource.parse(spec)

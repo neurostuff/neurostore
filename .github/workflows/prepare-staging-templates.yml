@@ -1,6 +1,6 @@
 name: Prepare Staging Templates
 
-# Production's nightly backups land in S3 by about 00:10 UTC. Restoring them into the
+# Production's nightly backups are on the production host by about 00:10 UTC. Restoring them into the
 # templates ahead of time leaves every staging deploy only a copy to make.
 on:
   schedule:

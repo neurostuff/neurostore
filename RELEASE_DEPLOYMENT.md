@@ -163,7 +163,11 @@ Environment details to verify before production:
   API URLs, `VITE_APP_SITE_URL`, and SEO/Sentry settings are correct.
 - `FILE_DIR`, Store `ACE_DIR`, and Compose `CELERY_LOG_DIR` exist on the host
   and are writable by Docker.
-- AWS credentials and `S3_PATH` are still correct for production backups.
+- AWS credentials and `S3_PATH` are still correct for production backups (the full
+  dumps' off-site copies).
+- Production keeps its newest nightly dumps in `store/backups` and `compose/backups`
+  of the checkout, which staging, dev and the benchmark copy over SSH; the
+  containers mount them at `/backups`.
 - Store OpenAI, PubMed, Semantic Scholar, and Auth0 secrets are present if the
   release touches those paths.
 - The MCP server (`neurostore-mcp`) signs users in only when all five of

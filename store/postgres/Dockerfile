@@ -27,10 +27,10 @@ RUN curl -fsSL -o /tmp/pg_search.deb \
     && apt-get install -y /tmp/pg_search.deb \
     && rm /tmp/pg_search.deb
 
-COPY pg_dump-to-s3 /home
-RUN chmod +x /home/pg_dump-to-s3.sh /home/s3-autodelete.sh /home/build-reduced-dev-backup.sh
+COPY backup /home
+RUN chmod +x /home/backup.sh /home/s3-autodelete.sh /home/build-reduced-dev-backup.sh
 RUN crontab /home/backup.txt
-RUN dos2unix /home/pg_dump-to-s3.sh
+RUN dos2unix /home/backup.sh
 RUN dos2unix /home/s3-autodelete.sh
 RUN dos2unix /home/build-reduced-dev-backup.sh
 COPY resolve-app-db.sh /usr/local/bin/resolve-app-db.sh
