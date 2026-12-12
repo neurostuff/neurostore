@@ -99,3 +99,5 @@ export const getAuthorsShortName = (authors: string) => {
     }
     return shortName;
 };
+
+export const DEFAULT_OWNER_NAME = 'Neurosynth';
