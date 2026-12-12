@@ -219,31 +219,8 @@ SELECT *
 FROM seed_source.annotations
 WHERE id IN (SELECT id FROM keep_annotations);
 
-INSERT INTO projects (
-  id,
-  created_at,
-  updated_at,
-  name,
-  description,
-  provenance,
-  user_id,
-  public,
-  draft,
-  neurostore_studyset_id,
-  neurostore_annotation_id
-)
-SELECT
-  id,
-  created_at,
-  updated_at,
-  name,
-  description,
-  provenance,
-  user_id,
-  public,
-  COALESCE(draft, FALSE) AS draft,
-  neurostore_studyset_id,
-  neurostore_annotation_id
+INSERT INTO projects
+SELECT *
 FROM seed_source.projects
 WHERE id IN (SELECT id FROM keep_projects);
 
@@ -322,6 +299,10 @@ INSERT INTO devices
 SELECT *
 FROM seed_source.devices
 WHERE user_id IN (SELECT id FROM keep_users);
+
+UPDATE projects
+SET draft = FALSE
+WHERE draft IS NULL;
 
 UPDATE studysets
 SET snapshot = NULL;
