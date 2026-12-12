@@ -48,9 +48,10 @@ replace_previous() {
     find "$(dirname "${final}")" -maxdepth 1 -name "${pattern}" ! -name "$(basename "${final}")" -delete
 }
 
-# Mirror BACKUP_DIR to BACKUP_PUSH_TARGET: the target ends up with only the newest dumps.
+# Mirror BACKUP_DIR to BACKUP_PUSH_TARGET: the target ends up with only the newest dumps,
+# readable by the deploy user there whatever the modes here.
 push_backups() {
-    rsync -a --delete --exclude '*.partial' \
+    rsync -a --delete --exclude '*.partial' --chmod=D755,F644 \
         -e "ssh -i ${BACKUP_PUSH_SSH_DIR}/id_ed25519 -o BatchMode=yes -o UserKnownHostsFile=${BACKUP_PUSH_SSH_DIR}/known_hosts" \
         "${BACKUP_DIR}/" "${BACKUP_PUSH_TARGET}"
 }
