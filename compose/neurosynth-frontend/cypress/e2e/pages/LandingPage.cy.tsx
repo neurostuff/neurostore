@@ -56,6 +56,7 @@ describe(PAGE_NAME, () => {
         cy.contains('section', 'Recent projects').within(() => {
             cy.contains('No projects yet');
             cy.contains('button', 'NEW PROJECT').should('be.visible');
+            cy.contains('button', 'View all projects').should('not.exist');
         });
         cy.contains('Your meta-analyses').should('not.exist');
         cy.contains('coordinates').should('not.exist');
