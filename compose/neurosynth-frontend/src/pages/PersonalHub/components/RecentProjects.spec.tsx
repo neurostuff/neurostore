@@ -161,6 +161,14 @@ describe('RecentProjects', () => {
         expect(within(section).queryByRole('button', { name: /updated/i })).not.toBeInTheDocument();
     });
 
+    it('hides the link to all projects when the user has no projects', () => {
+        returnProjects([]);
+
+        render(<RecentProjects />);
+
+        expect(screen.queryByRole('button', { name: /view all projects/i })).not.toBeInTheDocument();
+    });
+
     it('holds the space with a skeleton row while projects load', () => {
         returnProjects(undefined, true);
 
@@ -168,6 +176,7 @@ describe('RecentProjects', () => {
 
         expect(screen.getByRole('region', { name: /recent projects/i })).toHaveAttribute('aria-busy', 'true');
         expect(screen.queryByRole('button', { name: /updated/i })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /view all projects/i })).toBeInTheDocument();
     });
 
     it('keeps the section and offers a retry when projects fail to load', async () => {
@@ -179,5 +188,6 @@ describe('RecentProjects', () => {
         expect(section).toHaveTextContent("Couldn't load your projects.");
         await userEvent.click(screen.getByRole('button', { name: /retry/i }));
         expect(refetch).toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: /view all projects/i })).toBeInTheDocument();
     });
 });

@@ -58,7 +58,7 @@ const RecentItemsRow = ({
                     {title}
                 </Typography>
                 <Box sx={RecentItemsRowStyles.headerActions}>
-                    {viewAll && (
+                    {viewAll && !isEmpty && (
                         <Button
                             size="small"
                             endIcon={<ArrowForward />}
