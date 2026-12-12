@@ -32,9 +32,10 @@ One-time setup:
 
    ```
    useradd --system --create-home --shell /bin/sh neurostore-backups
+   usermod -p '*' neurostore-backups   # no password, but not locked: sshd refuses locked accounts
    install -d -m 755 -o neurostore-backups /srv/neurostore-backups
    install -d -m 700 -o neurostore-backups ~neurostore-backups/.ssh
-   echo 'restrict,command="/usr/bin/rrsync -wo /srv/neurostore-backups" <public key>' \
+   echo 'from="<production's address>",restrict,command="/usr/bin/rrsync -wo /srv/neurostore-backups" <public key>' \
      > ~neurostore-backups/.ssh/authorized_keys
    ```
 
