@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -16,7 +17,7 @@ def test_local_dump_path_bypasses_production_lookup(tmp_path: Path) -> None:
 
     with patch.object(restore_latest_backup, "recreate_database") as recreate, patch.object(
         restore_latest_backup, "restore_dump"
-    ) as restore, patch.object(restore_latest_backup.SshSource, "latest_key") as latest:
+    ) as restore, patch.object(restore_latest_backup.BackupFolder, "latest_key") as latest:
         with patch(
             "sys.argv",
             [
@@ -127,12 +128,12 @@ def test_prune_keeps_only_the_selected_dump(tmp_path: Path) -> None:
     (tmp_path / "notes.txt").write_text("not a dump")
 
     with patch.object(
-        restore_latest_backup.SshSource,
+        restore_latest_backup.BackupFolder,
         "latest_key",
         return_value="11-06-2026-at-00-00-01_neurostore.dump",
     ):
         key, dump_path = restore_latest_backup.resolve_cached_dump(
-            restore_latest_backup.SshSource("prod", "/backups"),
+            restore_latest_backup.BackupFolder.parse("/backups"),
             tmp_path,
             refresh_latest=True,
             prune=True,
@@ -146,18 +147,17 @@ def test_prune_keeps_only_the_selected_dump(tmp_path: Path) -> None:
     ]
 
 
-def test_backups_are_copied_from_under_the_production_checkout(
-    tmp_path: Path, monkeypatch
-) -> None:
-    fake_ssh_on_path(tmp_path, monkeypatch)
-    checkout = tmp_path / "www store"
-    reduced = checkout / "store" / "backups" / "dev-reduced"
+def dump_name(age: timedelta, suffix: str = "neurostore") -> str:
+    made = datetime.now(timezone.utc) - age
+    return f"{made:%m-%d-%Y-at-%H-%M-%S}_{suffix}.dump"
+
+
+def test_backups_subdir_is_restored_from_the_backups_root(tmp_path: Path) -> None:
+    root = tmp_path / "pushed backups"
+    reduced = root / "store" / "dev-reduced"
     reduced.mkdir(parents=True)
-    dump = reduced / "12-12-2026-at-00-00-01_neurostore_dev-reduced.dump"
-    dump.write_bytes(b"reduced")
-    (checkout / "store" / "backups" / "12-12-2026-at-00-00-01_neurostore.dump").write_bytes(
-        b"full"
-    )
+    (reduced / dump_name(timedelta(hours=1), "neurostore_dev-reduced")).write_bytes(b"reduced")
+    (root / "store" / dump_name(timedelta(hours=1))).write_bytes(b"full")
 
     restored: list[bytes] = []
     with patch.object(restore_latest_backup, "recreate_database"), patch.object(
@@ -171,9 +171,9 @@ def test_backups_are_copied_from_under_the_production_checkout(
             "--compose-dir",
             ".",
             "--backups",
-            "store/backups/dev-reduced",
-            "--production-checkout",
-            f"prod:{checkout}/",
+            "store/dev-reduced",
+            "--backups-root",
+            f"{root}/",
             "--container",
             "pgsql",
             "--database",
@@ -210,35 +210,65 @@ def fake_ssh_on_path(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
 
 
-def test_ssh_source_copies_the_newest_complete_dump(tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.parametrize("remote", [False, True])
+def test_newest_dump_goes_by_its_name_not_its_mtime(
+    tmp_path: Path, monkeypatch, remote: bool
+) -> None:
     fake_ssh_on_path(tmp_path, monkeypatch)
-    remote = tmp_path / "remote backups"
-    remote.mkdir()
-    older = remote / "12-10-2026-at-00-00-01_neurostore.dump"
-    newer = remote / "12-11-2026-at-00-00-01_neurostore.dump"
-    in_progress = remote / "12-12-2026-at-00-00-01_neurostore.dump.partial"
-    for age, path in enumerate((in_progress, newer, older)):
+    folder = tmp_path / "backups dir"
+    folder.mkdir()
+    # Across a new year, so name order and time order disagree.
+    older = folder / "12-31-2025-at-00-00-01_neurostore.dump"
+    newer = folder / "01-02-2026-at-00-00-01_neurostore.dump"
+    in_progress = folder / "01-03-2026-at-00-00-01_neurostore.dump.partial"
+    unnamed = folder / "snapshot.dump"
+    for mtime, path in enumerate((newer, older, in_progress, unnamed)):
         path.write_bytes(path.name.encode())
-        os.utime(path, (1_000_000 - age, 1_000_000 - age))
+        os.utime(path, (1_000_000 + mtime, 1_000_000 + mtime))
 
-    cache = tmp_path / "cache"
+    source = restore_latest_backup.BackupFolder.parse(f"prod:{folder}/" if remote else str(folder))
     key, dump_path = restore_latest_backup.resolve_cached_dump(
-        restore_latest_backup.SshSource.parse(f"prod:{remote}/"), cache, refresh_latest=True
+        source, tmp_path / "cache", refresh_latest=True
     )
 
     assert key == newer.name
     assert dump_path.read_bytes() == newer.name.encode()
-    assert sorted(path.name for path in cache.iterdir()) == [newer.name, "selected-key.txt"]
+    assert sorted(path.name for path in dump_path.parent.iterdir()) == [
+        newer.name,
+        "selected-key.txt",
+    ]
 
 
-def test_ssh_source_with_no_dumps_fails(tmp_path: Path, monkeypatch) -> None:
+def test_a_stale_newest_backup_is_refused(tmp_path: Path) -> None:
+    (tmp_path / dump_name(timedelta(hours=40))).write_bytes(b"dump")
+
+    stale = restore_latest_backup.BackupFolder.parse(str(tmp_path), timedelta(hours=36))
+    with pytest.raises(RuntimeError, match="did production's push fail"):
+        stale.latest_key()
+    assert restore_latest_backup.BackupFolder.parse(str(tmp_path)).latest_key()
+
+
+@pytest.mark.parametrize("remote", [False, True])
+def test_an_empty_folder_fails(tmp_path: Path, monkeypatch, remote: bool) -> None:
     fake_ssh_on_path(tmp_path, monkeypatch)
+    source = restore_latest_backup.BackupFolder.parse(
+        f"prod:{tmp_path}" if remote else str(tmp_path)
+    )
 
     with pytest.raises(RuntimeError, match="No backups found"):
-        restore_latest_backup.SshSource("prod", str(tmp_path)).latest_key()
+        source.latest_key()
 
 
-@pytest.mark.parametrize("spec", ["prod", "prod:", ":/backups"])
-def test_ssh_source_needs_host_and_directory(spec: str) -> None:
+@pytest.mark.parametrize(
+    ("spec", "host", "directory"),
+    [("/srv/backups/", None, "/srv/backups"), ("staging:/srv/backups", "staging", "/srv/backups")],
+)
+def test_backup_folder_parses_local_and_remote(spec: str, host, directory: str) -> None:
+    folder = restore_latest_backup.BackupFolder.parse(spec)
+    assert (folder.host, folder.directory) == (host, directory)
+
+
+@pytest.mark.parametrize("spec", ["", "prod:", ":/backups"])
+def test_backup_folder_needs_a_directory_and_any_host_named(spec: str) -> None:
     with pytest.raises(ValueError):
-        restore_latest_backup.SshSource.parse(spec)
+        restore_latest_backup.BackupFolder.parse(spec)

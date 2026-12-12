@@ -10,8 +10,8 @@ Usage:
 
 Options:
   --compose-dir <path>          Directory containing docker-compose.yml.
-  --backups <subdir>            Folder of reduced dumps in production's checkout, copied over
-                                SSH (e.g. store/backups/dev-reduced).
+  --backups <subdir>            Folder of reduced dumps under the backups root
+                                ($NEUROSTORE_BACKUPS), e.g. store/dev-reduced.
   --container <container>       Postgres service/container name.
   --target-database <name>      Database name to restore the reduced seed into.
   --project-name <name>         Docker Compose project name for the target stack.

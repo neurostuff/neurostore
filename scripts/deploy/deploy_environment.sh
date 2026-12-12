@@ -28,9 +28,9 @@ Notes:
   Existing repo env files on the deployment host are copied into the deploy worktree.
   Backend env files are expected at store/.env.<track> and compose/.env.<track>.
   Compose frontend assets remain host-built during deploy via npm install + npm run build:<mode>.
-  Databases come from the dumps production keeps on its host, copied over SSH: staging
-  restores the full dumps, dev the reduced ones. PRODUCTION_CHECKOUT (host:dir) overrides
-  where production's checkout is; the deploy user needs SSH access to it.
+  Databases come from the dumps production pushes to this host every night
+  (NEUROSTORE_BACKUPS, default /srv/neurostore-backups): staging restores the full
+  dumps, dev the reduced ones.
 EOF
 }
 
@@ -535,8 +535,8 @@ sync_vocabulary_releases() {
   compose_for "${service_root}" "${project}" exec -T neurostore manage sync-vocabulary-releases --backfill
 }
 
-# Restore production's newest backup, copied from the production host over SSH, through a
-# pristine template per backup (see restore_latest_backup.py --template): restored the first
+# Restore the newest backup production pushed to this host, through a pristine template
+# per backup (see restore_latest_backup.py --template): restored the first
 # time a deploy sees that backup, then copied into the database the services use.
 restore_staging_database() {
   local service_root="$1"
@@ -560,11 +560,11 @@ restore_staging_database() {
 
 STORE_RESTORE=(
   "${WORKTREE_DIR}/store" "neurostore-${TRACK}-store" "store-pgsql17" "${STORE_DB}" "store-dumps"
-  --backups store/backups --with-vector-extension
+  --backups store --with-vector-extension
 )
 COMPOSE_RESTORE=(
   "${WORKTREE_DIR}/compose" "neurostore-${TRACK}-compose" "compose-pgsql17" "${COMPOSE_DB}" "compose-dumps"
-  --backups compose/backups
+  --backups compose
 )
 
 # Restore a new backup into its template; a no-op when the template exists.
@@ -661,7 +661,7 @@ deploy_store_dev() {
   wait_for_pg "${service_root}" "${project}" "store-pgsql17"
   "${REPO_ROOT}/scripts/deploy/bootstrap_reduced_backup_seed.sh" \
     --compose-dir "${service_root}" \
-    --backups store/backups/dev-reduced \
+    --backups store/dev-reduced \
     --project-name "${project}" \
     --container "store-pgsql17" \
     --target-database "${STORE_DB}" \
@@ -687,7 +687,7 @@ deploy_compose_dev() {
   wait_for_pg "${service_root}" "${project}" "compose-pgsql17"
   "${REPO_ROOT}/scripts/deploy/bootstrap_reduced_backup_seed.sh" \
     --compose-dir "${service_root}" \
-    --backups compose/backups/dev-reduced \
+    --backups compose/dev-reduced \
     --project-name "${project}" \
     --container "compose-pgsql17" \
     --target-database "${COMPOSE_DB}" \

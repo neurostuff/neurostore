@@ -4,6 +4,7 @@ RUN apt-get update && \
     apt-get install -y dos2unix \
     python3-pip python-dev-is-python3 build-essential \
     cron \
+    openssh-client rsync \
     curl \
     postgresql-server-dev-17
 

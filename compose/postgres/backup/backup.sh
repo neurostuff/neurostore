@@ -12,9 +12,13 @@ if [ -n "${PG_PASSWORD}" ]; then
     export PGPASSWORD="${PG_PASSWORD}"
 fi
 
-# Mounted from the host, which keeps only the newest dump of each kind; staging, dev and
-# local resets copy them from there over SSH.
+# Mounted from the host, which keeps only the newest dump of each kind.
 BACKUP_DIR=/backups
+# Where to push BACKUP_DIR after each run, as an rsync target (e.g.
+# neurostore-backups@neurostore.xyz:store/); unset pushes nowhere. The key and
+# known_hosts are mounted from the host into BACKUP_PUSH_SSH_DIR.
+BACKUP_PUSH_TARGET="${BACKUP_PUSH_TARGET:-}"
+BACKUP_PUSH_SSH_DIR=/run/backup-push
 # Off-site copies of the full dumps (the reduced ones stay on the host only).
 S3_PATH="${S3_PATH:-neurosynth-backup}"
 ENABLE_DEV_REDUCED_BACKUP="${ENABLE_DEV_REDUCED_BACKUP:-1}"
@@ -44,8 +48,15 @@ replace_previous() {
     find "$(dirname "${final}")" -maxdepth 1 -name "${pattern}" ! -name "$(basename "${final}")" -delete
 }
 
+# Mirror BACKUP_DIR to BACKUP_PUSH_TARGET: the target ends up with only the newest dumps.
+push_backups() {
+    rsync -a --delete --exclude '*.partial' \
+        -e "ssh -i ${BACKUP_PUSH_SSH_DIR}/id_ed25519 -o BatchMode=yes -o UserKnownHostsFile=${BACKUP_PUSH_SSH_DIR}/known_hosts" \
+        "${BACKUP_DIR}/" "${BACKUP_PUSH_TARGET}"
+}
+
 mkdir -p "${BACKUP_DIR}/dev-reduced"
-reduced_failed=0
+failed=0
 
 for db in "${dbs[@]}"; do
     full_dump="${BACKUP_DIR}/${NOW}_${db}.dump.partial"
@@ -54,21 +65,27 @@ for db in "${dbs[@]}"; do
 
     pg_dump -Fc -h "${PG_HOST}" -U "${PG_USER}" "${db}" > "${full_dump}"
     replace_previous "${full_dump}" "*_${db}.dump"
-    aws s3 cp "${full_dump%.partial}" "s3://${S3_PATH}/${NOW}_${db}.dump" --storage-class STANDARD_IA
 
-    # A failed reduced dump keeps the previous one and still lets the S3 cleanup run.
+    # A failed reduced dump or push keeps the previous copies, and the run carries on to S3.
     if [ "${ENABLE_DEV_REDUCED_BACKUP}" = "1" ]; then
         if /home/build-reduced-dev-backup.sh "${db}" "${reduced_dump}"; then
             replace_previous "${reduced_dump}" "*_${db}_dev-reduced.dump"
         else
             echo "* Reduced dev dump of ${db} failed" >&2
-            reduced_failed=1
+            failed=1
         fi
     fi
+
+    if [ -n "${BACKUP_PUSH_TARGET}" ] && ! push_backups; then
+        echo "* Pushing backups to ${BACKUP_PUSH_TARGET} failed" >&2
+        failed=1
+    fi
+
+    aws s3 cp "${full_dump%.partial}" "s3://${S3_PATH}/${NOW}_${db}.dump" --storage-class STANDARD_IA
 
     echo "* Database ${db} is backed up"
 done
 
 echo "* Delete old backups"
 /home/s3-autodelete.sh "${S3_PATH}" "7 days"
-exit "${reduced_failed}"
+exit "${failed}"

@@ -1,7 +1,7 @@
 FROM postgres:17.6
 RUN apt-get update && apt-get install -y dos2unix
 RUN apt-get install -yq python3-pip python-dev-is-python3 build-essential
-RUN apt-get install -yq cron
+RUN apt-get install -yq cron openssh-client rsync
 RUN pip3 install --break-system-packages awscli
 COPY backup /home
 RUN chmod +x /home/backup.sh /home/s3-autodelete.sh /home/build-reduced-dev-backup.sh

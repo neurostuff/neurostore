@@ -166,8 +166,10 @@ Environment details to verify before production:
 - AWS credentials and `S3_PATH` are still correct for production backups (the full
   dumps' off-site copies).
 - Production keeps its newest nightly dumps in `store/backups` and `compose/backups`
-  of the checkout, which staging, dev and the benchmark copy over SSH; the
-  containers mount them at `/backups`.
+  of the checkout (mounted at `/backups`) and pushes them to staging:
+  `BACKUP_PUSH_TARGET` is set in `store/.env` and `compose/.env`, and
+  `store/backup-push-ssh` and `compose/backup-push-ssh` hold the push key
+  (`id_ed25519`) and staging's `known_hosts`.
 - Store OpenAI, PubMed, Semantic Scholar, and Auth0 secrets are present if the
   release touches those paths.
 - The MCP server (`neurostore-mcp`) signs users in only when all five of

@@ -29,8 +29,8 @@ jobs:
         service: [store, compose]
     runs-on: ubuntu-latest
     env:
-      # The benchmark restores the newest dump production keeps on its host, over SSH.
-      PRODUCTION_CHECKOUT: ${{ secrets.PRODUCTION_BACKUP_SSH_USER }}@neurostore.org:/var/www/store
+      # The benchmark restores the newest dump production pushed to staging, over SSH.
+      NEUROSTORE_BACKUPS: ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/srv/neurostore-backups
     steps:
       - name: Checkout head
         uses: actions/checkout@v4
@@ -38,14 +38,14 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
-      - name: Set up SSH agent for production's backups
+      - name: Set up SSH agent for the backups on staging
         uses: webfactory/ssh-agent@v0.9.0
         with:
-          ssh-private-key: ${{ secrets.PRODUCTION_BACKUP_SSH_KEY }}
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
-      - name: Add the production host to known hosts
+      - name: Add the staging host to known hosts
         run: |
-          ssh-keyscan -H neurostore.org >> ~/.ssh/known_hosts
+          ssh-keyscan -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
 
       - name: Prepare head service environment
         shell: bash

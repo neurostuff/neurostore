@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Restore a PostgreSQL custom-format backup into a target database.
 
-The backup is a local file, or the newest dump production keeps on its host, copied over SSH.
+The backup is a local file, or the newest dump in a folder production pushes its backups to
+(see {store,compose}/postgres/backup/README.md), here or on another host over SSH.
 """
 
 from __future__ import annotations
@@ -10,11 +11,13 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 
@@ -38,54 +41,78 @@ def compose_exec_cmd(project_name: str | None, *args: str) -> list[str]:
     return cmd
 
 
-# Production's release checkout; the database containers keep their dumps under it.
-PRODUCTION_CHECKOUT = os.environ.get("PRODUCTION_CHECKOUT", "neurostore.org:/var/www/store")
+# Where production pushes its backups (on staging): store/ and compose/ hold the full
+# dumps, and each has a dev-reduced/ folder. Elsewhere, set it to HOST:DIRECTORY.
+BACKUPS_ROOT = os.environ.get("NEUROSTORE_BACKUPS", "/srv/neurostore-backups")
+
+# Backups are named <MM-DD-YYYY-at-HH-MM-SS>_<db>[_dev-reduced].dump, in UTC.
+DUMP_NAME = re.compile(r"^(\d{2}-\d{2}-\d{4}-at-\d{2}-\d{2}-\d{2})_.+\.dump$")
+
+
+def dump_time(name: str) -> datetime | None:
+    match = DUMP_NAME.match(name)
+    if not match:
+        return None
+    return datetime.strptime(match[1], "%m-%d-%Y-at-%H-%M-%S").replace(tzinfo=timezone.utc)
 
 
 @dataclass(frozen=True)
-class SshSource:
-    """The dumps in a directory on another host, copied with rsync over SSH."""
+class BackupFolder:
+    """A folder of dumps, on this host or (HOST:DIRECTORY) another, copied with rsync."""
 
-    host: str
+    host: str | None
     directory: str
+    max_age: timedelta | None = None
 
     @classmethod
-    def parse(cls, spec: str) -> "SshSource":
+    def parse(cls, spec: str, max_age: timedelta | None = None) -> "BackupFolder":
         host, separator, directory = spec.partition(":")
-        if not (host and separator and directory):
-            raise ValueError(f"Expected HOST:DIRECTORY, got {spec!r}")
-        return cls(host, directory.rstrip("/"))
+        if not separator:
+            host, directory = None, spec
+        if not directory or host == "":
+            raise ValueError(f"Expected DIRECTORY or HOST:DIRECTORY, got {spec!r}")
+        return cls(host, directory.rstrip("/") or "/", max_age)
 
-    def latest_key(self) -> str:
-        """Name of the newest complete dump (in-progress dumps don't end in .dump)."""
-        remote = f"cd {shlex.quote(self.directory)} && ls -1t -- *.dump | head -n 1"
+    def __str__(self) -> str:
+        return f"{self.host}:{self.directory}" if self.host else self.directory
+
+    def dump_names(self) -> list[str]:
+        if not self.host:
+            return [path.name for path in Path(self.directory).glob("*.dump")]
+        remote = f"cd {shlex.quote(self.directory)} && ls -1 -- *.dump 2>/dev/null || true"
         result = subprocess.run(
             ["ssh", "-o", "BatchMode=yes", self.host, remote],
             check=True,
             text=True,
             capture_output=True,
         )
-        key = result.stdout.strip()
-        if not key:
-            raise RuntimeError(f"No backups found in {self.host}:{self.directory}")
+        return result.stdout.split()
+
+    def latest_key(self) -> str:
+        """Name of the newest dump, refusing one older than ``max_age``."""
+        dated = [(dump_time(name), name) for name in self.dump_names()]
+        dated = [(time, name) for time, name in dated if time]
+        if not dated:
+            raise RuntimeError(f"No backups found in {self}")
+        time, key = max(dated)
+        age = datetime.now(timezone.utc) - time
+        if self.max_age and age > self.max_age:
+            raise RuntimeError(
+                f"The newest backup in {self}, {key}, is {age.total_seconds() / 3600:.0f} h old "
+                f"(limit {self.max_age.total_seconds() / 3600:.0f} h): did production's push fail?"
+            )
         return key
 
     def download(self, key: str, destination: Path) -> None:
         destination.parent.mkdir(parents=True, exist_ok=True)
+        source = f"{self.directory}/{key}"
+        command = ["rsync", "--partial", "--protect-args"]
+        if self.host:
+            command += ["-e", "ssh -o BatchMode=yes"]
+            source = f"{self.host}:{source}"
         # --partial keeps a cut-off copy for the next run to resume.
         partial = destination.with_name(f"{destination.name}.partial")
-        subprocess.run(
-            [
-                "rsync",
-                "--partial",
-                "--protect-args",
-                "-e",
-                "ssh -o BatchMode=yes",
-                f"{self.host}:{self.directory}/{key}",
-                str(partial),
-            ],
-            check=True,
-        )
+        subprocess.run([*command, source, str(partial)], check=True)
         partial.rename(destination)
 
 
@@ -97,7 +124,7 @@ def prune_cached_dumps(cache_dir: Path, keep: Path) -> None:
 
 
 def resolve_cached_dump(
-    source: SshSource,
+    source: BackupFolder,
     cache_dir: Path,
     *,
     refresh_latest: bool = False,
@@ -340,15 +367,21 @@ def main() -> int:
     sources.add_argument(
         "--backups",
         metavar="SUBDIR",
-        help="Copy the newest *.dump in SUBDIR of production's checkout over SSH, "
-        "e.g. store/backups or store/backups/dev-reduced.",
+        help="Restore the newest *.dump in SUBDIR of the backups root, "
+        "e.g. store or store/dev-reduced.",
     )
     sources.add_argument("--dump-path")
     parser.add_argument(
-        "--production-checkout",
-        metavar="HOST:DIRECTORY",
-        default=PRODUCTION_CHECKOUT,
-        help="Where production's checkout is (default: $PRODUCTION_CHECKOUT or %(default)s).",
+        "--backups-root",
+        metavar="[HOST:]DIRECTORY",
+        default=BACKUPS_ROOT,
+        help="Where production pushes its backups (default: $NEUROSTORE_BACKUPS or %(default)s).",
+    )
+    parser.add_argument(
+        "--max-age-hours",
+        type=float,
+        default=36,
+        help="With --backups: refuse a newest backup older than this; 0 accepts any age.",
     )
     parser.add_argument("--container", required=True)
     parser.add_argument("--database", required=True)
@@ -387,7 +420,10 @@ def main() -> int:
         dump_path = Path(args.dump_path).resolve()
         template = restore_into_database(args, compose_dir, key, dump_path)
     else:
-        source = SshSource.parse(f"{args.production_checkout.rstrip('/')}/{args.backups}")
+        source = BackupFolder.parse(
+            f"{args.backups_root.rstrip('/')}/{args.backups}",
+            timedelta(hours=args.max_age_hours) if args.max_age_hours else None,
+        )
         if args.cache_dir:
             key, dump_path = resolve_cached_dump(
                 source,
@@ -405,7 +441,7 @@ def main() -> int:
 
     json.dump(
         {
-            "source": source and f"{source.host}:{source.directory}",
+            "source": source and str(source),
             "key": key,
             "dump_path": str(dump_path),
             "database": args.database,

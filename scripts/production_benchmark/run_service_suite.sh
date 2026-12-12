@@ -99,7 +99,7 @@ case "$SERVICE" in
   store)
     SERVICE_DIR="${TARGET_REPO_ROOT}/store"
     DB_CONTAINER="store-pgsql17"
-    BACKUPS="store/backups"
+    BACKUPS="store"
     APP_ENV_VALUE="docker_test"
     TEST_DATABASE="store_test_db"
     BENCH_MODULE="neurostore.production_benchmark"
@@ -114,7 +114,7 @@ case "$SERVICE" in
   compose)
     SERVICE_DIR="${TARGET_REPO_ROOT}/compose"
     DB_CONTAINER="compose-pgsql17"
-    BACKUPS="compose/backups"
+    BACKUPS="compose"
     APP_ENV_VALUE="docker_test"
     TEST_DATABASE="compose_test_db"
     BENCH_MODULE="neurosynth_compose.production_benchmark"
