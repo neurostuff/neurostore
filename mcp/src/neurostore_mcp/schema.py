@@ -53,7 +53,7 @@ def compact(schema: Any, max_depth: int = 3, description_chars: int = 300) -> An
 
 # The property names Anthropic's API accepts in a tool's input schema; a tool with any other
 # name, at any depth, is dropped by Claude clients. The MCP spec itself allows any name.
-PROPERTY_NAME = re.compile(r"^[a-zA-Z0-9_.-]{1,64}$")
+PROPERTY_NAME = re.compile(r"\A[a-zA-Z0-9_.-]{1,64}\Z")
 
 
 def argument_names(schema: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:

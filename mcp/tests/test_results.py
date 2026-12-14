@@ -75,6 +75,15 @@ def test_a_top_level_list_is_wrapped_so_the_marker_has_a_place():
     assert len(dumps(out)) <= 1_000
 
 
+def test_a_shortened_list_that_is_later_omitted_is_not_also_listed():
+    tags = ["a" * 2_000, "b" * 2_000]
+    value = {"id": "x", "tags": tags}
+    out, marker = shrink(value, 1_000)
+    assert "tags" not in out
+    assert "lists" not in marker
+    assert marker["omitted"] == [{"path": "tags", "chars": len(dumps(tags))}]
+
+
 # Through the server
 
 
@@ -143,6 +152,20 @@ def test_the_next_page_follows_on_from_a_later_page(returned, page):
         assert marker["next"]["arguments"] == {"page": page, "page_size": returned}
 
 
+def test_binary_search_clears_a_stale_next_when_the_final_count_does_not_align():
+    """Page 3 of 20: binary search probes mid=10 (aligns, sets next) before settling on 7
+    (does not align), so `next` must not linger in the final marker."""
+    value = {"results": records(20, filler=100)}
+    arguments = {"page": 3, "page_size": 20}
+    describe = server_module._describe("search_studies", arguments, {"page", "page_size"}, 50_000)
+    # Pick a limit where 7 records + marker fit, 8 do not (and mid=10 is probed first).
+    out, marker = shrink(value, 1_300, describe)
+    assert len(out["results"]) == 7
+    assert "next" not in marker
+    assert "`next` gets the rest" not in marker["hint"]
+    assert "Ask for less: a smaller page_size" in marker["hint"]
+
+
 async def test_a_large_record_without_paging_is_valid_json_and_says_how_to_ask_for_less(
     anonymous_server, apis, small_limit
 ):
@@ -171,6 +194,22 @@ async def test_a_result_that_is_not_json_is_cut_as_text(anonymous_server, monkey
     text = result.content[0].text
     assert len(text) <= 100
     assert text.endswith(f"[Cut at 100 of {len('not json ' * 50)} characters.]")
+
+
+async def test_a_non_json_result_with_tiny_limit_does_not_negative_slice(
+    anonymous_server, monkeypatch
+):
+    monkeypatch.setattr(server_module, "MAX_RESULT_CHARS", 10)
+
+    class Text(Middleware):
+        async def on_call_tool(self, context, call_next):
+            return ToolResult(content=[TextContent(type="text", text="not json " * 50)])
+
+    anonymous_server.add_middleware(Text())
+    async with Client(anonymous_server) as client:
+        result = await client.call_tool("search_studies", {})
+    text = result.content[0].text
+    assert text == f"\n\n[Cut at 10 of {len('not json ' * 50)} characters.]"
 
 
 # Asking for another size
@@ -202,6 +241,15 @@ async def test_a_call_can_ask_for_a_larger_result(anonymous_server, apis, small_
     }
     # The size is ours: the API never sees it.
     assert "max_result_chars" not in apis.requests[-1].url.params
+
+
+async def test_next_keeps_the_clamped_result_size(anonymous_server, apis, small_limit):
+    apis.body = {"results": records(100)}
+    arguments = {"page_size": 100, "max_result_chars": 10}
+    text, out = await call(anonymous_server, "search_studies", arguments)
+    assert len(text) <= 1_000
+    assert out["truncated"]["limit_chars"] == 1_000
+    assert out["truncated"]["next"]["arguments"]["max_result_chars"] == 1_000
 
 
 async def test_a_result_asked_for_large_enough_comes_whole(anonymous_server, apis, small_limit):

@@ -82,6 +82,7 @@ def shrink(
         doc = {"items": doc}
     marker: dict[str, Any] = {"limit_chars": limit, "full_chars": full, "lists": [], "omitted": []}
     cut: dict[tuple, dict] = {}  # path -> its entry in marker["lists"]
+    list_chars: dict[tuple, int] = {}  # path -> original size before shortening
 
     def size() -> int:
         if describe:
@@ -99,10 +100,11 @@ def shrink(
         others = [entry for entry in fields if not isinstance(entry[2][entry[3]], list)]
         biggest = max(others, key=lambda entry: entry[0], default=None)
         if longest and not (biggest and biggest[0] > longest[0]):
-            _, parts, items = longest
+            list_size, parts, items = longest
             entry = cut.get(parts)
             if entry is None:
                 entry = cut[parts] = {"path": _path(parts), "total": len(items)}
+                list_chars[parts] = list_size
                 marker["lists"].append(entry)
             parent = _parent(doc, parts)  # never the root: that is always a dict
             full_items = list(items)
@@ -127,6 +129,10 @@ def shrink(
             break  # nothing left to take out; the marker alone is over the limit
         chars, parts, parent, key = biggest if longest else max(fields, key=lambda e: e[0])
         del parent[key]
+        removed = {id(cut.pop(p)) for p in list(cut) if p[: len(parts)] == parts}
+        if removed:
+            marker["lists"][:] = [e for e in marker["lists"] if id(e) not in removed]
+        chars = list_chars.pop(parts, chars)
         marker["omitted"].append({"path": _path(parts), "chars": chars})
     if not marker["omitted"]:
         del marker["omitted"]

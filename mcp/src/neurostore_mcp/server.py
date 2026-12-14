@@ -130,11 +130,11 @@ class CapResults(Middleware):
             value = json.loads(text)
         except ValueError:
             note = f"\n\n[Cut at {limit} of {len(text)} characters.]"
-            text = text[: limit - len(note)] + note
+            text = text[: max(limit - len(note), 0)] + note
             return ToolResult(content=[TextContent(type="text", text=text)])
         name = context.message.name
         if asked is not None:  # the rest comes at the size asked for
-            arguments[LIMIT_ARGUMENT] = asked
+            arguments[LIMIT_ARGUMENT] = limit
         accepted = await _argument_names(context, name)
         value, _ = shrink.shrink(value, limit, _describe(name, arguments, accepted, limit))
         return ToolResult(content=[TextContent(type="text", text=shrink.dumps(value))])
@@ -194,6 +194,8 @@ def _describe(name: str, arguments: dict[str, Any], accepted: set[str], limit: i
         if call:
             marker["next"] = call
             hint += " `next` gets the rest."
+        else:
+            marker.pop("next", None)
         # Anything cut but the list `next` pages through: say how to ask for less.
         if not call or len(cut) > 1 or marker.get("omitted"):
             ways = ["a smaller page_size"] if "page_size" in accepted else []
