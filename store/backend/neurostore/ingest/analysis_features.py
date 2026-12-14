@@ -70,8 +70,10 @@ from neurostore.models import (
     Study,
 )
 from neurostore.models.data import RECORD_SCHEMA_NAME, STUDY_SOURCE
-from neurostore.stored_parses import replaced_by, revisions_between
-from neurostore.study_schema_tools import record_analyses_by_key, reported_value, split_of
+from neurostore.stored_parses import revisions_between
+from neurostore.study_schema_tools import (
+    record_analyses_by_key, replaced_by, reported_value, split_of,
+)
 
 #: The separator between items of a text column, which no whole-word pattern crosses.
 SEPARATOR = " | "

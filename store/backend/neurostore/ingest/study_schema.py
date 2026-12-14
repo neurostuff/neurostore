@@ -145,8 +145,6 @@ from neurostore.services.base_study_metadata_enrichment import (
 )
 from neurostore.services.has_media_flags import recompute_media_flags
 from neurostore.stored_parses import (
-    REPLACING,
-    replaced_by as _replaced_by,
     revisions_between,
     stored_parse,
     stored_parse_result,
@@ -154,6 +152,7 @@ from neurostore.stored_parses import (
 from neurostore.study_schema_tools import (
     CHILD_LISTS,
     DECLARED_KEYS,
+    REPLACING,
     canonical,
     class_of,
     expected_key,
@@ -162,6 +161,7 @@ from neurostore.study_schema_tools import (
     record_analysis_keys,
     record_analysis_links,
     refs,
+    replaced_by as _replaced_by,
     reported_value,
     schema_errors,
     sha256_of,
