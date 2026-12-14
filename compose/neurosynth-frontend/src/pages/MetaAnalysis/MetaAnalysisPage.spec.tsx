@@ -5,6 +5,7 @@ import { useGetMetaAnalysisById, useGetMetaAnalysisResultById } from 'hooks';
 import MetaAnalysisPage from './MetaAnalysisPage';
 
 vi.mock('hooks');
+vi.mock('components/ProjectOriginChip', () => ({ default: () => null }));
 vi.mock('stores/projects/ProjectStore');
 vi.mock('pages/MetaAnalysis/components/MetaAnalysisDetails');
 vi.mock('pages/MetaAnalysis/hooks/useGetMetaAnalysisJobsByMetaAnalysisId', () => ({

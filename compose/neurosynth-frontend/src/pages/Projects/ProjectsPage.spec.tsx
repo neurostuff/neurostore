@@ -21,6 +21,9 @@ vi.mock('pages/Projects/hooks/useSearchProjects', () => ({
 vi.mock('components/Search/ProjectsSearchContainer', () => ({
     default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
+vi.mock('hooks/agentActivity/useAgentActivity', () => ({
+    useAgentActivitySummaries: () => ({ data: undefined, isSuccess: false }),
+}));
 vi.mock('./components/ProjectsPageCard', () => ({
     default: ({ name }: { name: string }) => <div>{name}</div>,
 }));

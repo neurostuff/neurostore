@@ -61,8 +61,14 @@ const useUpdateExclusionTag = vi.fn().mockReturnValue(vi.fn());
 const useProjectIsPublic = vi.fn().mockReturnValue(false);
 
 const useInitProjectStoreIfRequired = vi.fn();
+const useProjectOrigin = vi.fn().mockReturnValue(undefined);
+const useProjectManaged = vi.fn().mockReturnValue(undefined);
+const useProjectSynthesizerReview = vi.fn().mockReturnValue(undefined);
 
 export {
+    useProjectOrigin,
+    useProjectManaged,
+    useProjectSynthesizerReview,
     useProjectExtractionAnnotationId,
     useProjectExtractionStudysetId,
     useProjectId,
