@@ -48,6 +48,11 @@ HEADERS = {"User-Agent": f"neurostore-mcp/{__version__}", "Accept": "application
 # https://code.claude.com/docs/en/mcp#mcp-output-limits-and-warnings
 # https://claude.com/docs/connectors/building
 MAX_RESULT_CHARS = int(os.environ.get("NEUROSTORE_MCP_MAX_RESULT_CHARS", "50000"))
+# A call can ask for another size with this argument, from 1,000 characters up to the
+# ceiling. Claude Code takes up to 500,000 characters, reading a large result from a file.
+LIMIT_ARGUMENT = "max_result_chars"
+MIN_RESULT_CHARS = 1_000
+MAX_RESULT_CHARS_CEILING = max(500_000, MAX_RESULT_CHARS)
 
 INSTRUCTIONS = """\
 Neurostore (neurostore.org) is a database of neuroimaging papers with their reported
@@ -106,22 +111,56 @@ class CapResults(Middleware):
     """
 
     async def on_call_tool(self, context: MiddlewareContext, call_next) -> ToolResult:
+        arguments = dict(context.message.arguments or {})
+        if LIMIT_ARGUMENT in arguments:  # ours, not the API's
+            asked = arguments.pop(LIMIT_ARGUMENT)
+            update = {"arguments": arguments}
+            context = context.copy(message=context.message.model_copy(update=update))
+        else:
+            asked = None
+        limit = _limit(asked)
         result = await call_next(context)
         text = "".join(c.text for c in result.content if isinstance(c, TextContent))
-        if len(text) <= MAX_RESULT_CHARS:
+        if len(text) <= limit:
             # The text is the JSON; the structured copy would send it twice.
             return ToolResult(content=result.content)
         try:
             value = json.loads(text)
         except ValueError:
-            note = f"\n\n[Cut at {MAX_RESULT_CHARS} of {len(text)} characters.]"
-            text = text[: MAX_RESULT_CHARS - len(note)] + note
+            note = f"\n\n[Cut at {limit} of {len(text)} characters.]"
+            text = text[: limit - len(note)] + note
             return ToolResult(content=[TextContent(type="text", text=text)])
         name = context.message.name
-        arguments = dict(context.message.arguments or {})
+        if asked is not None:  # the rest comes at the size asked for
+            arguments[LIMIT_ARGUMENT] = asked
         accepted = await _argument_names(context, name)
-        value, _ = shrink.shrink(value, MAX_RESULT_CHARS, _describe(name, arguments, accepted))
+        value, _ = shrink.shrink(value, limit, _describe(name, arguments, accepted, limit))
         return ToolResult(content=[TextContent(type="text", text=shrink.dumps(value))])
+
+
+def _limit(asked: Any) -> int:
+    """The size a call asked for, kept between the floor and the ceiling."""
+    if asked is None:
+        return MAX_RESULT_CHARS
+    try:
+        asked = int(asked)
+    except (TypeError, ValueError):
+        return MAX_RESULT_CHARS
+    return min(max(asked, MIN_RESULT_CHARS), MAX_RESULT_CHARS_CEILING)
+
+
+def with_limit_argument(parameters: dict[str, Any]) -> dict[str, Any]:
+    """A tool's input schema, with the argument that sets its result size."""
+    argument = {
+        "type": "integer",
+        "minimum": MIN_RESULT_CHARS,
+        "maximum": MAX_RESULT_CHARS_CEILING,
+        "description": f"Largest result, in characters (default {MAX_RESULT_CHARS}). A "
+        "larger result is shrunk, with a `truncated` note. Ask for more only if your "
+        "client takes it.",
+    }
+    properties = {**parameters.get("properties", {}), LIMIT_ARGUMENT: argument}
+    return {**parameters, "properties": properties}
 
 
 async def _argument_names(context: MiddlewareContext, name: str) -> set[str]:
@@ -130,7 +169,7 @@ async def _argument_names(context: MiddlewareContext, name: str) -> set[str]:
     return set((tool.parameters or {}).get("properties", {})) if tool else set()
 
 
-def _describe(name: str, arguments: dict[str, Any], accepted: set[str]):
+def _describe(name: str, arguments: dict[str, Any], accepted: set[str], limit: int):
     """What a shrunk result's `truncated` object says about getting the rest."""
 
     def describe(doc: dict[str, Any], marker: dict[str, Any]) -> None:
@@ -160,6 +199,8 @@ def _describe(name: str, arguments: dict[str, Any], accepted: set[str]):
                 ways.append("nested=false")
             ways.append("one record at a time")
             hint += f" Ask for less: {', '.join(ways)}."
+        if limit < MAX_RESULT_CHARS_CEILING:
+            hint += f" Or ask for more: {LIMIT_ARGUMENT} up to {MAX_RESULT_CHARS_CEILING}."
         marker["hint"] = hint
 
     return describe
@@ -212,6 +253,7 @@ def _provider(
         tool.output_schema = None  # results are the API's JSON, possibly cut by CapResults
         schemes = security_schemes(tool.name in sign_in, tool.name in write)
         tool.meta = {**(tool.meta or {}), "securitySchemes": schemes}
+        tool.parameters = with_limit_argument(tool.parameters)  # taken by CapResults
 
     client = httpx2.AsyncClient(
         base_url=API_URLS[service],

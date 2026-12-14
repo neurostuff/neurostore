@@ -131,12 +131,14 @@ def test_the_next_page_follows_on_from_a_later_page(returned, page):
     """Page 3 of 20 holds items 41-60. With 10 kept, items 51.. are page 6 of 10; with 7
     kept no page of 7 starts at item 48, so the hint says how to ask for less instead."""
     arguments = {"page": 3, "page_size": 20}
-    describe = server_module._describe("search_studies", arguments, {"page", "page_size"})
+    accepted = {"page", "page_size"}
+    describe = server_module._describe("search_studies", arguments, accepted, 50_000)
     marker = {"lists": [{"path": "results", "total": 20, "returned": returned}]}
     describe({}, marker)
     if page is None:
         assert "next" not in marker
         assert "Ask for less: a smaller page_size" in marker["hint"]
+        assert "Or ask for more: max_result_chars up to 500000." in marker["hint"]
     else:
         assert marker["next"]["arguments"] == {"page": page, "page_size": returned}
 
@@ -153,7 +155,7 @@ async def test_a_large_record_without_paging_is_valid_json_and_says_how_to_ask_f
     marker = out["truncated"]
     assert marker["lists"] == [{"path": "notes", "total": 60, "returned": returned}]
     assert "next" not in marker  # get_annotation has no paging of its own
-    assert marker["hint"].endswith("Ask for less: one record at a time.")
+    assert "Ask for less: one record at a time." in marker["hint"]
 
 
 async def test_a_result_that_is_not_json_is_cut_as_text(anonymous_server, monkeypatch):
@@ -169,3 +171,49 @@ async def test_a_result_that_is_not_json_is_cut_as_text(anonymous_server, monkey
     text = result.content[0].text
     assert len(text) <= 100
     assert text.endswith(f"[Cut at 100 of {len('not json ' * 50)} characters.]")
+
+
+# Asking for another size
+
+
+async def test_every_tool_takes_a_result_size(server):
+    async with Client(server) as client:
+        listed = await client.list_tools()
+    for tool in listed:
+        argument = tool.input_schema["properties"]["max_result_chars"]
+        assert argument["type"] == "integer", tool.name
+        assert (argument["minimum"], argument["maximum"]) == (1_000, 500_000)
+        assert "max_result_chars" not in tool.input_schema.get("required", [])
+
+
+async def test_a_call_can_ask_for_a_larger_result(anonymous_server, apis, small_limit):
+    apis.body = {"results": records(100)}
+    _, default = await call(anonymous_server, "search_studies", {"page_size": 100})
+    arguments = {"page_size": 100, "max_result_chars": 6_000}
+    text, larger = await call(anonymous_server, "search_studies", arguments)
+    assert small_limit < len(text) <= 6_000
+    assert len(larger["results"]) > len(default["results"])
+    assert larger["truncated"]["limit_chars"] == 6_000
+    returned = len(larger["results"])
+    assert larger["truncated"]["next"]["arguments"] == {
+        "page_size": returned,
+        "page": 2,
+        "max_result_chars": 6_000,  # the rest comes at the same size
+    }
+    # The size is ours: the API never sees it.
+    assert "max_result_chars" not in apis.requests[-1].url.params
+
+
+async def test_a_result_asked_for_large_enough_comes_whole(anonymous_server, apis, small_limit):
+    apis.body = {"results": records(100)}
+    arguments = {"page_size": 100, "max_result_chars": 500_000}
+    _, out = await call(anonymous_server, "search_studies", arguments)
+    assert out == apis.body
+
+
+@pytest.mark.parametrize(
+    "asked, limit",
+    [(None, 50_000), (20_000, 20_000), (10, 1_000), (10**9, 500_000), ("abc", 50_000)],
+)
+def test_the_size_asked_for_is_kept_between_floor_and_ceiling(asked, limit):
+    assert server_module._limit(asked) == limit
