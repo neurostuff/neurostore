@@ -3,7 +3,7 @@ held facets); a row per record analysis of an analysis; the v1 contrast sets, ke
 and effect kind removed
 
 Revision ID: d8a2c4e6f1b3
-Revises: a88cb14fb489
+Revises: c4e7a2b9d1f3
 
 The rows are derived from records, and an old row's contrast key and side facets mean
 something else: they, the contrast items of the rows' display and features, and the terms of
@@ -21,7 +21,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision = "d8a2c4e6f1b3"
-down_revision = "a88cb14fb489"
+down_revision = "c4e7a2b9d1f3"
 branch_labels = None
 depends_on = None
 
