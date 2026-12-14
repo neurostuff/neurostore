@@ -9,8 +9,11 @@ fi
 
 app_env="$(printf '%s' "${APP_ENV:-development}" | tr '[:upper:]' '[:lower:]')"
 case "${app_env}" in
-    dev|development|test|testing|docker_test|docker-test)
-        printf '%s\n' "store_test_db"
+    dev|development)
+        printf '%s\n' "${DEV_DB_NAME:-store_dev_db}"
+        ;;
+    test|testing|docker_test|docker-test)
+        printf '%s\n' "${TEST_DB_NAME:-store_test_db}"
         ;;
     stage|staging|prod|production)
         printf '%s\n' "${default_db}"

@@ -14,7 +14,7 @@ A run_id names one run: a run_id stored with other fields is refused (RUN_CONFLI
 
 ## Consequences
 
-- A refit of the normalization model, or a record run with another adapter, makes a second record result for the paper, not a replacement. The current record is the latest by `date_executed` (the record's `extraction_date`, else the upload time; `_latest_records`), as across commits before. Claims from the earlier run stay linked to its config.
+- A refit of the normalization model, or a record run with another adapter, makes a second record result for the paper, not a replacement. The current record is the latest by `date_executed` (the record's `extraction_date`, else the upload time; `_latest_records`), as across commits before; [ADR 0023](0023-a-record-is-kept-per-parse-it-read.md) prefers one read from the current parse. Claims from the earlier run stay linked to its config.
 - The config holds `code_commit`, `machine` and `created_at`, which are not part of a run's identity; they are stable because ns-pond sends the run's first stored values.
 - The fit is a field, not an entity of its own; a fit entity (to list the records one fit normalized, say) can be added later from these fields.
 - Finding the records one run made is a JSONB containment query on `config_args.runs`.

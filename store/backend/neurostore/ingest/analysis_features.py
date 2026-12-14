@@ -70,7 +70,7 @@ from neurostore.models import (
     Study,
 )
 from neurostore.models.data import RECORD_SCHEMA_NAME, STUDY_SOURCE
-from neurostore.stored_parses import revisions_since
+from neurostore.stored_parses import replaced_by, revisions_between
 from neurostore.study_schema_tools import record_analyses_by_key, reported_value, split_of
 
 #: The separator between items of a text column, which no whole-word pattern crosses.
@@ -977,14 +977,14 @@ def _reversed(features):
     return {**features, **columns, "display": {**display, **shown}}
 
 
-def record_features(record, revisions=()):
+def record_features(record):
     """``{(key, record analysis id): features}`` for every analysis listed under every key
-    `record_analyses_by_key` gives ``record`` through ``revisions``, the revisions since the
-    parse the record read. An analysis listed under several keys has one features object."""
+    `record_analyses_by_key` gives ``record``. An analysis listed under several keys has one
+    features object."""
     lookups = _Record(record)
     by_analysis = {}
     out = {}
-    for key, analyses in record_analyses_by_key(record, revisions).items():
+    for key, analyses in record_analyses_by_key(record).items():
         for analysis in analyses:
             local_id = analysis["local_id"]
             if local_id not in by_analysis:
@@ -993,36 +993,60 @@ def record_features(record, revisions=()):
     return out
 
 
-class LatestRecord(NamedTuple):
-    """A paper's latest stored record, its config and the parse it read."""
+class CurrentRecord(NamedTuple):
+    """A paper's current record: its config, the record, and the parse it read."""
 
     config_id: str | None
     record: dict | None
     parse_id: str | None
 
 
-NO_RECORD = LatestRecord(None, None, None)
-
-
-def _parse_read(inputs):
-    return next(
-        (i["fingerprint"] for i in inputs or [] if i.get("artifact_kind") == "coordinate_parse"),
-        None,
-    )
+NO_RECORD = CurrentRecord(None, None, None)
 
 
 def latest_records(base_study_ids):
-    """Each paper's latest stored record, as ``{base_study_id: LatestRecord}``.
+    """Each paper's current record, as ``{base_study_id: CurrentRecord}``.
 
-    Latest by execution date (the record's extraction date, else its upload), then by when
-    it was stored.
+    See `current_record_results`."""
+    return {
+        base_study_id: CurrentRecord(config_id, record, parse_id)
+        for base_study_id, _, config_id, record, parse_id in _current_record_rows(
+            base_study_ids
+        )
+    }
+
+
+def current_record_results(base_study_ids):
+    """Each paper's current record result, as ``{base_study_id: result_id}``.
+
+    The current record is the latest read from the paper's current parse, else the latest
+    of any: latest by execution date (the record's extraction date, else its upload), then
+    by when it was stored. A record read from an older parse stays stored beside it
+    (docs/adr/0023-a-record-is-kept-per-parse-it-read.md).
     """
-    rows = db.session.execute(
+    return {
+        base_study_id: result_id
+        for base_study_id, result_id, *_ in _current_record_rows(base_study_ids)
+    }
+
+
+def _current_record_rows(base_study_ids):
+    current_parse = (
+        sa.select(Study.source_id)
+        .where(
+            Study.base_study_id == PipelineStudyResult.base_study_id,
+            Study.source == STUDY_SOURCE,
+        )
+        .limit(1)
+        .scalar_subquery()
+    )
+    return db.session.execute(
         sa.select(
             PipelineStudyResult.base_study_id,
+            PipelineStudyResult.id,
             PipelineStudyResult.config_id,
             PipelineStudyResult.result_data,
-            PipelineStudyResult.file_inputs,
+            PipelineStudyResult.parse_id,
         )
         .join(PipelineConfig, PipelineConfig.id == PipelineStudyResult.config_id)
         .where(
@@ -1031,16 +1055,13 @@ def latest_records(base_study_ids):
         )
         .order_by(
             PipelineStudyResult.base_study_id,
+            sa.case((PipelineStudyResult.parse_id == current_parse, 0), else_=1),
             PipelineStudyResult.date_executed.desc().nulls_last(),
             PipelineStudyResult.updated_at.desc().nulls_last(),
             PipelineStudyResult.created_at.desc(),
         )
         .ext(distinct_on(PipelineStudyResult.base_study_id))
-    )
-    return {
-        base_study_id: LatestRecord(config_id, record, _parse_read(inputs))
-        for base_study_id, config_id, record, inputs in rows
-    }
+    ).all()
 
 
 #: The prefixes of the medical-condition columns: the analysis's groups', and each side's.
@@ -1097,13 +1118,14 @@ def sync_analysis_features(base_study_id, study_id, latest=None):
     """Rewrite ``base_study_id``'s rows for the analyses of its current Study ``study_id``.
 
     One row (and display row) per record analysis of each analysis whose key the latest
-    record describes or a revision since its parse made from one it describes
-    (`record_features`), and per record analysis of the original of each inverse half of a
-    sign split (its features, sides swapped, as the ingester negates its conditions); every
-    other row of the paper (an analysis moved to history, or one the latest record no longer
-    names) is deleted.
-    ``latest`` is the paper's `latest_records` entry, when the caller has it. Returns the
-    analyses written.
+    record describes (`record_features`), and per record analysis of the original of each
+    inverse half of a sign split (its features, sides swapped, as the ingester negates its
+    conditions). A record of a parse the current one revises also describes, through the
+    revisions' replacing verdicts, each analysis that replaced one it names (the last key
+    naming one wins); an inverse half takes its replaced analysis's features with the sides
+    swapped. Every other row of the paper (an analysis moved to history, or one the latest
+    record no longer names) is deleted. ``latest`` is the paper's `latest_records` entry,
+    when the caller has it. Returns the analyses written.
     """
     # One writer per paper at a time: a backfill and the outbox workers both rewrite rows.
     db.session.execute(
@@ -1111,15 +1133,14 @@ def sync_analysis_features(base_study_id, study_id, latest=None):
     )
     if latest is None:
         latest = latest_records([base_study_id]).get(base_study_id, NO_RECORD)
-    config_id, record, parse_id = latest
+    config_id, record, read = latest
     by_key = {}
     if record:
-        current = db.session.scalar(sa.select(Study.source_id).where(Study.id == study_id))
-        revisions = revisions_since(db.session, base_study_id, parse_id, current)
-        found = record_features(record, revisions)
+        found = record_features(record)
         with_ancestors(list({id(row): row for row in found.values()}.values()))
         for (key, local_id), features in found.items():
             by_key.setdefault(key, {})[local_id] = features
+    derived = _replacement_features(base_study_id, study_id, read, by_key)
     analyses = db.session.execute(
         sa.select(Analysis.id, Analysis.source_id, Analysis.metadata_).where(
             Analysis.study_id == study_id
@@ -1134,6 +1155,12 @@ def sync_analysis_features(base_study_id, study_id, latest=None):
             described = {
                 local_id: _reversed(features)
                 for local_id, features in by_key[split["original_analysis"]].items()
+            }
+        elif key in derived:
+            inverse = split.get("half") == "inverse"
+            described = {
+                local_id: _reversed(features) if inverse else features
+                for local_id, features in derived[key].items()
             }
         else:
             continue
@@ -1187,6 +1214,20 @@ def sync_analysis_features(base_study_id, study_id, latest=None):
             )
         )
     return len({row["analysis_id"] for row in rows})
+
+
+def _replacement_features(base_study_id, study_id, read, by_key):
+    """``{key: {record analysis id: features}}`` of the analyses that replaced, through the
+    revisions from the parse ``read`` to the study's, an analysis ``by_key`` describes."""
+    current = db.session.scalar(sa.select(Study.source_id).where(Study.id == study_id))
+    if not by_key or read is None or read == current:
+        return {}
+    revisions = revisions_between(db.session, base_study_id, read, current)
+    derived = {}
+    for key, described in by_key.items():
+        for new in replaced_by(revisions, key):
+            derived[new] = described
+    return derived
 
 
 def backfill_analysis_features(base_study_id=None, batch_size=200):

@@ -102,9 +102,8 @@ def create_or_update_neurostore_analysis(
     service_settings,
 ):
     import pandas as pd
-    from auth0.authentication.get_token import GetToken
-
     from neurosynth_compose.resources.neurostore import neurostore_session
+    from neurosynth_compose.resources.resource_services import compose_client_token
 
     try:
         settings = service_settings
@@ -119,18 +118,7 @@ def create_or_update_neurostore_analysis(
 
         # use the client to authenticate if user credentials were not used
         if not access_token:
-            domain = settings["AUTH0_BASE_URL"].lstrip("https://")
-            g_token = GetToken(
-                domain,
-                settings["AUTH0_CLIENT_ID"],
-                client_secret=settings["AUTH0_CLIENT_SECRET"],
-            )
-            token_resp = g_token.client_credentials(
-                audience=settings["AUTH0_API_AUDIENCE"],
-            )
-            access_token = " ".join(
-                [token_resp["token_type"], token_resp["access_token"]]
-            )
+            access_token = compose_client_token(settings)
 
         ns_ses = neurostore_session(access_token, settings["NEUROSTORE_API_URL"])
 

@@ -9,6 +9,8 @@ from study_schema import keys
 from study_schema.jsonschema import load, unique_keys
 from study_schema.models.paper_parse import ParsedAnalysis
 
+from neurostore.stored_parses import replaced_by
+
 #: The lists of each class whose items are entities of their own, as
 #: (dotted path within the owner, class of its items). Every acquisition
 #: modality (MRI, EEG, ...) is an Acquisition.
@@ -197,24 +199,6 @@ def record_analysis_keys(record):
         for analysis in record.get("analyses") or []
         if isinstance(analysis, dict)
     ]
-
-
-#: The revision verdicts that name, in replaced_by, the keys an analysis became.
-REPLACING = ("split", "merge", "edit")
-
-
-def replaced_by(revisions, key):
-    """The keys ``key`` became through the replacing verdicts of ``revisions`` (oldest
-    first); empty when none replaced it."""
-    keys = [key]
-    for revision in revisions:
-        mapped = {
-            v["key"]: v["replaced_by"]
-            for v in revision.get("verdicts") or []
-            if v["verdict"] in REPLACING
-        }
-        keys = [new for k in keys for new in mapped.get(k, [k])]
-    return sorted(set(keys)) if keys != [key] else []
 
 
 def record_analyses_by_key(record, revisions=()):

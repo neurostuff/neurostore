@@ -366,7 +366,12 @@ def create_neurovault_collection(nv_collection, *, settings, logger, public_base
 
 
 def compose_client_token(settings):
-    """An Authorization header value for Compose's own Auth0 client."""
+    """An Authorization header value for Compose's own client: its Neurostore API key
+    when one is configured, else an Auth0 client-credentials token."""
+    api_key = settings.get("NEUROSTORE_API_KEY")
+    if api_key:
+        return f"Bearer {api_key}"
+
     from auth0.authentication.get_token import GetToken
 
     domain = settings["AUTH0_BASE_URL"].lstrip("https://")

@@ -24,6 +24,8 @@ function signedIn(isAuthenticated: boolean) {
         isLoading: false,
         isAuthenticated,
         loginWithRedirect: vi.fn(),
+        logout: vi.fn(),
+        user: isAuthenticated ? { sub: 'google-oauth2|1', email: 'reviewer@example.org' } : undefined,
         getAccessTokenSilently: vi.fn(async () => 'token-1'),
     };
     vi.mocked(useAuth0).mockReturnValue(auth as unknown as Auth0ContextInterface);
@@ -105,6 +107,37 @@ describe('Root', () => {
         const sent = fetch.mock.calls.map(([, init]) => new Headers(init?.headers).get('Authorization'));
         expect(sent).not.toHaveLength(0);
         expect(new Set(sent)).toEqual(new Set(['Bearer token-1']));
+    });
+
+    it('shows who is signed in, and signs them out of Auth0 back to the app', async () => {
+        const server = fakeServer([bundle]);
+        vi.stubGlobal('fetch', server.fetch);
+        const auth = signedIn(true);
+        window.history.replaceState(null, '', '/review');
+        render(<Root env={ENV} />);
+        const signOut = await screen.findByRole('button', { name: 'Sign out' });
+        expect(signOut).toHaveAccessibleDescription('Signed in as reviewer@example.org');
+        fireEvent.click(signOut);
+        expect(auth.logout).toHaveBeenCalledWith({ logoutParams: { returnTo: `${window.location.origin}/review/` } });
+    });
+
+    it('on a 403 names the refused account and offers to sign out', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(
+                async () =>
+                    new Response(JSON.stringify({ detail: 'Only an admin-reviewer can use /review.' }), { status: 403 })
+            )
+        );
+        const auth = signedIn(true);
+        window.history.replaceState(null, '', '/review');
+        render(<Root env={ENV} />);
+        expect(await screen.findByText('You need the admin-reviewer role')).toBeInTheDocument();
+        expect(
+            screen.getByText(/Signed in as reviewer@example\.org\. Sign out to use another account\./)
+        ).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+        expect(auth.logout).toHaveBeenCalledTimes(1);
     });
 
     it('configures Auth0 from the environment, with the API audience and this page as the redirect', () => {

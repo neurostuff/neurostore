@@ -18,6 +18,7 @@ import { Fragment, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { useAssignment, useMe, usePapers, useReviewers, type AssignmentMutation } from '../api/context';
 import type { Assignee, Me, PaperFilter, PaperSummary, ReviewerProgress } from '../api/reviewApi';
+import { SignOutButton } from '../SignOutButton';
 import { Brand } from '../Brand';
 import { LastEdit } from '../format/LastEdit';
 import { displayName } from '../format/people';
@@ -140,8 +141,9 @@ export function PaperListPage() {
     return (
         <>
             <AppBar position="static" elevation={0}>
-                <Toolbar variant="dense">
+                <Toolbar variant="dense" sx={{ justifyContent: 'space-between' }}>
                     <Brand />
+                    <SignOutButton />
                 </Toolbar>
             </AppBar>
             <Container maxWidth="md" sx={{ py: 3 }}>
