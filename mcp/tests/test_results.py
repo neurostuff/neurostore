@@ -261,7 +261,7 @@ async def test_a_result_asked_for_large_enough_comes_whole(anonymous_server, api
 
 @pytest.mark.parametrize(
     "asked, limit",
-    [(None, 50_000), (20_000, 20_000), (10, 1_000), (10**9, 500_000), ("abc", 50_000)],
+    [(None, 30_000), (20_000, 20_000), (10, 1_000), (10**9, 500_000), ("abc", 30_000)],
 )
 def test_the_size_asked_for_is_kept_between_floor_and_ceiling(asked, limit):
     assert server_module._limit(asked) == limit

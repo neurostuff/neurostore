@@ -43,11 +43,14 @@ API_URLS = {
 }
 TIMEOUT = httpx2.Timeout(float(os.environ.get("NEUROSTORE_MCP_TIMEOUT", "60")), connect=10.0)
 HEADERS = {"User-Agent": f"neurostore-mcp/{__version__}", "Accept": "application/json"}
+# The default fits every client we know of. Codex passes the model about 40,000 characters
+# of a tool result and cuts the middle out of a longer one; in code mode it escapes the JSON
+# first, so 35,000 is the most that reached the model whole (measured, codex-cli 0.160.0).
 # Claude Code moves a text result over 50,000 characters (or 25,000 tokens) out of the
 # conversation into a file; claude.ai and Claude Desktop take about 150,000 characters.
 # https://code.claude.com/docs/en/mcp#mcp-output-limits-and-warnings
 # https://claude.com/docs/connectors/building
-MAX_RESULT_CHARS = int(os.environ.get("NEUROSTORE_MCP_MAX_RESULT_CHARS", "50000"))
+MAX_RESULT_CHARS = int(os.environ.get("NEUROSTORE_MCP_MAX_RESULT_CHARS", "30000"))
 # A call can ask for another size with this argument, from 1,000 characters up to the
 # ceiling. Claude Code takes up to 500,000 characters, reading a large result from a file.
 LIMIT_ARGUMENT = "max_result_chars"
