@@ -242,17 +242,6 @@
           ],
           "x-reference": "Table"
         },
-        "source_table_analysis": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ExtractedString"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The key of the coordinate-parse analysis this analysis's results were read from: `ParsedAnalysis.key` in neuroimaging-paper-parse, `analysis#<h>`, where `h` hashes the parse analysis's name, space and points. Derived from what was extracted, not where it was read, so a re-parse that extracts the same analysis reaches the same key. When pondie revised the parse, the key is the revision's.\nThis schema stores no coordinates, so reaching an analysis's foci means joining through the parse, and `tables` alone cannot do it: a table usually reports several contrasts and several analyses usually cite the same table. This key is what makes the join exact.\nCopy it from the bracketed key the stage-1 listing prints beside each parsed analysis. One key and not a list, because one analysis is read from one row group; an analysis whose results span two tables cites both in `tables` and names here the row group that defined it."
-        },
         "coordinate_space": {
           "anyOf": [
             {
@@ -942,7 +931,7 @@
     },
     "CoordinateSet": {
       "additionalProperties": false,
-      "description": "A group of coordinates reported together -- a row group of a table, or a run of sentences in the text -- and what it is for. The coordinates stay in the parse, as for tables; this records their role and links them to what they belong to: the analysis a result reports, the regions an anchor locates.\nA set has one role: its dominant one. The groups come from the table parse, which splits a table by what was tested rather than by what each row is for, so a set can mix roles -- a connectivity results table that lists its own seed as a row. Such a set keeps the role of most of its points, and the odd point takes that role with it. This is a known error, about 1.3% of sets, accepted rather than splitting the parse's groups.",
+      "description": "A group of coordinates reported together -- a row group of a table, or a run of sentences in the text -- and what it is for. The coordinates stay in the parse, as for tables; this records their role and links them to what they belong to: the analyses that report or use them, the regions an anchor locates.\nA set has one role: its dominant one. The groups come from the table parse, which splits a table by what was tested rather than by what each row is for, so a set can mix roles -- a connectivity results table that lists its own seed as a row. Such a set keeps the role of most of its points, and the odd point takes that role with it. This is a known error, about 1.3% of sets, accepted rather than splitting the parse's groups.",
       "properties": {
         "stable_id": {
           "description": "UUID minted by the store the first time this entity appears, never by an extractor, and kept across re-runs so a later extraction matches the same entity.",
@@ -953,7 +942,7 @@
           ]
         },
         "local_id": {
-          "description": "The key the coordinate parse gave this set, `ParsedAnalysis.key` in neuroimaging-paper-parse: `analysis#<h>`, the same key `Analysis.source_table_analysis` names, where `h` hashes the set's name, space and points, so the key survives a re-parse that extracts the same set.",
+          "description": "The key the coordinate parse gave this set, `ParsedAnalysis.key` in neuroimaging-paper-parse: `analysis#<h>`, where `h` hashes the set's name, space and points, so the key survives a re-parse that extracts the same set. When the parse is revised, the set takes the key the revision gives it.",
           "type": "string"
         },
         "role": {
@@ -989,10 +978,13 @@
           ],
           "description": "For an `anchor`, what it defines. Absent for every other role."
         },
-        "analysis": {
-          "description": "For a `result`, the analysis whose findings these are. The same join `Analysis.source_table_analysis` makes from the other side, here for sets read from the text as well.",
+        "analyses": {
+          "description": "The analyses these coordinates belong to: for a `result`, the analyses whose findings they are; for an `anchor` or another role, the analyses that use them, such as each analysis tested in one ROI or seeded at one region. This is the only link from an analysis to its coordinates: an analysis's coordinates are those of the sets that list it.\nMany-to-many. A set lists every analysis read from it, so a table section the parse keeps as one set lists each of the analyses it holds, and an analysis appears in every set it reports or uses (a result and its seed, peaks split across two tables).",
+          "items": {
+            "type": "string"
+          },
           "type": [
-            "string",
+            "array",
             "null"
           ],
           "x-reference": "Analysis"
@@ -5611,7 +5603,7 @@
               "type": "null"
             }
           ],
-          "description": "Whether this cohort is free of medical, neurological and psychiatric conditions. Derived from `medical_condition` by `pondie.normalization.is_healthy`, never extracted, so it cannot disagree with the field it summarises. Unset where `medical_condition` was never read: that is an unread cohort, not a healthy one."
+          "description": "Whether this cohort is free of medical, neurological and psychiatric conditions. Derived from `medical_condition` by `pondie.normalization.is_healthy`, never extracted, so it cannot disagree with the field it summarises. A group only at risk of a condition is healthy. Unset where `medical_condition` was never read: that is an unread cohort, not a healthy one."
         },
         "other_characteristics": {
           "anyOf": [
@@ -6571,7 +6563,7 @@
       "description": "One normalizer's reading of an extracted value onto a vocabulary: an assertion about the value, kept beside it rather than written over it. The first two passes record what the source says and where; this records what that means in a shared vocabulary, and which code said so.",
       "properties": {
         "vocabulary": {
-          "description": "The answer set the value was placed on: a name from the package's vocabulary manifest (`study_schema.vocabularies`: mondo, onvoc, canonical_task, task_family, condition_atom, condition_phase, contrast_key, contrast_set, contrast_set_orientation, medical_role), whose ids resolve against the release the manifest pins, or an enum this schema defines (AgeUnit). Records written before the manifest carry the legacy strings it lists (MONDO, astra canonical task, ns-pond contrast set <fit_id>).",
+          "description": "The answer set the value was placed on: a name from the package's vocabulary manifest (`study_schema.vocabularies`: mondo, onvoc, canonical_task, task_family, task_confidence, condition_atom, condition_axis, condition_kind, condition_expansion, contrast_identity, contrast_kind, contrast_measure, contrast_baseline_type, contrast_direction, medical_role, conditions_missing), whose ids resolve against the release the manifest pins, or an enum this schema defines (AgeUnit, ConditionRole, RiskBasis).",
           "type": "string"
         },
         "status": {

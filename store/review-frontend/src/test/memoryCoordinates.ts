@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 import type { Op } from '../contract/generated/review-ops';
-import { RECORD_LINK, type CoordinateAnalysis, type CoordinateParse } from '../model/coordinates';
+import { RECORD_SETS, type CoordinateAnalysis, type CoordinateParse } from '../model/coordinates';
 import type { Json } from '../model/paths';
 import type { InverseOp } from '../store/undoSteps';
 
 type CoordinateOp = Extract<Op, { type: 'coordinate' }>;
 type Indexed<T> = { index: number } & T;
 type Entity = Json & { local_id: string };
+/** A record entity an op removed or inserted, with its list and its index in it. */
+type Listed = Indexed<{ list: string; entity: Entity }>;
 
 const json = (value: unknown) => JSON.stringify(value);
 
@@ -59,8 +61,7 @@ function keyed(analysis: CoordinateAnalysis, sources: string[]): CoordinateAnaly
     return { ...rest, key, ...derived };
 }
 
-const recordAnalyses = (record: Json) => (record.analyses as Entity[] | undefined) ?? [];
-const namedKey = (entity: Entity) => (entity[RECORD_LINK] as { value?: unknown } | undefined)?.value;
+const listOf = (record: Json, list: string) => (record[list] as Entity[] | undefined) ?? [];
 
 /** The revision and record after a coordinate op the memory backend applies, and the restore that undoes it. */
 export interface CoordinateStep {
@@ -72,7 +73,7 @@ export interface CoordinateStep {
 function restoreOf(
     remove: Indexed<{ analysis: CoordinateAnalysis }>[],
     insert: Indexed<{ analysis: CoordinateAnalysis }>[],
-    record: { remove: Indexed<{ entity: Entity }>[]; insert: Indexed<{ entity: Entity }>[] }
+    record: { remove: Listed[]; insert: Listed[] }
 ): InverseOp {
     return {
         type: 'coordinate',
@@ -102,26 +103,19 @@ function editPoints(
         ...('coordinate_space' in payload && { coordinate_space: payload.coordinate_space }),
     } as CoordinateAnalysis;
     const after = keyed(changed, sourcesOf(before, originals));
-    const entities = recordAnalyses(record);
-    const repointed = entities.flatMap((entity, index) =>
-        namedKey(entity) === before.key
-            ? [
-                  {
-                      index,
-                      before: entity,
-                      after: { ...entity, [RECORD_LINK]: { ...(entity[RECORD_LINK] as Json), value: after.key } },
-                  },
-              ]
-            : []
-    );
-    const nextEntities = entities.map((entity, i) => repointed.find((r) => r.index === i)?.after ?? entity);
+    const sets = listOf(record, RECORD_SETS);
+    const index = sets.findIndex((set) => set.local_id === before.key);
+    const rekeyed = index === -1 || after.key === before.key ? [] : [{ index, before: sets[index] }];
+    const entry = (entity: Entity) => ({ list: RECORD_SETS, index, entity });
     return {
         analyses: analyses.map((a, i) => (i === at ? after : a)),
-        record: { ...record, analyses: nextEntities },
+        record: rekeyed.length
+            ? { ...record, [RECORD_SETS]: sets.map((set, i) => (i === index ? { ...set, local_id: after.key } : set)) }
+            : record,
         undo: [
             restoreOf([{ index: at, analysis: after }], [{ index: at, analysis: before }], {
-                remove: repointed.map(({ index, after: entity }) => ({ index, entity })),
-                insert: repointed.map(({ index, before: entity }) => ({ index, entity })),
+                remove: rekeyed.map(({ before: set }) => entry({ ...set, local_id: after.key })),
+                insert: rekeyed.map(({ before: set }) => entry(set)),
             }),
         ],
     };
@@ -150,7 +144,7 @@ function restore(analyses: CoordinateAnalysis[], record: Json, op: CoordinateOp)
     } = op.payload as unknown as {
         remove: Indexed<{ analysis: CoordinateAnalysis }>[];
         insert: Indexed<{ analysis: CoordinateAnalysis }>[];
-        record: { remove: Indexed<{ entity: Entity }>[]; insert: Indexed<{ entity: Entity }>[] };
+        record: { remove: Listed[]; insert: Listed[] };
     };
     const changed = remove.some(({ analysis }) => {
         const held = analyses.find((a) => a.key === analysis.key);
@@ -160,11 +154,16 @@ function restore(analyses: CoordinateAnalysis[], record: Json, op: CoordinateOp)
     const removed = new Set(remove.map(({ analysis }) => analysis.key));
     const kept = analyses.filter((a) => !removed.has(a.key));
     for (const { index, analysis } of [...insert].sort((a, b) => a.index - b.index)) kept.splice(index, 0, analysis);
-    const gone = new Set(entities.remove.map(({ entity }) => entity.local_id));
-    const keptEntities = recordAnalyses(record).filter((entity) => !gone.has(entity.local_id));
-    for (const { index, entity } of [...entities.insert].sort((a, b) => a.index - b.index)) {
-        keptEntities.splice(index, 0, entity);
-    }
+    const lists = [...new Set([...entities.remove, ...entities.insert].map(({ list }) => list))];
+    const restored = Object.fromEntries(
+        lists.map((list) => {
+            const gone = new Set(entities.remove.filter((e) => e.list === list).map(({ entity }) => entity.local_id));
+            const kept = listOf(record, list).filter((entity) => !gone.has(entity.local_id));
+            const inserted = entities.insert.filter((e) => e.list === list).sort((a, b) => a.index - b.index);
+            for (const { index, entity } of inserted) kept.splice(index, 0, entity);
+            return [list, kept];
+        })
+    );
     const positions = (list: CoordinateAnalysis[], keys: string[]) =>
         keys.map((key) => ({
             index: list.findIndex((a) => a.key === key),
@@ -172,7 +171,7 @@ function restore(analyses: CoordinateAnalysis[], record: Json, op: CoordinateOp)
         }));
     return {
         analyses: kept,
-        record: { ...record, analyses: keptEntities },
+        record: { ...record, ...restored },
         undo: [
             restoreOf(
                 positions(

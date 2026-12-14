@@ -14,7 +14,7 @@ from study_schema.models.paper_parse import ParsedPoint
 
 from neurostore.ingest.study_schema import _check_verdicts
 from neurostore.review.app import service
-from neurostore.study_schema_tools import schema_errors
+from neurostore.study_schema_tools import record_analysis_keys, schema_errors
 from neurostore.tests.review import golden, records
 from neurostore.tests.review.layouts import OTHER, REVIEWER
 from neurostore.tests.review.test_api import add_source
@@ -638,11 +638,9 @@ async def test_the_record_follows_each_coordinate_scenario(clients, session):
     [new] = _analyses(added) - {"an_1", "an_2"}
     assert new == minted("scenario-add-a")
     move = _result(played["coordinate move, one batch of two point edits"])
-    assert {
-        a["local_id"]: a["source_table_analysis"]["value"] for a in move["record"]["analyses"]
-    } == {
-        "an_1": key_of("patients > controls", [P0, P1B]),
-        "an_2": key_of("controls > patients", [P1A]),
+    assert {a["local_id"]: keys for a, keys in record_analysis_keys(move["record"])} == {
+        "an_1": [key_of("patients > controls", [P0, P1B])],
+        "an_2": [key_of("controls > patients", [P1A])],
     }
 
 

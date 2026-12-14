@@ -13,7 +13,7 @@ from neurostore.review.core import coordinates
 from neurostore.review.core.bundle import hidden
 from neurostore.review.core.ops import ReviewState, apply_batch, inverse
 from neurostore.review.errors import ReviewError
-from neurostore.study_schema_tools import schema_errors
+from neurostore.study_schema_tools import record_analysis_keys, schema_errors
 from neurostore.tests import study_schema_fixtures as fx
 from neurostore.tests.review import records
 
@@ -35,12 +35,11 @@ ADDED = {
 _ids = itertools.count()
 
 
-RECORD = records.linked_analyses()
+RECORD = records.stamped(records.linked_analyses())
 
 
 def state():
-    return ReviewState(record=records.linked_analyses(),
-                       coordinate_parse=records.coordinate_parse())
+    return ReviewState(record=copy.deepcopy(RECORD), coordinate_parse=records.coordinate_parse())
 
 
 def coordinate(key, action, **fields):
@@ -77,7 +76,7 @@ def add(analysis, **fields):
 
 def apply(review, *ops):
     return apply_batch(review, {"ops": list(ops)}, text=records.TEXT, user_id="u1", at=AT,
-                       stable_ids=records.minting())
+                       stable_ids=records.minting(RECORD))
 
 
 def refused(review, *ops):
@@ -362,32 +361,44 @@ def test_a_verdict_or_note_may_target_a_derived_analysis():
 # the record follows the revision
 
 
-def table_key(record, local_id):
-    item = next(a for a in record["analyses"] if a["local_id"] == local_id)
-    return item["source_table_analysis"]["value"]
+def set_keys(record, local_id):
+    """The keys of the coordinate sets that list the analysis ``local_id``."""
+    return next(keys for a, keys in record_analysis_keys(record) if a["local_id"] == local_id)
 
 
-def test_an_added_result_analysis_gets_an_analysis_entity():
+def test_an_added_analysis_gets_a_set_listing_an_analysis_entity_when_a_result():
     review, stored = apply(state(), add(ADDED), add({**ADDED, "name": "seed 2", "role": "anchor"}))
     key = key_of("missed contrast", "MNI", ADDED["points"])
+    anchor = key_of("seed 2", "MNI", ADDED["points"])
     [created] = review.record["analyses"][2:]
     assert created["local_id"].startswith("rv_")
     assert created["name"] == fx.extracted("missed contrast")
-    assert created["source_table_analysis"] == fx.extracted(key)
     assert created["definition"] == {"extraction_status": "not_reported",
                                      "evidence": {"status": "not_applicable"}}
-    assert [e["entity"]["local_id"] for e in stored[0]["after"]["entities"]] == [
-        created["local_id"]
+    result_set, anchor_set = review.record["coordinate_sets"][2:]
+    assert (result_set["local_id"], result_set["role"], result_set["analyses"]) == (
+        key, fx.extracted("result"), [created["local_id"]]
+    )
+    assert (anchor_set["local_id"], anchor_set["role"], anchor_set["analyses"]) == (
+        anchor, fx.extracted("anchor"), []
+    )
+    assert [(e["list"], e["entity"]["local_id"]) for e in stored[0]["after"]["entities"]] == [
+        ("analyses", created["local_id"]), ("coordinate_sets", key),
     ]
-    assert stored[1]["after"]["entities"] == []
+    assert [(e["list"], e["entity"]["local_id"]) for e in stored[1]["after"]["entities"]] == [
+        ("coordinate_sets", anchor),
+    ]
 
 
 def test_a_key_changing_point_edit_and_a_move_repoint_the_analyses():
     review, _ = apply(state(), edit(K0, [P0], name="patients over controls"))
-    assert table_key(review.record, "an_1") == key_of("patients over controls", "MNI", [P0])
+    assert set_keys(review.record, "an_1") == [key_of("patients over controls", "MNI", [P0])]
     review, _ = apply(state(), edit(K1, [P1A]), edit(K0, [P0, P1B]))
-    assert table_key(review.record, "an_1") == key_of("patients > controls", "MNI", [P0, P1B])
-    assert table_key(review.record, "an_2") == key_of("controls > patients", "MNI", [P1A])
+    assert set_keys(review.record, "an_1") == [key_of("patients > controls", "MNI", [P0, P1B])]
+    assert set_keys(review.record, "an_2") == [key_of("controls > patients", "MNI", [P1A])]
+    assert [s["stable_id"] for s in review.record["coordinate_sets"]] == [
+        s["stable_id"] for s in RECORD["coordinate_sets"]
+    ]
 
 
 def test_a_split_keeps_the_entity_on_the_first_part_and_copies_it_for_the_others():
@@ -395,11 +406,15 @@ def test_a_split_keeps_the_entity_on_the_first_part_and_copies_it_for_the_others
     first, second = [a["key"] for a in review.coordinate_revision["analyses"][1:3]]
     an_2, copied = review.record["analyses"][1:3]
     assert an_2["local_id"] == "an_2"
-    assert an_2["source_table_analysis"]["value"] == first
+    assert set_keys(review.record, "an_2") == [first]
     assert copied["local_id"].startswith("rv_")
-    assert {**copied, "local_id": "an_2", "source_table_analysis": an_2["source_table_analysis"]
-            } == {**an_2, "stable_id": copied["stable_id"]}
-    assert copied["source_table_analysis"]["value"] == second
+    assert {**copied, "local_id": "an_2"} == {**an_2, "stable_id": copied["stable_id"]}
+    assert set_keys(review.record, copied["local_id"]) == [second]
+    target, follower = review.record["coordinate_sets"][1:3]
+    assert target["stable_id"] == RECORD["coordinate_sets"][1]["stable_id"]
+    assert {**follower, "local_id": first, "analyses": ["an_2"]} == {
+        **target, "stable_id": follower["stable_id"]
+    }
     assert review.record["analyses"][0]["mirror_of"] == "an_2"
     assert stored[0]["after"]["links"] == [
         {"entity": "an_1", "path": "mirror_of", "target_entity": "an_2"},
@@ -410,8 +425,13 @@ def test_a_merge_repoints_the_target_and_deletes_the_others_entities():
     review, stored = apply(state(), merge(K0, K1))
     merged = review.coordinate_revision["analyses"][0]["key"]
     assert [a["local_id"] for a in review.record["analyses"]] == ["an_1"]
-    assert table_key(review.record, "an_1") == merged
-    assert stored[0]["before"]["entities"][-1] == {"index": 1, "entity": RECORD["analyses"][1]}
+    assert set_keys(review.record, "an_1") == [merged]
+    assert [s["local_id"] for s in review.record["coordinate_sets"]] == [merged]
+    assert stored[0]["before"]["entities"] == [
+        {"list": "analyses", "index": 1, "entity": RECORD["analyses"][1]},
+        *({"list": "coordinate_sets", "index": i, "entity": s}
+          for i, s in enumerate(RECORD["coordinate_sets"])),
+    ]
     assert stored[0]["after"]["references"] == [
         {"entity": "an_1", "path": "mirror_of", "target_entity": "an_2"},
     ]
@@ -454,8 +474,10 @@ def test_created_analyses_are_added_and_the_ones_they_replace_edited():
         f"coordinate_analysis:{K2}": "removed",
     }
     assert {k: v for k, v in states(after).items() if not k.startswith("coordinate")} == {
-        "slot:an_1:source_table_analysis": "edited",
-        "slot:an_2:source_table_analysis": "edited",
+        f"slot:{edited}:analyses": "edited",
+        f"slot:{first}:analyses": "edited",
+        f"entity:{second}": "added",
+        f"entity:{added}": "added",
         **{f"entity:{local_id}": "added" for local_id in created},
     }
 
@@ -467,7 +489,8 @@ def test_a_merge_marks_each_merged_analysis_edited_and_the_result_added():
         f"coordinate_analysis:{K0}": "edited",
         f"coordinate_analysis:{K1}": "edited",
         f"coordinate_analysis:{merged}": "added",
-        "slot:an_1:source_table_analysis": "edited",
+        f"slot:{merged}:analyses": "edited",
+        f"entity:{K1}": "removed",
         "entity:an_2": "removed",
     }
 
@@ -657,17 +680,20 @@ def test_a_restore_with_a_key_its_content_does_not_give_is_refused():
 # regression cases for coordinate revisions
 
 
-def _renamed(review):
-    return {"client_op_id": "rename-target", "type": "set_value",
-            "target": {"kind": "slot", "entity": "an_1", "path": "name"},
-            "value": {"extraction_status": "extracted", "value": "renamed",
+def _relabelled(local_id):
+    return {"client_op_id": "relabel-set", "type": "set_value",
+            "target": {"kind": "slot", "entity": local_id, "path": "role"},
+            "value": {"extraction_status": "extracted", "value": "anchor",
                       "value_source": "reported"}}
 
 
-def test_undoing_a_merge_is_refused_once_its_target_entity_has_changed():
+def test_undoing_a_merge_is_refused_once_its_target_set_has_changed():
     review, stored = apply(state(), merge(K0, K1))
-    review, _ = apply(review, _renamed(review))
-    assert "entity 'an_1' has changed since" in refused(review, *inverse(stored[0], "undo-0001"))
+    merged = review.coordinate_revision["analyses"][0]["key"]
+    review, _ = apply(review, _relabelled(merged))
+    assert f"entity {merged!r} has changed since" in refused(
+        review, *inverse(stored[0], "undo-0001")
+    )
 
 
 def test_a_restore_inserting_a_derived_from_that_is_not_an_original_is_refused():

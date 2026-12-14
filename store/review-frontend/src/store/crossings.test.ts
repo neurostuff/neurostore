@@ -239,11 +239,18 @@ describe('the one crossing back: the view follows what a confirm or rebase repla
             name: 'Faces > Objects',
             points: [{ coordinates: [1, 1, 1] as [number, number, number] }],
         };
-        const made = { local_id: 'rv_0123456789ab', name: ev('Faces > Objects'), source_table_analysis: ev(added.key) };
+        const made = { local_id: 'rv_0123456789ab', name: ev('Faces > Objects') };
         store.session.getState().confirm(
             coordinateResult(sent, [FACES, LOCALIZER, added], {
-                record: { analyses: [...RECORD.analyses, made] },
-                entities: [...ENTITIES, row(made.local_id, 'Analysis', 'analyses')],
+                record: {
+                    analyses: [...RECORD.analyses, made],
+                    coordinate_sets: [...RECORD.coordinate_sets, { local_id: added.key, analyses: [made.local_id] }],
+                },
+                entities: [
+                    ...ENTITIES,
+                    row(made.local_id, 'Analysis', 'analyses'),
+                    row(added.key, 'CoordinateSet', 'coordinate_sets'),
+                ],
             }),
             sent
         );

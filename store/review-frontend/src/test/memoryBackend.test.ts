@@ -2,7 +2,7 @@ import type { SetAside } from '../api/reviewApi';
 import { entityRows, ev, makeBundle, row } from './bundles';
 import type { Op } from '../contract/generated/review-ops';
 import type { CoordinateAnalysis } from '../model/coordinates';
-import { coordinateBundle, FACES, INSULA, PARSE, PRECUNEUS, RECORD } from './coordinates';
+import { coordinateBundle, FACES, HOUSES, INSULA, PARSE, PRECUNEUS, RECORD } from './coordinates';
 import { fakeServer } from './fakeServer';
 import { coordinateOpErrors } from './schemas';
 
@@ -214,7 +214,10 @@ describe('the memory backend’s coordinate ops', () => {
         expect(edited).toMatchObject({ name: FACES.name, points: moved, derived_from: [FACES.key] });
         expect(edited.key).not.toBe(FACES.key);
         expect(analyses.slice(1)).toEqual(PARSE.analyses.slice(1));
-        expect((result.record as typeof RECORD).analyses[0].source_table_analysis.value).toBe(edited.key);
+        expect((result.record as typeof RECORD).coordinate_sets.map((set) => set.local_id)).toEqual([
+            edited.key,
+            HOUSES.key,
+        ]);
         const [{ inverse }] = result.ops;
         expect(coordinateOpErrors((inverse ?? []).map((op, i) => ({ ...op, client_op_id: `undo-000${i}` })))).toEqual(
             []
@@ -224,7 +227,7 @@ describe('the memory backend’s coordinate ops', () => {
             ops: (inverse ?? []).map((op, i) => ({ ...op, client_op_id: `undo-000${i}` }) as Op),
         });
         expect((undone.coordinate_revision as { analyses: CoordinateAnalysis[] }).analyses).toEqual(PARSE.analyses);
-        expect((undone.record as typeof RECORD).analyses[0].source_table_analysis.value).toBe(FACES.key);
+        expect((undone.record as typeof RECORD).coordinate_sets).toEqual(RECORD.coordinate_sets);
         expect((await server.backend.getBundle('P1')).coordinate_revision).toEqual(undone.coordinate_revision);
     });
 });

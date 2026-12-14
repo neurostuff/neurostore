@@ -2,9 +2,10 @@ import type { CoordinateOp, EditPointsPayload, Op, SetValueOp } from '../contrac
 import { acceptTarget, danglingLinks, setValue } from '../inspector/actions';
 import type { RecordIndex, SlotNode, SpanPair } from '../model/record';
 import {
-    analysisNamedBy,
+    analysesNamedBy,
     currentAnalyses,
     entitiesNaming,
+    keysListing,
     type CoordinateAnalysis,
     type CoordinatePoint,
 } from '../model/coordinates';
@@ -166,14 +167,17 @@ export function editAnalysis(stores: ReviewStores, key: string, edit: AnalysisEd
     return ops.length === 0 || session.emitBatch(ops);
 }
 
-/** Saves a slot's value; a new name of a record entity naming a coordinate analysis renames that analysis in the same batch. */
+/**
+ * Saves a slot's value; a new name of a record entity the set of one coordinate analysis lists renames that analysis in
+ * the same batch.
+ */
 export function saveSlotValue(stores: ReviewStores, slot: SlotNode, value: SetValueOp['value']) {
     const session = stores.session.getState();
     const named =
         slot.path === NAME_SLOT && typeof value.value === 'string'
-            ? analysisNamedBy(session.index.entity(slot.entity), currentAnalyses(session.bundle))
-            : undefined;
-    const analysis = shownAnalysis(session, named?.key);
+            ? analysesNamedBy(session.index, slot.entity, currentAnalyses(session.bundle))
+            : [];
+    const analysis = named.length === 1 ? shownAnalysis(session, named[0].key) : undefined;
     if (!analysis || analysis.name === value.value) return setValue(stores, slot, value);
     session.askToSend();
     const edited = slotTarget(slot.entity, slot.path);
@@ -261,10 +265,17 @@ export function mergeAnalyses(stores: ReviewStores) {
     });
 }
 
-/** What a merge would remove from the record, as a preview: the other analyses' entities and the links into them. */
+/**
+ * What a merge would remove from the record, as a preview: the entities only the other analyses' sets list, and the
+ * links into them.
+ */
 export function mergePreview(session: Pick<SessionState, 'bundle' | 'index'>, view: CoordinateView) {
     const [, ...others] = mergeSet(session, view);
-    const removed = others.flatMap((analysis) => entitiesNaming(session.index, analysis.key));
+    const merged = new Set(others.map((analysis) => analysis.key));
+    const listed = new Set(others.flatMap((analysis) => entitiesNaming(session.index, analysis.key)));
+    const removed = [...listed].filter((entity) =>
+        keysListing(session.index, entity.id).every((key) => merged.has(key))
+    );
     const gone = new Set(removed.map((entity) => entity.id));
     const dangling = removed
         .flatMap((entity) => danglingLinks(session, entity.id))

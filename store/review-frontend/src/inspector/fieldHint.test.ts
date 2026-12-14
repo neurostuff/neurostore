@@ -41,9 +41,9 @@ describe('a description in prose', () => {
             'could place in the source text. Omitted where none were, so its presence is the claim.'
         );
         expect(prose('ModelTerm', 'type')).toContain('let the cells carry the direction. Collapsed into one');
-        const source = prose('Analysis', 'source_table_analysis');
-        expect(source).toContain('parsed analysis key in neuroimaging-paper-parse. Derived from what was extracted');
-        expect(source).not.toContain('#<h>');
+        const key = prose('CoordinateSet', 'local_id');
+        expect(key).toContain('parsed analysis key in neuroimaging-paper-parse, so the key survives a re-parse');
+        expect(key).not.toContain('#<h>');
     });
 
     it('keeps a developer reference inside a clause', () => {

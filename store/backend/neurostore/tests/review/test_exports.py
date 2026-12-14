@@ -32,7 +32,7 @@ from neurostore.review.app import exports, imports, service
 from neurostore.review.core.layout import dumped, read_layout
 from neurostore.review.errors import NotFound, ReviewError
 from neurostore.study_schema_tools import expected_key as key_for
-from neurostore.study_schema_tools import schema_errors
+from neurostore.study_schema_tools import record_analysis_keys, schema_errors
 from neurostore.tests import study_schema_fixtures as fx
 from neurostore.tests.review import records
 from neurostore.tests.review.layouts import (
@@ -577,8 +577,8 @@ def test_split_and_added_analyses_export_as_the_derived_revision_beside_untouche
     assert [v["verdict"] for v in revision["verdicts"]] == ["split", "add"]
     record = json.loads((root / f"run/records/{PAPER_ID}.extraction.json").read_text())
     assert record == service.get_review(session, review_id)["record"]
-    assert [a["source_table_analysis"]["value"] for a in record["analyses"]] == [
-        a["key"] for a in revision["analyses"]
+    assert [keys for _, keys in record_analysis_keys(record)] == [
+        [a["key"]] for a in revision["analyses"]
     ]
     parse_path = f"corpus/{PAPER_ID}/parse/coordinate_parse.json"
     assert json.loads((root / parse_path).read_text()) == json.loads(
@@ -1480,8 +1480,9 @@ def test_an_export_ingested_again_carries_claims_orphans_the_rejected_and_keeps_
     assert original_claims
     assert {claim.carried_from for claim in _claims_of(base_study_id, edited)} == original_claims
     assert [
-        (orphan["key"], orphan["reason"]) for orphan in summary["skeleton"]["orphaned_claims"]
-    ] == [(b, "not_carried")]
+        (orphan["key"], orphan["class"], orphan["reason"])
+        for orphan in summary["skeleton"]["orphaned_claims"]
+    ] == [(b, "Analysis", "not_carried"), (b, "CoordinateSet", "not_carried")]
     assert (verdicts[c]["verdict"], verdicts[c]["reason"]) == ("accept", "checked")
     assert layouts.check_revision(
         CoordinateParse.model_validate(parse), CoordinateParse.model_validate(revision)

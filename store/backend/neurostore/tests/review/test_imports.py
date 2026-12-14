@@ -79,11 +79,7 @@ def positional_message(key):
 
 def with_source_key(study_id, key):
     paper, coordinate_parse, record = clean(study_id)
-    record["analyses"][0]["source_table_analysis"] = {
-        "value": key,
-        "extraction_status": "extracted",
-        "evidence": {"status": "not_found"},
-    }
+    record["coordinate_sets"][0]["local_id"] = key
     return paper, coordinate_parse, record
 
 
@@ -129,8 +125,8 @@ def is_uuid(value):
 
 
 def stable_ids(record):
-    """``{local_id: stable_id}`` of the study and its analyses, the entities these records
-    hold."""
+    """``{local_id: stable_id}`` of the study and its analyses, the entities of these records a
+    run links."""
     return {
         item["local_id"]: item.get("stable_id")
         for item in [record, *(record.get("analyses") or ())]
@@ -138,8 +134,10 @@ def stable_ids(record):
 
 
 def without_stable_ids(record):
+    """``record`` without the stable_ids of its study, analyses and coordinate sets, the
+    entities these records hold."""
     record = copy.deepcopy(record)
-    for item in [record, *(record.get("analyses") or ())]:
+    for item in [record, *(record.get("analyses") or ()), *(record.get("coordinate_sets") or ())]:
         item.pop("stable_id", None)
     return record
 
@@ -155,11 +153,9 @@ def entity_stable_ids(session, base_study):
 
 
 def with_unkeyed_analysis(record):
-    """``record`` plus a2, an analysis with no coordinate key, which ingest gives no entity."""
-    unkeyed = fx.record_analysis("a2", "unused", "Houses > Faces")
-    unkeyed["source_table_analysis"] = {
-        "extraction_status": "not_reported", "evidence": {"status": "not_applicable"},
-    }
+    """``record`` plus a2, an analysis no coordinate set lists, which ingest gives no entity."""
+    unkeyed = fx.record_analysis("a2", None, "Houses > Faces")
+    unkeyed.pop(fx.KEY)
     return {**record, "analyses": [*record["analyses"], unkeyed]}
 
 
@@ -1243,7 +1239,7 @@ def pipeline_documents(study_id, chain=0):
             {"key": added["key"], "verdict": "add", "reason": "model add"},
         ])
         revisions.append(current)
-    record["analyses"][0]["source_table_analysis"] = fx.extracted(current["analyses"][0]["key"])
+    record["coordinate_sets"][0]["local_id"] = current["analyses"][0]["key"]
     return paper, original, revisions, record
 
 
@@ -1872,7 +1868,11 @@ def test_a_runs_entities_get_the_stable_ids_of_the_study_entities_the_run_linked
     write_papers(tmp_path, "1001", paper)
     analysis_key = original["analyses"][0]["key"]
     stored = entity_stable_ids(session, base_study)
-    assert sorted(stored) == [("Analysis", json.dumps(analysis_key)), ("Study", '""')]
+    assert sorted(stored) == [
+        ("Analysis", json.dumps(analysis_key)),
+        ("CoordinateSet", json.dumps(analysis_key)),
+        ("Study", '""'),
+    ]
 
     import_run(session, tmp_path, config_id)
 
@@ -1880,6 +1880,8 @@ def test_a_runs_entities_get_the_stable_ids_of_the_study_entities_the_run_linked
     ids = stable_ids(source.record)
     assert ids["study-1"] == stored[("Study", '""')]
     assert ids["a1"] == stored[("Analysis", json.dumps(analysis_key))]
+    [coordinate_set] = source.record["coordinate_sets"]
+    assert coordinate_set["stable_id"] == stored[("CoordinateSet", json.dumps(analysis_key))]
     assert is_uuid(ids["a2"])
     assert ids["a2"] not in stored.values()
     assert without_stable_ids(source.record) == record
@@ -1900,8 +1902,10 @@ def test_a_record_no_run_stored_gets_a_new_stable_id_on_each_entity(
     source = session.scalar(sa.select(ReviewSource))
     ids = stable_ids(source.record)
     assert sorted(ids) == ["a1", "study-1"]
+    [coordinate_set] = source.record["coordinate_sets"]
+    ids[coordinate_set["local_id"]] = coordinate_set["stable_id"]
     assert all(is_uuid(value) for value in ids.values()), ids
-    assert ids["a1"] != ids["study-1"]
+    assert len(set(ids.values())) == 3
     assert count(session, StudyEntity) == 0
     assert without_stable_ids(source.record) == record
     assert source.record_sha256 == sha256_of(record)

@@ -54,28 +54,66 @@
       },
       "normalized": [
        {
-        "vocabulary": "astra contrast key",
-        "status": "mapped",
-        "mapping_tool": "fixture: ns-pond build rows (astra_records.json)",
-        "value": "working_memory_span|load:2|vs:load:0",
         "also_read": [
          "effect",
          "tasks"
-        ]
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_identity",
+        "value": "v3|group_by_condition|activation|hedtsk_n_back|active_condition|patients>controls",
+        "label": "hedtsk_n_back: (patients_schizophrenia > healthy_controls) x (load=2 > load=0)",
+        "method": "assembled from the record and its task's design"
        },
        {
-        "vocabulary": "ns-pond contrast set fit-000000000000",
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
         "status": "mapped",
-        "mapping_tool": "fixture: ns-pond build rows (astra_records.json)",
-        "value": "working_memory#1",
-        "label": "2-back > 0-back",
-        "confidence": 0.71
+        "vocabulary": "contrast_kind",
+        "value": "group_by_condition"
        },
        {
-        "vocabulary": "ns-pond contrast set orientation fit-000000000000",
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
         "status": "mapped",
-        "mapping_tool": "fixture: ns-pond build rows (astra_records.json)",
-        "value": "reversed"
+        "vocabulary": "contrast_measure",
+        "value": "activation"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_baseline_type",
+        "value": "active_condition"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_direction",
+        "value": "patients>controls"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "condition_axis",
+        "value": "load"
        }
       ]
      },
@@ -290,14 +328,6 @@
      ],
      "model_estimation": "mod_mpfc",
      "inference_settings": "inf_bonferroni",
-     "source_table_analysis": {
-      "extraction_status": "extracted",
-      "value": "analysis#7a4d19e5be6c04c8",
-      "value_source": "generated",
-      "evidence": {
-       "status": "not_found"
-      }
-     },
      "coordinate_space": {
       "extraction_status": "extracted",
       "value": "MNI",
@@ -330,14 +360,66 @@
       },
       "normalized": [
        {
-        "vocabulary": "astra contrast key",
-        "status": "mapped",
-        "mapping_tool": "fixture: ns-pond build rows (astra_records.json)",
-        "value": "working_memory_span|load:2|vs:load:0",
         "also_read": [
          "effect",
          "tasks"
-        ]
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_identity",
+        "value": "v3|group_by_condition|activation|hedtsk_n_back|active_condition|none",
+        "label": "hedtsk_n_back: (schizophrenia > bipolar_disorder) x (load=2 > load=0)",
+        "method": "assembled from the record and its task's design"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_kind",
+        "value": "group_by_condition"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_measure",
+        "value": "activation"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_baseline_type",
+        "value": "active_condition"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_direction",
+        "value": "none"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "condition_axis",
+        "value": "load"
        }
       ]
      },
@@ -550,14 +632,6 @@
      ],
      "model_estimation": "mod_mpfc",
      "inference_settings": "inf_bonferroni",
-     "source_table_analysis": {
-      "extraction_status": "extracted",
-      "value": "analysis#f0825fbd79e81831",
-      "value_source": "generated",
-      "evidence": {
-       "status": "not_found"
-      }
-     },
      "coordinate_space": {
       "extraction_status": "extracted",
       "value": "MNI",
@@ -626,7 +700,7 @@
       },
       "normalized": [
        {
-        "vocabulary": "MONDO",
+        "vocabulary": "mondo",
         "status": "mapped",
         "mapping_tool": "fixture: hand-mapped",
         "item": 0,
@@ -847,7 +921,7 @@
       },
       "normalized": [
        {
-        "vocabulary": "MONDO",
+        "vocabulary": "mondo",
         "status": "mapped",
         "mapping_tool": "fixture: hand-mapped",
         "item": 0,
@@ -1155,7 +1229,7 @@
       },
       "normalized": [
        {
-        "vocabulary": "MONDO",
+        "vocabulary": "mondo",
         "status": "absent",
         "mapping_tool": "fixture: hand-mapped",
         "item": 0
@@ -1304,7 +1378,7 @@
       },
       "normalized": [
        {
-        "vocabulary": "astra canonical task",
+        "vocabulary": "canonical_task",
         "status": "mapped",
         "mapping_tool": "fixture: ns-pond build rows (astra_records.json)",
         "value": "hedtsk_n_back",
@@ -1312,7 +1386,7 @@
         "method": "name"
        },
        {
-        "vocabulary": "astra task family",
+        "vocabulary": "task_family",
         "status": "mapped",
         "mapping_tool": "fixture: ns-pond build rows (astra_records.json)",
         "value": "working_memory_span",
@@ -1337,7 +1411,21 @@
         "value_source": "generated",
         "evidence": {
          "status": "not_found"
-        }
+        },
+        "normalized": [
+         {
+          "vocabulary": "condition_kind",
+          "status": "mapped",
+          "value": "task_state",
+          "mapping_tool": "fixture: task design by hand"
+         },
+         {
+          "vocabulary": "condition_atom",
+          "status": "mapped",
+          "value": "load:2",
+          "mapping_tool": "fixture: task design by hand"
+         }
+        ]
        },
        "condition_kind": {
         "extraction_status": "extracted",
@@ -1370,7 +1458,21 @@
         "value_source": "generated",
         "evidence": {
          "status": "not_found"
-        }
+        },
+        "normalized": [
+         {
+          "vocabulary": "condition_kind",
+          "status": "mapped",
+          "value": "task_state",
+          "mapping_tool": "fixture: task design by hand"
+         },
+         {
+          "vocabulary": "condition_atom",
+          "status": "mapped",
+          "value": "load:0",
+          "mapping_tool": "fixture: task design by hand"
+         }
+        ]
        },
        "condition_kind": {
         "extraction_status": "extracted",
@@ -1403,7 +1505,15 @@
         "value_source": "generated",
         "evidence": {
          "status": "not_found"
-        }
+        },
+        "normalized": [
+         {
+          "vocabulary": "condition_kind",
+          "status": "mapped",
+          "value": "fixation",
+          "mapping_tool": "fixture: task design by hand"
+         }
+        ]
        },
        "condition_kind": {
         "extraction_status": "extracted",
@@ -2098,7 +2208,6 @@
        "status": "not_found"
       }
      },
-     "analysis": "a_prose_1",
      "description": {
       "extraction_status": "extracted",
       "value": "mPFC ROI at MNI \u22121, 47, \u22124 for schizophrenia > control on 2-back > 0-back.",
@@ -2112,7 +2221,10 @@
       "evidence": {
        "status": "not_applicable"
       }
-     }
+     },
+     "analyses": [
+      "a_prose_1"
+     ]
     },
     {
      "local_id": "analysis#f0825fbd79e81831",
@@ -2132,7 +2244,6 @@
        "status": "not_found"
       }
      },
-     "analysis": "a_prose_2",
      "description": {
       "extraction_status": "extracted",
       "value": "mPFC ROI at MNI \u22121, 47, \u22124 for schizophrenia > BDp on 2-back > 0-back.",
@@ -2146,7 +2257,10 @@
       "evidence": {
        "status": "not_applicable"
       }
-     }
+     },
+     "analyses": [
+      "a_prose_2"
+     ]
     }
    ],
    "result_reporting": {
@@ -2222,14 +2336,66 @@
       },
       "normalized": [
        {
-        "vocabulary": "astra contrast key",
-        "status": "mapped",
-        "mapping_tool": "fixture: ns-pond build rows (astra_records.json)",
-        "value": "reward_and_value_choice|delay:immediate|vs:delay:delayed,phase:delay",
         "also_read": [
          "effect",
          "tasks"
-        ]
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_identity",
+        "value": "v3|condition_vs_condition|activation|hedtsk_monetary_incentive_delay|active_condition|none",
+        "label": "hedtsk_monetary_incentive_delay: delay=immediate > delay=delayed",
+        "method": "assembled from the record and its task's design"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_kind",
+        "value": "condition_vs_condition"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_measure",
+        "value": "activation"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_baseline_type",
+        "value": "active_condition"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_direction",
+        "value": "none"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "condition_axis",
+        "value": "delay"
        }
       ]
      },
@@ -2394,14 +2560,6 @@
      "tables": [
       "tbl1"
      ],
-     "source_table_analysis": {
-      "extraction_status": "extracted",
-      "value": "analysis#01785c51d252c0e8",
-      "value_source": "generated",
-      "evidence": {
-       "status": "not_found"
-      }
-     },
      "coordinate_space": {
       "extraction_status": "extracted",
       "value": "MNI",
@@ -2437,14 +2595,66 @@
       },
       "normalized": [
        {
-        "vocabulary": "astra contrast key",
-        "status": "mapped",
-        "mapping_tool": "fixture: ns-pond build rows (astra_records.json)",
-        "value": "reward_and_value_choice|delay:immediate|vs:delay:delayed,phase:delay",
         "also_read": [
          "effect",
          "tasks"
-        ]
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_identity",
+        "value": "v3|group_by_condition|activation|hedtsk_monetary_incentive_delay|active_condition|patients>controls",
+        "label": "hedtsk_monetary_incentive_delay: (patients_smokers > healthy_controls) x (delay=immediate > delay=delayed)",
+        "method": "assembled from the record and its task's design"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_kind",
+        "value": "group_by_condition"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_measure",
+        "value": "activation"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_baseline_type",
+        "value": "active_condition"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_direction",
+        "value": "patients>controls"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "condition_axis",
+        "value": "delay"
        }
       ]
      },
@@ -2658,14 +2868,6 @@
      "tables": [
       "tbl1"
      ],
-     "source_table_analysis": {
-      "extraction_status": "extracted",
-      "value": "analysis#6cf9b2ad2c3c4db5",
-      "value_source": "generated",
-      "evidence": {
-       "status": "not_found"
-      }
-     },
      "coordinate_space": {
       "extraction_status": "extracted",
       "value": "MNI",
@@ -2839,7 +3041,7 @@
       },
       "normalized": [
        {
-        "vocabulary": "MONDO",
+        "vocabulary": "mondo",
         "status": "unmapped",
         "mapping_tool": "fixture: hand-mapped",
         "item": 0
@@ -3126,7 +3328,7 @@
       },
       "normalized": [
        {
-        "vocabulary": "MONDO",
+        "vocabulary": "mondo",
         "status": "absent",
         "mapping_tool": "fixture: hand-mapped",
         "item": 0
@@ -3277,7 +3479,7 @@
       },
       "normalized": [
        {
-        "vocabulary": "astra canonical task",
+        "vocabulary": "canonical_task",
         "status": "mapped",
         "mapping_tool": "fixture: ns-pond build rows (astra_records.json)",
         "value": "hedtsk_monetary_incentive_delay",
@@ -3285,7 +3487,7 @@
         "method": "name"
        },
        {
-        "vocabulary": "astra task family",
+        "vocabulary": "task_family",
         "status": "mapped",
         "mapping_tool": "fixture: ns-pond build rows (astra_records.json)",
         "value": "reward_and_value_choice",
@@ -3310,7 +3512,21 @@
         "value_source": "generated",
         "evidence": {
          "status": "not_found"
-        }
+        },
+        "normalized": [
+         {
+          "vocabulary": "condition_kind",
+          "status": "mapped",
+          "value": "task_state",
+          "mapping_tool": "fixture: task design by hand"
+         },
+         {
+          "vocabulary": "condition_atom",
+          "status": "mapped",
+          "value": "delay:immediate",
+          "mapping_tool": "fixture: task design by hand"
+         }
+        ]
        },
        "stimulus_content": {
         "extraction_status": "extracted",
@@ -3347,7 +3563,21 @@
         "value_source": "generated",
         "evidence": {
          "status": "not_found"
-        }
+        },
+        "normalized": [
+         {
+          "vocabulary": "condition_kind",
+          "status": "mapped",
+          "value": "task_state",
+          "mapping_tool": "fixture: task design by hand"
+         },
+         {
+          "vocabulary": "condition_atom",
+          "status": "mapped",
+          "value": "delay:delayed",
+          "mapping_tool": "fixture: task design by hand"
+         }
+        ]
        },
        "stimulus_content": {
         "extraction_status": "extracted",
@@ -4243,7 +4473,6 @@
        "status": "not_found"
       }
      },
-     "analysis": "a_tbl0005_1",
      "description": {
       "extraction_status": "extracted",
       "value": "Cluster peaks for the overall immediate\u2013delayed contrast.",
@@ -4257,7 +4486,10 @@
       "evidence": {
        "status": "not_applicable"
       }
-     }
+     },
+     "analyses": [
+      "a_tbl0005_1"
+     ]
     },
     {
      "local_id": "analysis#6cf9b2ad2c3c4db5",
@@ -4277,7 +4509,6 @@
        "status": "not_found"
       }
      },
-     "analysis": "a_tbl0005_2",
      "description": {
       "extraction_status": "extracted",
       "value": "Cluster peaks for smokers > nonsmokers on the immediate\u2013delayed contrast.",
@@ -4291,7 +4522,10 @@
       "evidence": {
        "status": "not_applicable"
       }
-     }
+     },
+     "analyses": [
+      "a_tbl0005_2"
+     ]
     }
    ],
    "tables": [
@@ -4454,14 +4688,66 @@
       },
       "normalized": [
        {
-        "vocabulary": "astra contrast key",
-        "status": "mapped",
-        "mapping_tool": "fixture: ns-pond build rows (astra_records.json)",
-        "value": "working_memory_span|concreteness:abstract|control_state",
         "also_read": [
          "effect",
          "tasks"
-        ]
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_identity",
+        "value": "v3|condition_vs_condition|activation|tct_self_ordered_search|low_level_control|none",
+        "label": "tct_self_ordered_search: concreteness=abstract > low_level_control",
+        "method": "assembled from the record and its task's design"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_kind",
+        "value": "condition_vs_condition"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_measure",
+        "value": "activation"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_baseline_type",
+        "value": "low_level_control"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_direction",
+        "value": "none"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "condition_axis",
+        "value": "concreteness"
        }
       ]
      },
@@ -4614,14 +4900,6 @@
      "tables": [
       "tbl3"
      ],
-     "source_table_analysis": {
-      "extraction_status": "extracted",
-      "value": "analysis#87f036e3dda37641",
-      "value_source": "generated",
-      "evidence": {
-       "status": "not_found"
-      }
-     },
      "coordinate_space": {
       "extraction_status": "extracted",
       "value": "Talairach",
@@ -4660,14 +4938,66 @@
       },
       "normalized": [
        {
-        "vocabulary": "astra contrast key",
-        "status": "mapped",
-        "mapping_tool": "fixture: ns-pond build rows (astra_records.json)",
-        "value": "working_memory_span|concreteness:abstract|control_state",
         "also_read": [
          "effect",
          "tasks"
-        ]
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_identity",
+        "value": "v3|condition_vs_condition|activation|tct_self_ordered_search|active_condition|none",
+        "label": "tct_self_ordered_search: task > concreteness=abstract",
+        "method": "assembled from the record and its task's design"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_kind",
+        "value": "condition_vs_condition"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_measure",
+        "value": "activation"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_baseline_type",
+        "value": "active_condition"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "contrast_direction",
+        "value": "none"
+       },
+       {
+        "also_read": [
+         "effect",
+         "tasks"
+        ],
+        "mapping_tool": "ingestion_workflow.normalization.contrasts",
+        "status": "mapped",
+        "vocabulary": "condition_axis",
+        "value": "concreteness"
        }
       ]
      },
@@ -4820,14 +5150,6 @@
      "tables": [
       "tbl3"
      ],
-     "source_table_analysis": {
-      "extraction_status": "extracted",
-      "value": "analysis#87f036e3dda37641",
-      "value_source": "generated",
-      "evidence": {
-       "status": "not_found"
-      }
-     },
      "coordinate_space": {
       "extraction_status": "extracted",
       "value": "Talairach",
@@ -5158,7 +5480,7 @@
       },
       "normalized": [
        {
-        "vocabulary": "MONDO",
+        "vocabulary": "mondo",
         "status": "unmapped",
         "mapping_tool": "fixture: hand-mapped",
         "item": 0
@@ -5297,7 +5619,7 @@
       },
       "normalized": [
        {
-        "vocabulary": "astra canonical task",
+        "vocabulary": "canonical_task",
         "status": "mapped",
         "mapping_tool": "fixture: ns-pond build rows (astra_records.json)",
         "value": "tct_self_ordered_search",
@@ -5305,7 +5627,7 @@
         "method": "name"
        },
        {
-        "vocabulary": "astra task family",
+        "vocabulary": "task_family",
         "status": "mapped",
         "mapping_tool": "fixture: ns-pond build rows (astra_records.json)",
         "value": "working_memory_span",
@@ -5330,7 +5652,21 @@
         "value_source": "generated",
         "evidence": {
          "status": "not_found"
-        }
+        },
+        "normalized": [
+         {
+          "vocabulary": "condition_kind",
+          "status": "mapped",
+          "value": "task_state",
+          "mapping_tool": "fixture: task design by hand"
+         },
+         {
+          "vocabulary": "condition_atom",
+          "status": "mapped",
+          "value": "concreteness:abstract",
+          "mapping_tool": "fixture: task design by hand"
+         }
+        ]
        },
        "condition_kind": {
         "extraction_status": "extracted",
@@ -5363,7 +5699,15 @@
         "value_source": "generated",
         "evidence": {
          "status": "not_found"
-        }
+        },
+        "normalized": [
+         {
+          "vocabulary": "condition_kind",
+          "status": "mapped",
+          "value": "control_state",
+          "mapping_tool": "fixture: task design by hand"
+         }
+        ]
        },
        "condition_kind": {
         "extraction_status": "extracted",
@@ -5396,7 +5740,15 @@
         "value_source": "generated",
         "evidence": {
          "status": "not_found"
-        }
+        },
+        "normalized": [
+         {
+          "vocabulary": "condition_kind",
+          "status": "mapped",
+          "value": "fixation",
+          "mapping_tool": "fixture: task design by hand"
+         }
+        ]
        },
        "condition_kind": {
         "extraction_status": "extracted",
@@ -6352,7 +6704,6 @@
        "status": "not_found"
       }
      },
-     "analysis": "a_t3_1",
      "description": {
       "extraction_status": "extracted",
       "value": "Table 3 combines positive and negative SWM-relative-to-vigilance clusters. Both directional analyses retain source_table_analysis t3#1; the singular analysis pointer here identifies the positive subset.",
@@ -6366,7 +6717,11 @@
       "evidence": {
        "status": "not_applicable"
       }
-     }
+     },
+     "analyses": [
+      "a_t3_1",
+      "a_t3_1_2"
+     ]
     }
    ],
    "tables": [

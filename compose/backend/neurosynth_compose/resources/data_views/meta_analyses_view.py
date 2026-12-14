@@ -12,6 +12,7 @@ from connexion import request
 from marshmallow.exceptions import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload, load_only, selectinload
+from webargs import fields
 
 from neurosynth_compose.asgi_requests import parse_request_data, raise_http_error
 from neurosynth_compose.database import commit_session, db
@@ -655,6 +656,18 @@ class MetaAnalysisResultsView(ObjectView, ListView):
         "studyset_snapshot_id": "SnapshotStudysetsView",
         "annotation_snapshot_id": "SnapshotAnnotationsView",
     }
+
+    def __init__(self):
+        super().__init__()
+        self._user_args["meta_analysis_id"] = fields.String(load_default=None)
+
+    def apply_filters(self, query, args):
+        query = super().apply_filters(query, args)
+        if args.get("meta_analysis_id"):
+            query = query.where(
+                MetaAnalysisResult.meta_analysis_id == args["meta_analysis_id"]
+            )
+        return query
 
     def load_query(self, args=None):
         return select(MetaAnalysisResult).options(
