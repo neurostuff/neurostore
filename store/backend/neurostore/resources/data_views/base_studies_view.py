@@ -59,8 +59,8 @@ from neurostore.review.app.service import review_source_count
 from neurostore.schemas.data import (
     ArticleIdentifiersSchema,
     BaseDataSchema,
-    StringOrNested,
     StudySchema,
+    VisibleVersions,
 )
 
 logger = logging.getLogger(__name__)
@@ -76,7 +76,7 @@ class BaseStudyBulkPostResponseSchema(BaseDataSchema, ArticleIdentifiersSchema):
     authors = marshmallow_fields.String(allow_none=True)
     year = marshmallow_fields.Integer(allow_none=True)
     level = marshmallow_fields.String(allow_none=True)
-    versions = StringOrNested(StudySchema, many=True)
+    versions = VisibleVersions(StudySchema, many=True)
 
 
 # The fields text search matches, with their boosts: a title match counts
@@ -230,7 +230,7 @@ class BaseStudiesView(ObjectView, ListView):
 
         return q.options(
             selectinload(BaseStudy.versions)
-            .load_only(Study.id)
+            .load_only(Study.id, Study.public, Study.user_id)
             .options(raiseload("*", sql_only=True)),
             joinedload(BaseStudy.user)
             .load_only(User.name, User.external_id)

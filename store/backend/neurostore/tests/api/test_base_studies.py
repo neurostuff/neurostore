@@ -2899,3 +2899,46 @@ def test_metadata_requests_throttle_pubmed_by_key_presence(app, monkeypatch):
     )
 
     assert fake_clock.sleeps == pytest.approx([0.11, (1.0 / 3.0) + 0.01])
+
+
+async def test_a_private_version_is_listed_only_to_its_owner_and_admins(
+    auth_clients, admin_client, app, session
+):
+    # The study_schema ingester keeps a re-uploaded paper's earlier version as a private
+    # history Study beside the current one (Ven4wvfVTpYi on neurostore.org). Listed to
+    # everyone, it tied the current one's updated_at and Compose showed it by default.
+    from neurostore.tests.request_utils import AsyncClient
+
+    owner, other = auth_clients[0:2]
+    owner_user = User.query.filter_by(external_id=owner.username).first()
+    base = BaseStudy(name="A re-uploaded paper", level="group")
+    current = Study(name="A re-uploaded paper", base_study=base, source="study_schema")
+    history = Study(
+        name="A re-uploaded paper",
+        base_study=base,
+        source="study_schema:superseded",
+        public=False,
+        user=owner_user,
+    )
+    session.add_all([base, current, history])
+    session.commit()
+
+    anonymous = AsyncClient(token=None, asgi_app=app.asgi_app)
+    everyone, all_of_them = {current.id}, {current.id, history.id}
+    try:
+        # The admin asks first: their response must not become the one others are served.
+        for client, expected in [
+            (admin_client, all_of_them),
+            (anonymous, everyone),
+            (other, everyone),
+            (owner, all_of_them),
+        ]:
+            for query in ("", "?info=true", "?nested=true"):
+                resp = await client.get(f"/api/base-studies/{base.id}{query}")
+                assert resp.status_code == 200
+                listed = {
+                    v if isinstance(v, str) else v["id"] for v in resp.json()["versions"]
+                }
+                assert listed == expected, (client.username, query)
+    finally:
+        await anonymous.aclose()
