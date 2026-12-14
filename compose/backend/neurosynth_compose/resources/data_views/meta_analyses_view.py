@@ -667,7 +667,7 @@ class MetaAnalysisResultsView(ObjectView, ListView):
             query = query.where(
                 MetaAnalysisResult.meta_analysis_id == args["meta_analysis_id"]
             )
-        return query
+        return _listed_results(query, MetaAnalysisResult.meta_analysis_id)
 
     def load_query(self, args=None):
         return select(MetaAnalysisResult).options(
@@ -679,10 +679,6 @@ class MetaAnalysisResultsView(ObjectView, ListView):
 
     def serialize_records(self, records, args):
         return MetaAnalysisResultSchema(many=True).dump(records)
-
-    def apply_filters(self, query, args):
-        query = super().apply_filters(query, args)
-        return _listed_results(query, MetaAnalysisResult.meta_analysis_id)
 
     def post(self):
         try:
