@@ -166,6 +166,18 @@ async def test_a_read_calls_its_operation_with_the_arguments(anonymous_server, a
     assert "authorization" not in request.headers
 
 
+async def test_meta_analysis_results_are_listed_for_one_meta_analysis(anonymous_server, apis):
+    listed = await tools(anonymous_server)
+    schema = listed["list_meta_analysis_results"].input_schema
+    assert "meta_analysis_id" in schema["properties"]
+    async with Client(anonymous_server) as client:
+        await client.call_tool("list_meta_analysis_results", {"meta_analysis_id": "QVatzHEjJkG7"})
+    (request,) = apis.requests
+    assert request.url.host == "compose.neurosynth.org"
+    assert request.url.path == "/api/meta-analysis-results"
+    assert request.url.params["meta_analysis_id"] == "QVatzHEjJkG7"
+
+
 async def test_a_result_is_sent_once(anonymous_server):
     async with Client(anonymous_server) as client:
         result = await client.call_tool("search_studies", {})
