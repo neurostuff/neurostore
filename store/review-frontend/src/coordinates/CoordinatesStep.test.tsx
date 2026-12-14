@@ -584,12 +584,14 @@ describe('after a coordinate result', () => {
             points: [{ coordinates: [1, 1, 1] as [number, number, number] }],
         };
         const record = {
-            analyses: [
-                ...RECORD.analyses,
-                { local_id: 'rv_0123456789ab', name: ev('Faces > Objects'), source_table_analysis: ev(added.key) },
-            ],
+            analyses: [...RECORD.analyses, { local_id: 'rv_0123456789ab', name: ev('Faces > Objects') }],
+            coordinate_sets: [...RECORD.coordinate_sets, { local_id: added.key, analyses: ['rv_0123456789ab'] }],
         };
-        const entities = [...ENTITIES, row('rv_0123456789ab', 'Analysis', 'analyses')];
+        const entities = [
+            ...ENTITIES,
+            row('rv_0123456789ab', 'Analysis', 'analyses'),
+            row(added.key, 'CoordinateSet', 'coordinate_sets'),
+        ];
         act(() =>
             session().confirm(
                 coordinateResult(sent, [FACES, HOUSES, LOCALIZER, SCRAMBLED, added], { record, entities }),
@@ -616,13 +618,16 @@ describe('after a coordinate result', () => {
             derived_from: [FACES.key, HOUSES.key],
             points: [PRECUNEUS, INSULA, CUNEUS],
         };
-        const record = { analyses: [{ ...RECORD.analyses[0], source_table_analysis: ev(merged.key) }] };
+        const record = {
+            analyses: [RECORD.analyses[0]],
+            coordinate_sets: [{ ...RECORD.coordinate_sets[0], local_id: merged.key }],
+        };
         const after = { references: [{ entity: 'ana_faces', path: 'mirror_of', target_entity: 'ana_houses' }] };
         act(() =>
             session().confirm(
                 coordinateResult(sent, [merged, LOCALIZER, SCRAMBLED], {
                     record,
-                    entities: ENTITIES.slice(0, 2),
+                    entities: [...ENTITIES.slice(0, 2), row(merged.key, 'CoordinateSet', 'coordinate_sets')],
                     after,
                 }),
                 sent

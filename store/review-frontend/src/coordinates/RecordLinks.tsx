@@ -1,5 +1,5 @@
 import { Button, Typography } from '@mui/material';
-import { analysisNamedBy, currentAnalyses, entitiesNaming, type CoordinateAnalysis } from '../model/coordinates';
+import { analysesNamedBy, currentAnalyses, entitiesNaming, type CoordinateAnalysis } from '../model/coordinates';
 import type { EntityNode } from '../model/record';
 import { useSession, useView } from '../store/context';
 import { Hint } from '../review/Hint';
@@ -60,29 +60,24 @@ export function NamedBy({ analysis }: { analysis: CoordinateAnalysis }) {
     );
 }
 
-/** The coordinate analysis a record entity names, as a link that opens it on the Coordinates step. */
+/** The coordinate analyses whose sets list a record entity, each a link that opens it on the Coordinates step. */
 export function CoordinatesOf({ entity }: { entity: EntityNode }) {
-    const analysis = useSession((s) => analysisNamedBy(entity, currentAnalyses(s.bundle)));
+    const index = useSession((s) => s.index);
+    const analyses = useSession((s) => currentAnalyses(s.bundle));
     const setStep = useView((s) => s.setStep);
     const focusAnalysis = useView((s) => s.focusAnalysis);
     return (
         <LinkRow
             heading="Coordinates"
-            links={
-                analysis
-                    ? [
-                          {
-                              key: analysis.key,
-                              label: `open the coordinates of ${analysis.name}`,
-                              text: `${analysis.name} · ${pointCount(analysis.points?.length ?? 0)}`,
-                              open: () => {
-                                  setStep('coordinates');
-                                  focusAnalysis(analysis.key);
-                              },
-                          },
-                      ]
-                    : []
-            }
+            links={analysesNamedBy(index, entity.id, analyses).map((analysis) => ({
+                key: analysis.key,
+                label: `open the coordinates of ${analysis.name}`,
+                text: `${analysis.name} · ${pointCount(analysis.points?.length ?? 0)}`,
+                open: () => {
+                    setStep('coordinates');
+                    focusAnalysis(analysis.key);
+                },
+            }))}
         />
     );
 }

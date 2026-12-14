@@ -405,7 +405,7 @@ export const CARD_TEMPLATES: Record<string, CardTemplate> = {
         ],
         rows: ['description'],
         links: [
-            { label: 'analysis', slot: 'analysis' },
+            { label: 'analyses', slot: 'analyses' },
             { label: 'regions', slot: 'regions' },
         ],
     },
@@ -476,7 +476,6 @@ export const CARD_TEMPLATES: Record<string, CardTemplate> = {
             { slot: 'details.explanation', label: 'Explanation' },
             { slot: 'details.structured_details', label: 'Details' },
             { slot: 'details.reason_first_class_type_not_used', label: 'Why other' },
-            'source_table_analysis',
             { slot: 'model_representation_notes', label: 'Model notes' },
         ],
         links: [

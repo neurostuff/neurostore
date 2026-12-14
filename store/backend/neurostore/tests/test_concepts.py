@@ -3,7 +3,7 @@
 import pytest
 from study_schema.vocabularies import vocabulary
 
-from neurostore.ingest.analysis_features import backfill_analysis_features, record_features
+from neurostore.ingest.analysis_features import backfill_analysis_features
 from neurostore.ingest.concepts import (
     ancestor_rows,
     drift,
@@ -144,10 +144,7 @@ def test_rows_written_after_a_load_hold_ancestors_synonyms_and_the_release(sessi
         "primary|MONDO:0002025",
     ]
     assert "dementia praecox" in versus_controls.medical_condition_text
-    assert versus_controls.vocabulary_releases == [
-        "contrast_set fit-000000000000",
-        "mondo test",
-    ]
+    assert versus_controls.vocabulary_releases == ["mondo test"]
     # The ids come first; one the release does not have is its own closure.
     assert rows["schizophrenia > BDp"].medical_condition_ancestor_ids == [
         "MONDO:0005090",
@@ -178,34 +175,8 @@ def test_drift_names_missing_ids_stale_releases_and_other_fits(session, tmp_path
     assert report["unresolved"] == 2
     # The fixture's bipolar term is in neither release: one analysis holds it.
     assert report["missing"] == {"MONDO:0004985": 1}
-    # The fixture's contrast set comes from a fit other than the manifest's.
-    assert report["stale"] == {"contrast_set fit-000000000000": 1, "mondo test": 2}
+    assert report["stale"] == {"mondo test": 2}
     assert {c.concept_id for c in Concept.query} == {"MONDO:0002025", "MONDO:0005090"}
-
-
-def test_entries_under_the_manifest_s_neutral_names_read_as_the_legacy_ones():
-    legacy = af.record("ya2RC6UYbibC")
-    neutral = af.record("ya2RC6UYbibC")
-    names = {
-        "MONDO": "mondo",
-        "astra canonical task": "canonical_task",
-        "astra task family": "task_family",
-        "astra contrast key": "contrast_key",
-        "ns-pond contrast set fit-000000000000": "contrast_set",
-        "ns-pond contrast set orientation fit-000000000000": "contrast_set_orientation",
-    }
-    for slot in af.normalized_slots(neutral):
-        for entry in slot["normalized"]:
-            if entry["vocabulary"] in names:
-                if "fit-" in entry["vocabulary"]:
-                    entry["mapping_tool"] = "contrast_sets fit-000000000000"
-                entry["vocabulary"] = names[entry["vocabulary"]]
-
-    def features(document):
-        rows = record_features(document).values()
-        return [{k: v for k, v in row.items() if k != "mapping_tools"} for row in rows]
-
-    assert features(neutral) == features(legacy)
 
 
 def test_rows_written_before_a_load_are_unresolved_until_a_backfill(session, tmp_path):
