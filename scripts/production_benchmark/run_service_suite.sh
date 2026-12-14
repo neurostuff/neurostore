@@ -99,7 +99,7 @@ case "$SERVICE" in
   store)
     SERVICE_DIR="${TARGET_REPO_ROOT}/store"
     DB_CONTAINER="store-pgsql17"
-    BUCKET="neurostore-backup"
+    BACKUPS="store"
     APP_ENV_VALUE="docker_test"
     TEST_DATABASE="store_test_db"
     BENCH_MODULE="neurostore.production_benchmark"
@@ -114,7 +114,7 @@ case "$SERVICE" in
   compose)
     SERVICE_DIR="${TARGET_REPO_ROOT}/compose"
     DB_CONTAINER="compose-pgsql17"
-    BUCKET="neurosynth-backup"
+    BACKUPS="compose"
     APP_ENV_VALUE="docker_test"
     TEST_DATABASE="compose_test_db"
     BENCH_MODULE="neurosynth_compose.production_benchmark"
@@ -298,7 +298,7 @@ RESTORE_CMD=(
 if [ -n "${DUMP_PATH}" ]; then
   RESTORE_CMD+=(--dump-path "${DUMP_PATH}")
 else
-  RESTORE_CMD+=(--bucket "${BUCKET}")
+  RESTORE_CMD+=(--backups "${BACKUPS}")
 fi
 
 if [ -z "${DUMP_PATH}" ] && [ -n "${PRODUCTION_BENCHMARK_DUMP_CACHE_DIR:-}" ]; then

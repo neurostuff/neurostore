@@ -21,7 +21,7 @@ const DEVELOPER_CLAUSES: [RegExp, (found: string, first: string) => string][] = 
     [/(?:,| --) and [^.\n]*? in [\w-]+\.md(?: §[\d.]*\d)?(?=\.)/g, drop],
     [/\s*\(`?[\w-]+\.md`?(?: §[\d.]*\d)?\)/g, drop],
     [/\s*\(§[\d.]*\d\)/g, drop],
-    [/[,:] `analysis#<h>`(?:, the same key `[^`]+` names)?, where `h` hashes [^.]*?\bpoints\b(?=[,.])/g, drop],
+    [/[,:] `analysis#<h>`, where `h` hashes [^.]*?\bpoints\b(?=[,.])/g, drop],
     [/\bSet by `[^`]+` and (\w)/g, (_, first) => first.toUpperCase()],
 ];
 

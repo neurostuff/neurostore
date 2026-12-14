@@ -1,0 +1,1 @@
+0 0 * * * /bin/bash -lc 'source /home/backup-cron-env.sh && /home/backup.sh' >> /var/log/pg_dump.log 2>&1

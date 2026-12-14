@@ -14,7 +14,7 @@ const record = {
         { local_id: 'a_2', name: ev('Mirror') },
         { local_id: 'a_3', name: ev('Other'), effect: { terms: [{ local_id: 't_3', interaction_with: ['t_1'] }] } },
     ],
-    coordinate_sets: [{ local_id: 'cs_1', analysis: 'a_1' }],
+    coordinate_sets: [{ local_id: 'cs_1', analyses: ['a_1'] }],
     assessments: [{ local_id: 'asm_1', name: ev('Anxiety') }],
 };
 
@@ -101,7 +101,7 @@ describe('dangling links', () => {
         const s = state();
         expect(danglingLinks(s, 'a_1').map(({ entity, slot, target }) => [entity.id, slot.path, target])).toEqual([
             ['t_3', 'interaction_with', 't_1'],
-            ['cs_1', 'analysis', 'Main effect'],
+            ['cs_1', 'analyses', 'Main effect'],
         ]);
     });
 

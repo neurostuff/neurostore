@@ -12,6 +12,7 @@ from connexion import request
 from marshmallow.exceptions import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload, load_only, selectinload
+from webargs import fields
 
 from neurosynth_compose.asgi_requests import parse_request_data, raise_http_error
 from neurosynth_compose.database import commit_session, db
@@ -35,7 +36,11 @@ from neurosynth_compose.models.analysis import (
     Tag,
 )
 from neurosynth_compose.models.auth import User
-from neurosynth_compose.resources.common import get_current_user, make_json_response
+from neurosynth_compose.resources.common import (
+    get_current_user,
+    is_user_admin,
+    make_json_response,
+)
 from neurosynth_compose.resources.data_views.common import (
     _MISSING,
     _serialize_base_record,
@@ -56,7 +61,12 @@ from neurosynth_compose.resources.tasks import (
     create_or_update_neurostore_analysis,
     file_upload_neurovault,
 )
-from neurosynth_compose.resources.view_core import ListView, ObjectView, view_maker
+from neurosynth_compose.resources.view_core import (
+    ListView,
+    ObjectView,
+    listed_clauses,
+    view_maker,
+)
 
 # Imported for dynamic resolution by `view_maker` on *View classes.
 from neurosynth_compose.schemas import MetaAnalysisResultSchema  # noqa: F401
@@ -66,7 +76,7 @@ from neurosynth_compose.schemas import NeurostoreStudySchema  # noqa: F401
 from neurosynth_compose.schemas import NeurostoreStudysetSchema  # noqa: F401
 from neurosynth_compose.schemas import NeurovaultCollectionSchema  # noqa: F401
 from neurosynth_compose.schemas import NeurovaultFileSchema  # noqa: F401
-from neurosynth_compose.schemas.analysis import get_ns_base
+from neurosynth_compose.schemas.analysis import NV_BASE, get_ns_base
 
 
 class _PreloadedFile:
@@ -465,6 +475,30 @@ def serialize_meta_analyses(records, *, nested: bool, settings):
     ]
 
 
+def _listed_meta_analysis_ids():
+    """Ids of the meta-analyses a list shows the current user, or None for all of them."""
+    clauses = listed_clauses(MetaAnalysis)
+    if not clauses:
+        return None
+    return select(MetaAnalysis.id).where(*clauses)
+
+
+def _listed_results(query, result_meta_analysis_id):
+    """Keep a list of results to those of listed meta-analyses.
+
+    A result carries its meta-analysis's NeuroVault link, which for an unlisted
+    meta-analysis is the only key to its maps, so the lists of results, collections and
+    files are as unlisted as the meta-analysis. A result with no meta-analysis has
+    nothing to be unlisted by.
+    """
+    listed = _listed_meta_analysis_ids()
+    if listed is None:
+        return query
+    return query.where(
+        result_meta_analysis_id.is_(None) | result_meta_analysis_id.in_(listed)
+    )
+
+
 def serialize_meta_analysis_result(record):
     return MetaAnalysisResultSchema().dump(record)
 
@@ -622,6 +656,18 @@ class MetaAnalysisResultsView(ObjectView, ListView):
         "studyset_snapshot_id": "SnapshotStudysetsView",
         "annotation_snapshot_id": "SnapshotAnnotationsView",
     }
+
+    def __init__(self):
+        super().__init__()
+        self._user_args["meta_analysis_id"] = fields.String(load_default=None)
+
+    def apply_filters(self, query, args):
+        query = super().apply_filters(query, args)
+        if args.get("meta_analysis_id"):
+            query = query.where(
+                MetaAnalysisResult.meta_analysis_id == args["meta_analysis_id"]
+            )
+        return _listed_results(query, MetaAnalysisResult.meta_analysis_id)
 
     def load_query(self, args=None):
         return select(MetaAnalysisResult).options(
@@ -1066,14 +1112,172 @@ class MetaAnalysisResultsView(ObjectView, ListView):
         return make_json_response(serialize_meta_analysis_result(result))
 
 
+def _upload_key_meta_analysis_id():
+    """The meta-analysis an upload key is bound to, or None for a user's own token."""
+    try:
+        token_info = connexion.context.request.context.get("token_info") or {}
+    except Exception:  # noqa: BLE001 - outside a request there is no upload key
+        return None
+    return token_info.get("meta_analysis_id")
+
+
+def _ensure_can_write_neurovault_collection(collection, user):
+    """Refuse a change to a NeuroVault collection, or to its files, unless it is the
+    caller's.
+
+    NeurovaultCollection and NeurovaultFile have no owner of their own: they belong to
+    the meta-analysis of the result the collection holds. Every collection is made under
+    Compose's one NeuroVault account, so an unlisted collection's private token is the
+    only key to its maps, and a file in it is served with that token. Whoever may attach
+    a file to a collection, or move one into it, would get the token back.
+    """
+    if collection is None:
+        return
+    result = collection.result
+    meta_analysis = result.meta_analysis if result is not None else None
+    if meta_analysis is None:
+        # Nothing owns it. A private one is reachable only through its meta-analysis, so
+        # an orphaned private collection is left to admins.
+        if collection.private_token and not is_user_admin(user):
+            raise_http_error(
+                403, "Only an admin can change this NeuroVault collection."
+            )
+        return
+    upload_meta_id = _upload_key_meta_analysis_id()
+    if upload_meta_id is not None and upload_meta_id != meta_analysis.id:
+        raise_http_error(401, "Upload key does not match the target meta-analysis.")
+    if user is None:
+        raise_http_error(401, "user authentication required")
+    if meta_analysis.user_id == user.external_id or is_user_admin(user):
+        return
+    raise_http_error(
+        403,
+        (
+            "You do not have permission to modify this NeuroVault record. "
+            "You must own its meta-analysis or be an admin."
+        ),
+    )
+
+
+def _collection_by_neurovault_id(collection_id):
+    try:
+        collection_id = int(collection_id)
+    except (TypeError, ValueError):
+        return None
+    return db.session.execute(
+        select(NeurovaultCollection).where(
+            NeurovaultCollection.collection_id == collection_id
+        )
+    ).scalar_one_or_none()
+
+
+def _existing_record(model, data, id, record):
+    if record is not None:
+        return record
+    record_id = id or (data.get("id") if isinstance(data, dict) else data)
+    return db.session.get(model, record_id) if record_id else None
+
+
+def _without_orphaned_private_collections(query):
+    """A private collection with no meta-analysis has nothing to be listed by."""
+    return query.where(
+        MetaAnalysisResult.meta_analysis_id.isnot(None)
+        | NeurovaultCollection.private_token.is_(None)
+    )
+
+
 @view_maker
 class NeurovaultCollectionsView(ObjectView, ListView):
     _nested = {"files": "NeurovaultFilesView"}
 
+    @classmethod
+    def update_or_create(cls, data, id=None, *, user=None, record=None, **kwargs):
+        caller = user or get_current_user()
+        _ensure_can_write_neurovault_collection(
+            _existing_record(NeurovaultCollection, data, id, record), caller
+        )
+        return super().update_or_create(data, id, user=user, record=record, **kwargs)
+
+    def apply_filters(self, query, args):
+        query = super().apply_filters(query, args)
+        if _listed_meta_analysis_ids() is None:
+            return query
+        return _without_orphaned_private_collections(
+            _listed_results(
+                query.outerjoin(
+                    MetaAnalysisResult,
+                    MetaAnalysisResult.id == NeurovaultCollection.result_id,
+                ),
+                MetaAnalysisResult.meta_analysis_id,
+            )
+        )
+
 
 @view_maker
 class NeurovaultFilesView(ObjectView, ListView):
-    pass
+    @classmethod
+    def update_or_create(cls, data, id=None, *, user=None, record=None, **kwargs):
+        # Check both the collection a file is in and the one it is being put in, before
+        # anything is saved: the response would carry the target's private token.
+        caller = user or get_current_user()
+        existing = _existing_record(NeurovaultFile, data, id, record)
+        if existing is not None:
+            _ensure_can_write_neurovault_collection(
+                existing.neurovault_collection, caller
+            )
+        target_id = data.get("collection_id") if isinstance(data, dict) else None
+        if target_id is not None:
+            target = _collection_by_neurovault_id(target_id)
+            if existing is None or target is not existing.neurovault_collection:
+                _ensure_can_write_neurovault_collection(target, caller)
+        return super().update_or_create(data, id, user=user, record=record, **kwargs)
+
+    def apply_filters(self, query, args):
+        query = super().apply_filters(query, args)
+        if _listed_meta_analysis_ids() is None:
+            return query
+        return _without_orphaned_private_collections(
+            _listed_results(
+                query.outerjoin(
+                    NeurovaultCollection,
+                    NeurovaultCollection.collection_id == NeurovaultFile.collection_id,
+                ).outerjoin(
+                    MetaAnalysisResult,
+                    MetaAnalysisResult.id == NeurovaultCollection.result_id,
+                ),
+                MetaAnalysisResult.meta_analysis_id,
+            )
+        )
+
+    def _with_private_links(self, files):
+        """An unlisted collection's images are served at /images/<token>-<image id>."""
+        ids = {f.get("collection_id") for f in files if f.get("collection_id")}
+        if not ids:
+            return files
+        tokens = dict(
+            db.session.execute(
+                select(
+                    NeurovaultCollection.collection_id,
+                    NeurovaultCollection.private_token,
+                ).where(
+                    NeurovaultCollection.collection_id.in_([int(i) for i in ids]),
+                    NeurovaultCollection.private_token.isnot(None),
+                )
+            ).all()
+        )
+        for file in files:
+            token = tokens.get(int(file["collection_id"])) if file.get("collection_id") else None
+            if token and file.get("image_id"):
+                file["url"] = "/".join(
+                    [NV_BASE, "images", f"{token}-{file['image_id']}"]
+                )
+        return files
+
+    def serialize_record(self, record, args):
+        return self._with_private_links([super().serialize_record(record, args)])[0]
+
+    def serialize_records(self, records, args):
+        return self._with_private_links(super().serialize_records(records, args))
 
 
 @view_maker

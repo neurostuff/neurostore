@@ -33,7 +33,7 @@ from neurostore.review.core import entities
 from neurostore.review.core.bundle import validator
 from neurostore.review.core.ops import OPS_SCHEMA
 from neurostore.review.errors import Conflict
-from neurostore.study_schema_tools import sha256_of
+from neurostore.study_schema_tools import record_analysis_keys, sha256_of
 from neurostore.tests import study_schema_fixtures as fx
 from neurostore.tests.request_utils import AsyncClient
 from neurostore.tests.review import records
@@ -530,9 +530,11 @@ async def test_the_source_list_gives_each_source_its_judgeable_total(clients, se
                 "local_id": "a_1",
                 "name": fx.extracted("one"),
                 "definition": fx.extracted("def"),
-                "source_table_analysis": fx.extracted("t1"),
                 "measure": None,
             }
+        ],
+        "coordinate_sets": [
+            {"local_id": "t1", "role": fx.extracted("result"), "analyses": ["a_1"]}
         ],
     }
     full = add_source(session, label="Judged paper", record=record)
@@ -711,7 +713,7 @@ async def test_the_bundle_entities_index_the_review_record(clients, source):
 
 async def test_the_bundle_hidden_set_is_computed_from_the_review_record(clients, session):
     record = records.golden()
-    del record["analyses"][0]["source_table_analysis"]
+    del record["coordinate_sets"]
     source = add_source(session, record=record)
     review = await start(clients, source)
     applied = await clients[REVIEWER].post(
@@ -739,8 +741,9 @@ async def test_the_hidden_set_reads_the_revisions_keys(clients, source):
         ops_path, data=batch(0, coordinate(keys[0], "merge", payload={"with": [keys[1]]}))
     )
     assert merged.status_code == 200, merged.json()
-    [analysis] = [a for a in merged.json()["record"]["analyses"] if a["local_id"] == "an_1"]
-    merged_key = analysis["source_table_analysis"]["value"]
+    [merged_key] = dict(
+        (a["local_id"], keys) for a, keys in record_analysis_keys(merged.json()["record"])
+    )["an_1"]
     assert merged_key == merged.json()["coordinate_revision"]["analyses"][0]["key"]
     assert "an_1" not in merged.json()["hidden"]["analyses"]
     shown = (await clients[REVIEWER].get(f"/api/review/sources/{source.id}/bundle")).json()
@@ -851,6 +854,8 @@ LOADED_ENTITIES = [
             ("trm_1", "ModelTerm", "ModelTerm", "mdl_1", "terms"),
             ("msr_1", "Measure", "Measure", "study", "measures"),
             ("an_1", "Analysis", "Analysis", "study", "analyses"),
+            (records.coordinate_parse()["analyses"][0]["key"], "CoordinateSet", "CoordinateSet",
+             "study", "coordinate_sets"),
             ("arm_1", "Arm", "Arm", "study", "design.arms"),
             ("tp_1", "Timepoint", "Timepoint", "study", "design.timepoints"),
         ]
@@ -1674,20 +1679,12 @@ KEYS = [analysis["key"] for analysis in records.coordinate_parse()["analyses"]]
 BEHIND_AN_1 = {"grp_a", "tsk_1", "cnd_1", "cnd_2", "dev_1", "acq_1", "mdl_1", "trm_1", "msr_1"}
 
 
-def with_key(record, local_id, key):
-    record = copy.deepcopy(record)
-    for analysis in record["analyses"]:
-        if analysis["local_id"] == local_id:
-            analysis["source_table_analysis"] = fx.extracted(key)
-    return record
-
-
 def shown_analysis(record, local_id, cells=(), **links):
-    """Append a copy of the first analysis with a coordinate key and the given links."""
+    """Append a copy of the first analysis, listed by the set of a coordinate key, with the
+    given links."""
     analysis = copy.deepcopy(record["analyses"][0])
     analysis.update({
         "local_id": local_id,
-        "source_table_analysis": fx.extracted(KEYS[0]),
         "groups": [],
         "tasks": [],
         "acquisitions": [],
@@ -1700,24 +1697,22 @@ def shown_analysis(record, local_id, cells=(), **links):
         for term in cells
     ]
     record["analyses"].append(analysis)
+    records.link(record, local_id, KEYS[0])
     return analysis
 
 
-def test_an_analysis_without_a_known_table_analysis_is_hidden():
+def test_an_analysis_no_set_of_a_known_key_lists_is_hidden():
     analyses = [
         fx.record_analysis("a_kept", KEYS[0], "kept"),
-        fx.record_analysis("a_missing", KEYS[1], "missing"),
-        fx.record_analysis("a_unreported", KEYS[1], "unreported"),
+        fx.record_analysis("a_unlisted", None, "unlisted"),
         fx.record_analysis("a_unknown", "analysis#ffffffffffffffff", "unknown"),
     ]
-    del analyses[1]["source_table_analysis"]
-    analyses[2]["source_table_analysis"] = {"extraction_status": "not_reported"}
     hidden = review_bundle.hidden(fx.record(analyses), records.coordinate_parse(), None, {})
-    assert hidden == {"analyses": ["a_missing", "a_unreported", "a_unknown"], "entities": []}
+    assert hidden == {"analyses": ["a_unlisted", "a_unknown"], "entities": []}
 
 
 def test_without_a_coordinate_parse_every_analysis_is_hidden():
-    record = with_key(records.build(), "an_1", KEYS[0])
+    record = records.link(records.build(), "an_1", KEYS[0])
     assert review_bundle.hidden(record, None, None, {})["analyses"] == ["an_1"]
 
 
@@ -1746,8 +1741,8 @@ def test_an_entity_a_shown_entity_references_stays_shown():
 def test_a_shown_analysis_a_hidden_one_references_stays_shown():
     record = records.build()
     mirror = records.item("Analysis", "an_2", name=fx.extracted("mirror"))
-    mirror["source_table_analysis"] = fx.extracted(KEYS[1])
     record["analyses"].append(mirror)
+    records.link(record, "an_2", KEYS[1])
     record["analyses"][0]["mirror_of"] = "an_2"
     hidden = review_bundle.hidden(record, records.coordinate_parse(), None, {})
     assert hidden["analyses"] == ["an_1"]

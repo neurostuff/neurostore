@@ -261,7 +261,7 @@ FEATURES = (
         "coordinate_sets.role",
         "array_value",
         "coordinate_roles",
-        "CoordinateSet.analysis",
+        "CoordinateSet.analyses",
         "CoordinateSet.role",
     ),
     _f(

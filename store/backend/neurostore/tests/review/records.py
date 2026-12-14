@@ -106,6 +106,18 @@ def build():
     return copy.deepcopy(record)
 
 
+def link(record, analysis_id, key):
+    """``record`` with analysis ``analysis_id`` listed by the coordinate set of parse key
+    ``key``, which it gets when it has none."""
+    sets = record.setdefault("coordinate_sets", [])
+    found = next((s for s in sets if s["local_id"] == key), None)
+    if found is None:
+        found = {"local_id": key, "role": fx.extracted("result"), "analyses": []}
+        sets.append(found)
+    found["analyses"].append(analysis_id)
+    return record
+
+
 def coordinate_parse():
     return fx.parse([
         fx.table_analysis("t1", [1], "patients > controls", [fx.point((10, 20, 30))]),
@@ -124,9 +136,7 @@ def golden():
     """build() with the shapes the golden bundle must carry: a study-level slot, a dotted
     slot, a not_reported slot and a set with its source."""
     record = build()
-    record["analyses"][0]["source_table_analysis"] = fx.extracted(
-        coordinate_parse()["analyses"][0]["key"]
-    )
+    link(record, "an_1", coordinate_parse()["analyses"][0]["key"])
     start = TEXT.index(AGE)
     record["description"] = fx.extracted("Two groups, one session.")
     record["design"]["description"] = fx.extracted("Two groups tested in one session.")
@@ -197,10 +207,9 @@ def linked_analyses():
     an_1 names as its mirror."""
     record = golden()
     mirror = item("Analysis", "an_2", name=fx.extracted("controls > patients"))
-    mirror["source_table_analysis"] = fx.extracted(coordinate_parse()["analyses"][1]["key"])
     record["analyses"][0]["mirror_of"] = "an_2"
     record["analyses"].append(mirror)
-    return record
+    return link(record, "an_2", coordinate_parse()["analyses"][1]["key"])
 
 
 def subclasses():

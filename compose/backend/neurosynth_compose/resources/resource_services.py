@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import functools
 import pathlib
+import re
 import time
 from datetime import datetime, timezone
 from operator import itemgetter
@@ -265,10 +266,37 @@ def _is_transient_upstream_error(exception):
     return isinstance(status, int) and status not in _NAME_RETRYABLE_STATUSES
 
 
+_NEUROVAULT_PRIVATE_URL = re.compile(r"/collections/([A-Z]{8})/?$")
+
+
+def result_is_private(meta_analysis):
+    """A result is as unlisted as its meta-analysis, which starts as its project is."""
+    public = getattr(meta_analysis, "public", None)
+    if public is None:
+        public = getattr(getattr(meta_analysis, "project", None), "public", None)
+    return public is False
+
+
+def neurovault_private_token(collection):
+    """The private token of a collection NeuroVault has just made, from its `url`.
+
+    NeuroVault's API never returns `private_token` itself; an unlisted collection's `url`
+    is `/collections/<token>/` where a public one's is `/collections/<id>/`.
+    """
+    match = _NEUROVAULT_PRIVATE_URL.search(str((collection or {}).get("url") or ""))
+    return match.group(1) if match else None
+
+
 def create_neurovault_collection(nv_collection, *, settings, logger, public_base_url):
     from pynv import Client
 
     meta_analysis = nv_collection.result.meta_analysis
+    # An unlisted meta-analysis gets an unlisted collection: not in NeuroVault's index,
+    # and open only at its private link.
+    private = bool(
+        _setting(settings, "NEUROVAULT_UNLISTED_COLLECTIONS", False)
+    ) and result_is_private(meta_analysis)
+    privacy = {"private": True} if private else {}
 
     def build_collection_name(base_name, created_at, suffix_number, max_length):
         suffix = "" if suffix_number is None else f" ({suffix_number})"
@@ -325,14 +353,23 @@ def create_neurovault_collection(nv_collection, *, settings, logger, public_base
                     continue
                 tried_names.add(collection_name)
                 last_attempted_name = collection_name
+                created_without_token = False
                 try:
                     collection = api.create_collection(
                         collection_name,
                         description=meta_analysis.description,
                         full_dataset_url=url,
+                        **privacy,
                     )
                     nv_collection.collection_id = collection["id"]
-                    return nv_collection
+                    if not private:
+                        return nv_collection
+                    token = neurovault_private_token(collection)
+                    if token:
+                        nv_collection.private = True
+                        nv_collection.private_token = token
+                        return nv_collection
+                    created_without_token = True
                 except Exception as exception:  # noqa: BLE001
                     last_exception = exception
                     logger.warning(
@@ -350,6 +387,18 @@ def create_neurovault_collection(nv_collection, *, settings, logger, public_base
                                 f"collection. Last error: {exception}"
                             ),
                         )
+                    continue
+                if created_without_token:
+                    # Uploads to an unlisted collection go to its token, so without it the
+                    # collection is unusable. Another name would only make another.
+                    raise_http_error(
+                        502,
+                        (
+                            "Neurovault created an unlisted collection "
+                            f"({nv_collection.collection_id}) without returning its "
+                            "private link; no maps were uploaded."
+                        ),
+                    )
     except HTTPException:
         raise
     except Exception as exception:  # noqa: BLE001
