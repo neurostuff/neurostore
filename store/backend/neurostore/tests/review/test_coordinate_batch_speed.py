@@ -27,8 +27,8 @@ RUNS = 3
 
 def _paper(analyses=ANALYSES, points=POINTS, quotes=0):
     """The golden text, and a parse grown to ``analyses`` analyses and ``points`` points, with
-    a record holding one Analysis entity for each, each extracted value quoting ``quotes``
-    spans."""
+    a record holding one Analysis entity for each, listed by a coordinate set of its key, each
+    extracted value of both quoting ``quotes`` spans."""
     bundle = json.loads(golden.BUNDLE.read_text("utf-8"))
     template = bundle["coordinate_parse"]["analyses"]
     pool = [point for analysis in template for point in analysis.get("points") or ()]
@@ -53,10 +53,10 @@ def _paper(analyses=ANALYSES, points=POINTS, quotes=0):
     entity = copy.deepcopy(record["analyses"][0])
     for i, analysis in enumerate(made_analyses):
         item = {**copy.deepcopy(entity), "local_id": f"bench_an_{i}"}
-        slot = {**entity["source_table_analysis"], "value": analysis["key"]}
-        item["source_table_analysis"] = slot
         _quote(item, bundle["text"], quotes)
         record["analyses"].append(item)
+        records.link(record, item["local_id"], analysis["key"])
+        _quote(record["coordinate_sets"][-1], bundle["text"], quotes)
     return bundle["text"], parse, record
 
 

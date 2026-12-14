@@ -134,16 +134,6 @@ def judgeable_keys(record, parse):
     return sorted(values | analyses)
 
 
-def table_key(analysis):
-    """The coordinate-parse key an Analysis item's source_table_analysis names, or None."""
-    slot = analysis.get("source_table_analysis")
-    if not isinstance(slot, dict):
-        return slot
-    if slot.get("extraction_status") == "not_reported":
-        return None
-    return slot.get("value")
-
-
 def walk(record):
     """{"classes": [{entity, path, class}], "wrappers": [{entity, path, class}]} for the
     record's entities and every object below them, in record order.

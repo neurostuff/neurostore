@@ -38,7 +38,7 @@ from neurostore.review.core.layout import (
 )
 from neurostore.review.errors import NotFound, ReviewError, Unprocessable
 from neurostore.stored_parses import parse_chain
-from neurostore.study_schema_tools import extracted_value, sha256_of
+from neurostore.study_schema_tools import record_analysis_keys, sha256_of
 
 _POSITIONAL_KEY = re.compile(r"(prose|table)#\d+")
 
@@ -327,13 +327,13 @@ def _wrapper(provenance):
 
 def _positional_problems(record):
     problems = []
-    for analysis in record.get("analyses") or ():
-        key = extracted_value(analysis.get("source_table_analysis"))
-        if isinstance(key, str) and _POSITIONAL_KEY.fullmatch(key):
-            problems.append(
-                f"positional coordinate key {key}; import takes content keys only, "
-                "as study_schema's coordinate parse keys analyses"
-            )
+    for _, keys in record_analysis_keys(record):
+        problems.extend(
+            f"positional coordinate key {key}; import takes content keys only, "
+            "as study_schema's coordinate parse keys analyses"
+            for key in keys
+            if _POSITIONAL_KEY.fullmatch(key)
+        )
     return problems
 
 
