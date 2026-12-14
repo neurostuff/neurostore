@@ -101,7 +101,9 @@ OPERATIONS: dict[tuple[str, str, str], tuple[str, str]] = {
     ),
     ("store", "GET", "/annotations/{id}"): (
         "get_annotation",
-        "Get an annotation: its columns (note_keys) and one note per analysis.",
+        "Get an annotation: its columns (note_keys) and one note per analysis. Over a large "
+        "studyset the notes run past what a result can hold: read single notes with "
+        "get_annotation_analysis, and change some with update_annotation_analyses.",
     ),
     ("store", "POST", "/annotations/"): (
         "create_annotation",
@@ -113,14 +115,31 @@ OPERATIONS: dict[tuple[str, str, str], tuple[str, str]] = {
     ),
     ("store", "PUT", "/annotations/{id}"): (
         "update_annotation",
-        "Update an annotation you own: its columns or its notes. Read it first with "
-        "get_annotation; each note is {analysis, study, note: {column: value}}. "
+        "Update an annotation you own: its name, its columns (note_keys) or its analysis_query."
+        " To set notes, use update_annotation_analyses, which changes only the analyses you "
+        "name: `notes` here must list every analysis in the studyset, or the call is refused. "
         "`analysis_query` = {query, column, feature_columns} runs a query_analyses `query` "
         "over the studyset and sets the boolean `column` true for the analyses it selects.",
     ),
     ("store", "DELETE", "/annotations/{id}"): (
         "delete_annotation",
         "Delete an annotation you own.",
+    ),
+    ("store", "GET", "/annotation-analyses/{id}"): (
+        "get_annotation_analysis",
+        "Get one note of an annotation: the labels of one analysis. Its id is "
+        "`<annotation id>_<analysis id>`.",
+    ),
+    ("store", "POST", "/annotation-analyses/"): (
+        "update_annotation_analyses",
+        "Set the notes of only the analyses you name, in an annotation you own; every other "
+        "note is left as it is. `body` is a list of {id: \"<annotation id>_<analysis id>\", "
+        'note: {column: value}}, e.g. [{"id": "AbC123xyZ789_dEf456uvW012", "note": '
+        '{"included": true}}]. A note is replaced whole: give every column '
+        "(get_annotation_analysis shows them), or the ones you leave out are dropped. Analysis "
+        "ids come from query_analyses, get_studyset(summary=true) or get_study. Returns the "
+        "notes it changed; an id that matches no note is skipped without an error, so compare "
+        "the count with what you sent.",
     ),
     # Compose: projects, specifications, meta-analyses, runs
     ("compose", "GET", "/projects"): (
@@ -209,6 +228,9 @@ SCHEMA_DEPTH = {"query_analyses": 3}
 # POSTs that only read: the analysis query stores nothing.
 READ_ONLY_POSTS = {("store", "POST", "/analysis-queries/")}
 
+# POSTs that replace, like a PUT: each note sent replaces the stored one.
+REPLACING_POSTS = {("store", "POST", "/annotation-analyses/")}
+
 
 def reads(service: str, method: str, path: str) -> bool:
     return method == "GET" or (service, method, path) in READ_ONLY_POSTS
@@ -220,10 +242,11 @@ def annotations(service: str, method: str, path: str) -> ToolAnnotations:
         return ToolAnnotations(
             readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=True
         )
+    # PUT replaces fields and DELETE removes; POST only adds, unless it replaces.
+    replaces = method in ("PUT", "DELETE") or (service, method, path) in REPLACING_POSTS
     return ToolAnnotations(
         readOnlyHint=False,
-        # PUT replaces fields and DELETE removes; POST only adds.
-        destructiveHint=method in ("PUT", "DELETE"),
-        idempotentHint=method in ("PUT", "DELETE"),
+        destructiveHint=replaces,
+        idempotentHint=replaces,
         openWorldHint=True,
     )
