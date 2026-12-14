@@ -72,7 +72,9 @@ sign-in. Tools that change records sign you in and act as you: you can change on
 records.
 
 To build and run a meta-analysis: create_studyset with the studies; create_annotation over
-it with a boolean column (e.g. "included"), then update_annotation to set it per analysis;
+it with a boolean column (e.g. "included", default false); update_annotation_analyses to
+set it true on just the analyses you choose, each note's id being
+"<annotation id>_<analysis id>" (a note is replaced whole, so send all its columns);
 create_project with the Neurostore studyset and annotation ids; create_specification with
 that column as its filter; create_meta_analysis with the project and specification;
 run_meta_analysis; poll get_meta_analysis_job; then list_meta_analysis_results. Compose reads

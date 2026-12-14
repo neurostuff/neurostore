@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 
 import pytest
 from fastmcp import Client
@@ -309,6 +310,79 @@ async def test_a_refused_exchange_is_a_tool_error(server, keys, apis, auth0):
         assert result["isError"]
         assert "Auth0 refused to act as you (403): no grant" in result["content"][0]["text"]
         assert apis.requests == []
+
+
+ANNOTATION = "AbC123xyZ789"
+NOTE_TOOLS = ("get_annotation", "update_annotation", "get_annotation_analysis")
+
+
+async def test_one_note_is_read_by_its_id(anonymous_server, apis):
+    apis.body = {"id": f"{ANNOTATION}_an1", "note": {"included": False}, "analysis": "an1"}
+    async with Client(anonymous_server) as client:
+        result = await client.call_tool(
+            "get_annotation_analysis", {"id": f"{ANNOTATION}_an1"}
+        )
+    (request,) = apis.requests
+    assert request.method == "GET"
+    assert request.url.path == f"/api/annotation-analyses/{ANNOTATION}_an1"
+    assert json.loads(result.content[0].text)["note"] == {"included": False}
+
+
+async def test_a_partial_annotation_update_sends_only_the_chosen_notes(server, keys, apis):
+    chosen = [
+        {"id": f"{ANNOTATION}_an1", "note": {"included": True}},
+        {"id": f"{ANNOTATION}_an7", "note": {"included": True}},
+    ]
+    apis.body = [{**n, "analysis": n["id"].split("_")[1]} for n in chosen]
+    async with serve(server) as http:
+        response = await rpc(
+            http,
+            "tools/call",
+            {"name": "update_annotation_analyses", "arguments": {"body": chosen}},
+            token(keys),
+        )
+    assert response.status_code == 200
+    assert not response.json()["result"].get("isError")
+    (request,) = apis.requests
+    assert request.method == "POST"
+    assert request.url.path == "/api/annotation-analyses/"
+    assert json.loads(request.content) == chosen  # these two notes, nothing else
+    assert request.headers["authorization"] == "Bearer agents-token-1"
+
+
+async def test_the_note_tools_say_how_to_update_part_of_an_annotation(server):
+    listed = await tools(server)
+    partial = listed["update_annotation_analyses"]
+    assert partial.annotations.destructive_hint and partial.annotations.idempotent_hint
+    assert "<annotation id>_<analysis id>" in partial.description
+    assert "replaced whole" in partial.description
+    assert partial.input_schema["properties"]["body"]["type"] == "array"
+    for name in ("get_annotation", "update_annotation"):
+        assert "update_annotation_analyses" in listed[name].description, name
+    assert "get_annotation_analysis" in listed["get_annotation"].description
+    instructions = " ".join(server.instructions.split())
+    assert "update_annotation_analyses to set it true on just the analyses" in instructions
+    assert "update_annotation to set it per analysis" not in instructions
+
+
+async def test_annotation_tool_property_names_are_ones_claude_accepts(server):
+    """Claude clients drop a tool whose input has a property name outside this pattern."""
+    allowed = re.compile(r"^[a-zA-Z0-9_.-]{1,64}$")
+
+    def names(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key == "properties" and isinstance(value, dict):
+                    yield from value
+                yield from names(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from names(value)
+
+    listed = await tools(server)
+    for name in (*NOTE_TOOLS, "update_annotation_analyses"):
+        bad = [n for n in names(listed[name].input_schema) if not allowed.match(n)]
+        assert bad == [], name
 
 
 SIGN_IN_ENV = {
