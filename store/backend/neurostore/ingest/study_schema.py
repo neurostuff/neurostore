@@ -56,10 +56,11 @@ paper's current record (``current_record_results``) is the one that writes condi
 and outcomes (docs/adr/0023-a-record-is-kept-per-parse-it-read.md).
 
 Only a new parse supersedes the current one: re-uploading a stored, non-current parse is
-refused (NOT_CURRENT), and so is a revision of a parse that is not current, unless the
-current parse descends from the one it revises and the revision's header inputs name the
-current parse as one it read (a review of a pipeline's revision, exported as a revision of
-the original). A record that read an older parse reports the keys that resolve to
+refused (NOT_CURRENT), unless it has no analyses (every such parse has one parse_id, so a
+paper whose pipeline again finds none returns to it). So is a revision of a parse that is
+not current, unless the current parse descends from the one it revises and the revision's
+header inputs name the current parse as one it read (a review of a pipeline's revision,
+exported as a revision of the original). A record that read an older parse reports the keys that resolve to
 history as ``superseded`` (a FAILURE row), and its claims are carried through the revisions
 since. A revision uploaded after the record gives its replacements the record's conditions
 and outcomes the same way (``record_applied``), and their feature rows follow the record's
@@ -322,11 +323,13 @@ def ingest_upload(body, user=None, settings=None):
 
     if (
         parse is not None
+        and parse["analyses"]
         and current_parse_id not in (None, parse_id)
         and _stored_parse(base_study, parse_id) is not None
     ):
         # Only a new parse supersedes the current one; replaying an older one would undo
-        # the revisions made since.
+        # the revisions made since. A parse with no analyses holds nothing a revision
+        # changed, and every such parse has one parse_id, so a paper may return to it.
         abort_unprocessable(
             "This parse is stored and is no longer the paper's current parse.",
             [

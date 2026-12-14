@@ -1232,6 +1232,20 @@ def test_replaying_a_superseded_parse_is_refused(session):
     assert gains.count() == 1
 
 
+def test_a_paper_returns_to_an_empty_parse(session):
+    # Every parse with no analyses has one parse_id, so a paper that once had none and
+    # had analyses since can only return to having none by re-uploading that parse.
+    empty = fx.parse([])
+    base_study_id = ingest_upload({"coordinate_parse": empty})["base_study_id"]
+    ingest_upload({"coordinate_parse": ORIGINAL})
+    assert _current(base_study_id).analyses
+
+    ingest_upload({"coordinate_parse": empty})
+    current = _current(base_study_id)
+    assert current.source_id == empty["parse_id"]
+    assert current.analyses == []
+
+
 def _read_from(revised, *read, relabel=False):
     """A revision of ``revised``: the pipeline's revision with Seed omitted, or relabelled, its
     header inputs naming ``read`` as the parses it was read from (ADR 0013)."""
