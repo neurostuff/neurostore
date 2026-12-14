@@ -53,10 +53,11 @@ export const ANALYSES = 'analyses';
 export const POINTS = 'points';
 /** Where a point was read from; kept as read when the point is edited. */
 export const READ_FROM = ['row', 'column_group', 'text_span'];
-/** The record slot naming the coordinate analysis an entity reports. */
-export const RECORD_LINK = 'source_table_analysis';
-/** The record's list of analyses. */
+/** The record's list of analyses, and its list of coordinate sets, each keyed by the parse key of its points. */
 export const RECORD_ANALYSES = 'analyses';
+export const RECORD_SETS = 'coordinate_sets';
+/** The coordinate set slot listing the record analyses its points belong to: their only link to coordinates. */
+export const RECORD_LINK = 'analyses';
 /** The record Analysis slots saying whether an analysis found an effect, and over how much of the brain. */
 export const RECORD_OUTCOME = 'outcome';
 export const RECORD_SCOPE = 'spatial_scope';
@@ -237,28 +238,51 @@ export const successor = (
 ): string | undefined => inPlaceOf(before, after, key, replaced)[0]?.key;
 
 const NONE: EntityNode[] = [];
+const NO_KEYS: string[] = [];
+
+interface Links {
+    /** The record entities the coordinate set of each key lists. */
+    byKey: Map<string, EntityNode[]>;
+    /** The keys of the coordinate sets listing each record entity, in record order. */
+    keysOf: Map<string, string[]>;
+}
+
 /**
- * The record entities naming each coordinate analysis, by the index's entity list: every card asks for its
+ * The links between coordinate sets and record entities, by the index's entity list: every card asks for its
  * analysis's on each render, and the list is replaced whenever an entity changes.
  */
-const naming = new WeakMap<RecordIndex['entities'], Map<unknown, EntityNode[]>>();
+const linksOf = new WeakMap<RecordIndex['entities'], Links>();
 
-/** The record's entities that name the coordinate analysis `key`; the same list for the same index. */
-export function entitiesNaming(index: Pick<RecordIndex, 'entities'>, key: string): EntityNode[] {
-    let byKey = naming.get(index.entities);
-    if (!byKey) {
-        byKey = new Map();
+function links(index: Pick<RecordIndex, 'entities'>): Links {
+    let found = linksOf.get(index.entities);
+    if (!found) {
+        const byId = new Map(index.entities.map((entity) => [entity.id, entity]));
+        found = { byKey: new Map(), keysOf: new Map() };
         for (const entity of index.entities) {
-            const named = entity.slots.find((slot) => slot.path === RECORD_LINK)?.value?.value;
-            if (named !== undefined) byKey.set(named, [...(byKey.get(named) ?? []), entity]);
+            const link = entity.slots.find((slot) => slot.path === RECORD_LINK && slot.kind === 'reference');
+            if (!link) continue;
+            found.byKey.set(
+                entity.localId,
+                link.references.flatMap((id) => byId.get(id) ?? [])
+            );
+            for (const id of link.references) found.keysOf.set(id, [...(found.keysOf.get(id) ?? []), entity.localId]);
         }
-        naming.set(index.entities, byKey);
+        linksOf.set(index.entities, found);
     }
-    return byKey.get(key) ?? NONE;
+    return found;
 }
 
-/** The coordinate analysis among `analyses` that the record entity `entity` names. */
-export function analysisNamedBy(entity: EntityNode | undefined, analyses: CoordinateAnalysis[]) {
-    const key = entity?.slots.find((slot) => slot.path === RECORD_LINK)?.value?.value;
-    return typeof key === 'string' ? analyses.find((analysis) => analysis.key === key) : undefined;
-}
+/** The record's entities that the coordinate set of `key` lists; the same list for the same index. */
+export const entitiesNaming = (index: Pick<RecordIndex, 'entities'>, key: string): EntityNode[] =>
+    links(index).byKey.get(key) ?? NONE;
+
+/** The keys of the coordinate sets listing the record entity `id`, in record order; the same list for the same index. */
+export const keysListing = (index: Pick<RecordIndex, 'entities'>, id: string | undefined): string[] =>
+    (id !== undefined && links(index).keysOf.get(id)) || NO_KEYS;
+
+/** The coordinate analyses among `analyses` whose sets list the record entity `id`. */
+export const analysesNamedBy = (
+    index: Pick<RecordIndex, 'entities'>,
+    id: string | undefined,
+    analyses: CoordinateAnalysis[]
+): CoordinateAnalysis[] => keysListing(index, id).flatMap((key) => analyses.find((a) => a.key === key) ?? []);

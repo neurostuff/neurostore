@@ -141,14 +141,6 @@
             "status": "not_found"
           }
         },
-        "source_table_analysis": {
-          "extraction_status": "extracted",
-          "value": "analysis#00000000000000a1",
-          "value_source": "reported",
-          "evidence": {
-            "status": "not_found"
-          }
-        },
         "mirror_of": "ana_houses"
       },
       {
@@ -160,15 +152,21 @@
           "evidence": {
             "status": "not_found"
           }
-        },
-        "source_table_analysis": {
-          "extraction_status": "extracted",
-          "value": "analysis#00000000000000b2",
-          "value_source": "reported",
-          "evidence": {
-            "status": "not_found"
-          }
         }
+      }
+    ],
+    "coordinate_sets": [
+      {
+        "local_id": "analysis#00000000000000a1",
+        "analyses": [
+          "ana_faces"
+        ]
+      },
+      {
+        "local_id": "analysis#00000000000000b2",
+        "analyses": [
+          "ana_houses"
+        ]
       }
     ]
   },
@@ -196,6 +194,20 @@
       "schema_class": "Analysis",
       "parent": "study",
       "list_path": "analyses"
+    },
+    {
+      "local_id": "analysis#00000000000000a1",
+      "entity_class": "CoordinateSet",
+      "schema_class": "CoordinateSet",
+      "parent": "study",
+      "list_path": "coordinate_sets"
+    },
+    {
+      "local_id": "analysis#00000000000000b2",
+      "entity_class": "CoordinateSet",
+      "schema_class": "CoordinateSet",
+      "parent": "study",
+      "list_path": "coordinate_sets"
     }
   ],
   "hidden": {
@@ -217,14 +229,6 @@
               "status": "not_found"
             }
           },
-          "source_table_analysis": {
-            "extraction_status": "extracted",
-            "value": "analysis#00000000000000a1",
-            "value_source": "reported",
-            "evidence": {
-              "status": "not_found"
-            }
-          },
           "mirror_of": "ana_houses"
         },
         {
@@ -236,15 +240,21 @@
             "evidence": {
               "status": "not_found"
             }
-          },
-          "source_table_analysis": {
-            "extraction_status": "extracted",
-            "value": "analysis#00000000000000b2",
-            "value_source": "reported",
-            "evidence": {
-              "status": "not_found"
-            }
           }
+        }
+      ],
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#00000000000000a1",
+          "analyses": [
+            "ana_faces"
+          ]
+        },
+        {
+          "local_id": "analysis#00000000000000b2",
+          "analyses": [
+            "ana_houses"
+          ]
         }
       ]
     },
@@ -270,6 +280,20 @@
         "schema_class": "Analysis",
         "parent": "study",
         "list_path": "analyses"
+      },
+      {
+        "local_id": "analysis#00000000000000a1",
+        "entity_class": "CoordinateSet",
+        "schema_class": "CoordinateSet",
+        "parent": "study",
+        "list_path": "coordinate_sets"
+      },
+      {
+        "local_id": "analysis#00000000000000b2",
+        "entity_class": "CoordinateSet",
+        "schema_class": "CoordinateSet",
+        "parent": "study",
+        "list_path": "coordinate_sets"
       }
     ],
     "hidden": {

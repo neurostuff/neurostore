@@ -355,13 +355,6 @@
         "acquisitions": [
           "acq_1"
         ],
-        "source_table_analysis": {
-          "value": "analysis#12d544dad3a9b2df",
-          "extraction_status": "extracted",
-          "evidence": {
-            "status": "not_found"
-          }
-        },
         "interpretations": {
           "extraction_status": "extracted",
           "value": [
@@ -1452,7 +1445,15 @@
       "evidence": {
         "status": "not_found"
       }
-    }
+    },
+    "coordinate_sets": [
+      {
+        "local_id": "analysis#12d544dad3a9b2df",
+        "analyses": [
+          "an_1"
+        ]
+      }
+    ]
   },
   "coordinate_revision": null,
   "review": null,
@@ -1576,6 +1577,13 @@
       "schema_class": "Analysis",
       "parent": "study",
       "list_path": "analyses"
+    },
+    {
+      "local_id": "analysis#12d544dad3a9b2df",
+      "entity_class": "CoordinateSet",
+      "schema_class": "CoordinateSet",
+      "parent": "study",
+      "list_path": "coordinate_sets"
     },
     {
       "local_id": "arm_1",
@@ -1741,14 +1749,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         }
       ],
       "groups": [
@@ -2145,7 +2146,15 @@
         "evidence": {
           "status": "not_found"
         }
-      }
+      },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ]
     },
     "coordinate_revision": null,
     "entities": [
@@ -2267,6 +2276,13 @@
         "schema_class": "Analysis",
         "parent": "study",
         "list_path": "analyses"
+      },
+      {
+        "local_id": "analysis#12d544dad3a9b2df",
+        "entity_class": "CoordinateSet",
+        "schema_class": "CoordinateSet",
+        "parent": "study",
+        "list_path": "coordinate_sets"
       },
       {
         "local_id": "arm_1",

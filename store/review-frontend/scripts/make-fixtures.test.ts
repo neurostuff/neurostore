@@ -60,14 +60,10 @@ function makeLayout() {
     writeJson(path.join(root, 'run', 'records', 'P1.extraction.json'), {
         local_id: 'P1',
         extraction_metadata: { extractor_version: 'pondie-1' },
-        analyses: [
-            { local_id: 'a_kept', source_table_analysis: { extraction_status: 'extracted', value: KEPT } },
-            { local_id: 'a_missing' },
-            { local_id: 'a_unreported', source_table_analysis: { extraction_status: 'not_reported' } },
-            {
-                local_id: 'a_unknown',
-                source_table_analysis: { extraction_status: 'extracted', value: 'analysis#ffffffffffffffff' },
-            },
+        analyses: [{ local_id: 'a_kept' }, { local_id: 'a_missing' }, { local_id: 'a_unknown' }],
+        coordinate_sets: [
+            { local_id: KEPT, analyses: ['a_kept'] },
+            { local_id: 'analysis#ffffffffffffffff', analyses: ['a_unknown'] },
         ],
     });
     return root;
@@ -114,7 +110,6 @@ describe('make-fixtures.py', () => {
             'study',
             'a_kept',
             'a_missing',
-            'a_unreported',
             'a_unknown',
         ]);
     });

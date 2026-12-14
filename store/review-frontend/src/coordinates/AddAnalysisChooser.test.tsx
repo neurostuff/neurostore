@@ -76,12 +76,14 @@ describe('adding an analysis, from the coordinates step itself', () => {
         const sent = pending();
         const added = { key: key(0x77), origin: 'text', name: 'Whole brain', role: 'result', points: [] };
         const record = {
-            analyses: [
-                ...RECORD.analyses,
-                { local_id: 'rv_000000000077', name: ev('Whole brain'), source_table_analysis: ev(added.key) },
-            ],
+            analyses: [...RECORD.analyses, { local_id: 'rv_000000000077', name: ev('Whole brain') }],
+            coordinate_sets: [...RECORD.coordinate_sets, { local_id: added.key, analyses: ['rv_000000000077'] }],
         };
-        const entities = [...ENTITIES, row('rv_000000000077', 'Analysis', 'analyses')];
+        const entities = [
+            ...ENTITIES,
+            row('rv_000000000077', 'Analysis', 'analyses'),
+            row(added.key, 'CoordinateSet', 'coordinate_sets'),
+        ];
         const result = coordinateResult(sent, [FACES, HOUSES, LOCALIZER, SCRAMBLED, added], { record, entities });
         const removeAdded = {
             type: 'coordinate',
