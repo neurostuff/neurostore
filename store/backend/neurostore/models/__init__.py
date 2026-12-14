@@ -1,3 +1,4 @@
+from neurostore.models.activity import AgentActivity
 from neurostore.models.auth import ApiKey, Role, User
 from neurostore.models.data import (
     Analysis,
@@ -57,6 +58,7 @@ from neurostore.models.review import (
 )
 
 __all__ = [
+    "AgentActivity",
     "Journal",
     "Studyset",
     "StudysetStudy",

@@ -11,11 +11,13 @@ import argparse
 import copy
 import logging
 import os
+import re
 import time
 from typing import Any
 
 import httpx2
 from fastmcp import FastMCP
+from fastmcp.server.dependencies import get_context
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 from fastmcp.server.providers.openapi import MCPType, OpenAPIProvider
 from fastmcp.tools import ToolResult
@@ -94,6 +96,32 @@ def needs_sign_in(spec: dict[str, Any], operation: dict[str, Any]) -> bool:
     return bool(security) and {} not in security
 
 
+def _client_product() -> str | None:
+    """The calling MCP client as `name/version` (e.g. `claude-code/2.1.4`), from the
+    clientInfo it declared; None when it declared none."""
+    try:
+        params = get_context().session.client_params
+    except Exception:  # noqa: BLE001 - no tool call in progress
+        return None
+    info = getattr(params, "client_info", None)
+    if info is None or not info.name:
+        return None
+    name = re.sub(r"[^a-z0-9._-]+", "-", info.name.lower()).strip("-._")[:40]
+    version = re.sub(r"[^A-Za-z0-9.+_-]+", "", info.version or "")[:64]
+    if not name:
+        return None
+    return f"{name}/{version}" if version else name
+
+
+async def declare_agent(request: httpx2.Request) -> None:
+    """An httpx request hook: say which agent and tool make the call, which the APIs
+    record beside the verified on-behalf-of channel (ADR 0024)."""
+    request.headers["Neurostore-Tool"] = f"neurostore-mcp/{__version__}"
+    agent = _client_product()
+    if agent:
+        request.headers["Neurostore-Agent"] = agent
+
+
 class CapResults(Middleware):
     """Cut a result too large for the client, and say how to ask for less."""
 
@@ -154,7 +182,7 @@ def _provider(
         base_url=API_URLS[service],
         headers=HEADERS,
         timeout=TIMEOUT,
-        event_hooks={"request": [as_user(exchange)]} if exchange else None,
+        event_hooks={"request": [declare_agent, *([as_user(exchange)] if exchange else [])]},
         transport=transport,
     )
     return OpenAPIProvider(

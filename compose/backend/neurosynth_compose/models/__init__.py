@@ -1,3 +1,4 @@
+from neurosynth_compose.models.activity import AgentActivity
 from neurosynth_compose.models.analysis import (
     MetaAnalysis,
     MetaAnalysisResult,
@@ -21,6 +22,7 @@ Annotation = SnapshotAnnotation
 AnnotationReference = NeurostoreAnnotation
 
 __all__ = [
+    "AgentActivity",
     "Condition",
     "SpecificationCondition",
     "Tag",

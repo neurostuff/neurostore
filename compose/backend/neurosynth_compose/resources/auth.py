@@ -14,6 +14,7 @@ from connexion.security import NO_VALUE
 from jose import jwt
 from sqlalchemy import select
 
+from neurosynth_compose.agent_activity import note_channel
 from neurosynth_compose.database import db
 
 # Neurostore issues and stores API keys; Compose asks it about each one.
@@ -177,6 +178,7 @@ def _introspect_api_key(key, settings):
         "name": body.get("name"),
         "scopes": body["scopes"],
         "api_key": True,
+        "api_key_id": body.get("id"),
     }
     for stale in [d for d, (expires, _) in _introspected.items() if expires <= now]:
         del _introspected[stale]
@@ -222,12 +224,15 @@ async def decode_token(
     if token.startswith(API_KEY_PREFIX):
         if request is None:
             raise RuntimeError("API keys are checked against a request's method")
-        return await verify_api_key(token, request.method, settings)
+        payload = await verify_api_key(token, request.method, settings)
+        note_channel(request, payload)
+        return payload
     payload = await anyio.to_thread.run_sync(_decode_token, token, settings)
     if payload.get("delegated"):
         if request is None:
             raise RuntimeError("Agent tokens are checked against a request's method")
         authorize_delegated(payload, request)
+        note_channel(request, payload)
     return payload
 
 

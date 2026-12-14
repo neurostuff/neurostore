@@ -1,3 +1,7 @@
+from neurosynth_compose.resources.agent_activity import (
+    AgentActivitySummariesView,
+    AgentActivityView,
+)
 from neurosynth_compose.resources.analysis import (
     ConditionsResource,
     NeurostoreAnnotationsView,
@@ -26,6 +30,8 @@ from neurosynth_compose.resources.data_views.meta_analysis_jobs_view import (
 from neurosynth_compose.resources.users import UsersView
 
 __all__ = [
+    "AgentActivityView",
+    "AgentActivitySummariesView",
     "ConditionsResource",
     "TagsView",
     "SpecificationConditionsResource",

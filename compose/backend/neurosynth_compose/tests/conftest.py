@@ -68,10 +68,10 @@ async def mock_decode_token(token, request=None):
     agent tests' key) still take the real path."""
     from jose import jwt
 
-    from neurosynth_compose.resources.auth import API_KEY_PREFIX, decode_token, verify_api_key
+    from neurosynth_compose.resources.auth import API_KEY_PREFIX, decode_token
 
     if token.startswith(API_KEY_PREFIX):
-        return await verify_api_key(token, request.method, request.state.settings)
+        return await decode_token(token, request)
     try:
         signed_like_auth0 = jwt.get_unverified_header(token).get("alg") == "RS256"
     except jwt.JWTError:
