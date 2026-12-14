@@ -1,9 +1,12 @@
-"""Agent activity: one row for every write made with an agent's token or an API key.
+"""Agent activity: one row for every write, with the channel it came through.
 
 The server knows who the user is and which channel the write came through (the agents
-app, an on-behalf-of exchange such as the MCP server's, or an API key): ``decode_token``
-puts that in the request state. The client may also say which agent and tool it is, in
-three optional headers, which are recorded as declared and never verified:
+app, an on-behalf-of exchange such as the MCP server's, an API key, or the user's own
+sign-in, as the website uses): ``decode_token`` puts that in the request state. The
+activity list shows the agent channels unless asked for browser rows, and summaries count
+agent writes only; browser rows are kept so that a person's edit after an agent's can be
+told apart from it. The client may also say which agent and tool it is, in three optional
+headers, which are recorded as declared and never verified:
 
     Neurostore-Agent: claude-code/2.1.4
     Neurostore-Tool: synthesizer/0.4.0; commit=f5907b4
@@ -26,6 +29,9 @@ TOOL_HEADER = "neurostore-tool"
 PUSH_HEADER = "neurostore-push"
 
 READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+AGENT_CHANNELS = ("agent-app", "on-behalf-of", "api-key")
+BROWSER = "browser"
+CHANNELS = AGENT_CHANNELS + (BROWSER,)
 # the request state key decode_token fills for a write it should record
 STATE_KEY = "agent_channel"
 # how much of a POST's response is read to find the new record's id
@@ -79,7 +85,7 @@ def declared(headers):
 
 
 def channel_for(payload):
-    """The verified channel of a token payload, or None for a browser login."""
+    """The verified channel of a token payload: an agent's, an API key's or a browser's."""
     if payload.get("api_key") or payload.get("api_key_id"):
         return {
             "channel": "api-key",
@@ -88,7 +94,13 @@ def channel_for(payload):
             "api_key_id": payload.get("api_key_id"),
         }
     if not payload.get("delegated"):
-        return None
+        # the user's own sign-in, as the website uses; azp names the application
+        return {
+            "channel": BROWSER,
+            "client_id": payload.get("azp") or payload.get("client_id"),
+            "actor": None,
+            "api_key_id": None,
+        }
     return {
         "channel": "on-behalf-of" if payload.get("actor") else "agent-app",
         "client_id": payload.get("agent"),
@@ -99,11 +111,10 @@ def channel_for(payload):
 
 def note_channel(request, payload):
     """Mark a write request for the activity record (called from decode_token)."""
-    if request is None or request.method.upper() in READ_METHODS:
+    method = str(getattr(request, "method", "") or "").upper()
+    if not method or method in READ_METHODS or not payload.get("sub"):
         return
     channel = channel_for(payload)
-    if channel is None:
-        return
     setattr(request.state, STATE_KEY, {**channel, "user_id": payload.get("sub")})
 
 

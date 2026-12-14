@@ -1,15 +1,19 @@
 """Reading the agent-activity record (ADR 0024).
 
-- ``/agent-activity`` lists the caller's own rows: every field, filterable by record and
-  by push. Only a signed-in caller sees anything, and only their own writes.
+- ``/agent-activity`` lists the caller's own rows: every field, filterable by record, by
+  push and by channel. Only a signed-in caller sees anything, and only their own writes.
+  Without ``channel`` it lists the agent channels; ``channel=browser`` adds or picks the
+  writes made in the browser.
 - ``/agent-activity-summaries`` says, for given records, when an agent first and last
-  wrote each one and what it declared. Anyone may read it, as anyone may read a record
-  by its id; it holds no paths, users or tokens' client ids.
+  wrote each one and what it declared. Browser writes are left out of it. Anyone may read
+  it, as anyone may read a record by its id; it holds no paths, users or tokens' client
+  ids.
 """
 
 from connexion import request
 from sqlalchemy import func, select
 
+from neurosynth_compose.agent_activity import AGENT_CHANNELS, CHANNELS
 from neurosynth_compose.asgi_requests import raise_http_error
 from neurosynth_compose.database import db
 from neurosynth_compose.models import AgentActivity
@@ -84,12 +88,28 @@ def _ids():
     return ids
 
 
+def _channels():
+    """The channels asked for, or the agent channels when none are."""
+    asked = []
+    for value in request.query_params.getlist("channel"):
+        asked.extend(v for v in value.split(",") if v)
+    unknown = sorted(set(asked) - set(CHANNELS))
+    if unknown:
+        raise_http_error(
+            400, f"Unknown channel {', '.join(unknown)}: one of {', '.join(CHANNELS)}."
+        )
+    return tuple(dict.fromkeys(asked)) or AGENT_CHANNELS
+
+
 class AgentActivityView:
     def search(self):
         user = get_current_user()
         if user is None:
             raise_http_error(401, "Sign in to read your agent activity.")
-        query = select(AgentActivity).where(AgentActivity.user_id == user.external_id)
+        query = select(AgentActivity).where(
+            AgentActivity.user_id == user.external_id,
+            AgentActivity.channel.in_(_channels()),
+        )
         params = request.query_params
         if params.get("record_type"):
             query = query.where(AgentActivity.record_type == params["record_type"])
@@ -131,6 +151,7 @@ class AgentActivitySummariesView:
                 .where(
                     AgentActivity.record_type == record_type,
                     AgentActivity.record_id.in_(ids),
+                    AgentActivity.channel.in_(AGENT_CHANNELS),
                 )
                 .order_by(AgentActivity.created_at, AgentActivity.id)
             )

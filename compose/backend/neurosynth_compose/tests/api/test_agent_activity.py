@@ -1,5 +1,5 @@
-"""Agent activity (ADR 0024): a row for every write made with an agent's token or an API
-key, with the verified channel and what the client declared in its headers."""
+"""Agent activity (ADR 0024): a row for every write, with the verified channel (an agent's
+token, an API key or the browser) and what the client declared in its headers."""
 
 import pytest
 
@@ -127,16 +127,66 @@ def test_an_update_is_recorded_against_the_id_in_its_path(
     ]
 
 
-def test_browser_writes_reads_and_refused_writes_are_not_recorded(
-    auth_client, agent_client, session
+def _browser(agent_client, signer, sub="user1-id"):
+    """A client with the user's own sign-in, as the website has."""
+    return agent_client(sub, aud=signer.settings["AUTH0_API_AUDIENCE"], azp="frontend-id")
+
+
+def test_a_browser_write_is_recorded_under_the_browser_channel(
+    agent_client, signer, mock_add_users, session
 ):
-    assert auth_client.post("/api/specifications", data=SPEC).status_code == 200
+    resp = _browser(agent_client, signer).post(
+        "/api/specifications", data=SPEC, headers={"Neurostore-Agent": "claude-code"}
+    )
+
+    assert resp.status_code == 200, resp.json()
+    [row] = _rows(session)
+    assert (row.channel, row.client_id, row.actor, row.api_key_id) == (
+        "browser",
+        "frontend-id",
+        None,
+        None,
+    )
+    assert (row.user_id, row.record_id) == ("user1-id", resp.json()["id"])
+    # what a client declares is kept, as for any other channel
+    assert row.agent_name == "claude-code"
+
+
+def test_reads_and_refused_writes_are_not_recorded(agent_client, session):
     agent = agent_client("user1-id")
     assert agent.get("/api/specifications").status_code == 200
     reader = agent_client("user1-id", "openid read")
     assert reader.post("/api/specifications", data=SPEC).status_code == 403
 
     assert _rows(session) == []
+
+
+def test_the_list_shows_agent_channels_unless_asked_and_summaries_skip_the_browser(
+    agent_client, signer, mock_add_users, app, session
+):
+    agent = agent_client("user1-id")
+    browser = _browser(agent_client, signer)
+    spec_id = agent.post("/api/specifications", data=SPEC, headers=dict(DECLARED)).json()["id"]
+    resp = browser.put(f"/api/specifications/{spec_id}", data={**SPEC, "filter": "ears"})
+    assert resp.status_code == 200, resp.json()
+
+    def channels(**params):
+        resp = agent.get("/api/agent-activity", params=params)
+        assert resp.status_code == 200, resp.json()
+        return [r["channel"] for r in resp.json()["results"]]
+
+    assert channels() == ["agent-app"]
+    assert channels(channel="browser") == ["browser"]
+    assert channels(channel=["browser", "agent-app"]) == ["browser", "agent-app"]
+    bad = agent.get("/api/agent-activity", params={"channel": "telepathy"})
+    assert bad.status_code == 400
+
+    [summary] = Client(token=None, asgi_app=app.asgi_app).get(
+        "/api/agent-activity-summaries",
+        params={"record_type": "specifications", "record_id": spec_id},
+    ).json()["results"]
+    assert (summary["writes"], summary["pushes"]) == (1, 1)
+    assert summary["last"]["channel"] == "agent-app"
 
 
 def test_an_api_key_write_is_recorded_with_the_key_id(app, mock_add_users, session, monkeypatch):

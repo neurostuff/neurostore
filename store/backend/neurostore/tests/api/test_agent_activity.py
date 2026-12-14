@@ -1,5 +1,5 @@
-"""Agent activity (ADR 0024): a row for every write made with an agent's token or an API
-key, with the verified channel and what the client declared in its headers."""
+"""Agent activity (ADR 0024): a row for every write, with the verified channel (an agent's
+token, an API key or the browser) and what the client declared in its headers."""
 
 import pytest
 
@@ -108,21 +108,38 @@ async def test_an_api_key_write_is_recorded_with_its_key(auth_client, key_client
     )
 
     assert resp.status_code == 200, resp.json()
-    # the key's own creation was a browser login's, so it left no row
+    # auth_client's stand-in token skips decode_token, so the key's creation left no row
     [row] = _rows(session)
     assert (row.channel, row.api_key_id) == ("api-key", created["id"])
     assert row.tool_name == "my-script"
 
 
-async def test_browser_writes_and_refused_writes_leave_no_row(
-    auth_client, agent_client, session
+async def test_a_browser_write_is_recorded_and_kept_out_of_the_default_list(
+    agent_client, signer, clients, mock_add_users, session
 ):
-    by_hand = await auth_client.post("/api/studies/", data={"name": "by hand"})
-    assert by_hand.status_code == 200
+    browser = agent_client(
+        "user1-id", "openid", aud=signer.settings["AUTH0_API_AUDIENCE"], azp="frontend-id"
+    )
+    by_hand = await browser.post("/api/studies/", data={"name": "by hand"})
+    assert by_hand.status_code == 200, by_hand.json()
     reader = agent_client("user1-id", "openid read")
     assert (await reader.post("/api/studies/", data={"name": "nope"})).status_code == 403
 
-    assert _rows(session) == []
+    [row] = _rows(session)
+    assert (row.channel, row.client_id, row.record_id) == (
+        "browser",
+        "frontend-id",
+        by_hand.json()["id"],
+    )
+    listed = await browser.get("/api/agent-activity/")
+    assert listed.json()["metadata"]["total_count"] == 0
+    picked = await browser.get("/api/agent-activity/", params={"channel": "browser"})
+    assert [r["channel"] for r in picked.json()["results"]] == ["browser"]
+    summaries = await clients(None).get(
+        "/api/agent-activity-summaries/",
+        params={"record_type": "studies", "record_id": [by_hand.json()["id"]]},
+    )
+    assert summaries.json()["results"] == []
 
 
 async def test_activity_is_the_callers_own_and_summaries_are_public(

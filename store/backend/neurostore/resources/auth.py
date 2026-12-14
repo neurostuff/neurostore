@@ -227,5 +227,5 @@ async def decode_token(
         if request is None:
             raise RuntimeError("Agent tokens are checked against a request's method")
         authorize_delegated(payload, request)
-        note_channel(request, payload)
+    note_channel(request, payload)
     return payload
