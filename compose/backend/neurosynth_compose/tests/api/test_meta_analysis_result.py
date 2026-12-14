@@ -159,6 +159,35 @@ def test_get_meta_analysis_results_list(session, db, auth_client, user_data):
     assert any(row["id"] == result_id for row in list_resp.json["results"])
 
 
+def test_get_meta_analysis_results_list_filters_by_meta_analysis(
+    session, db, auth_client, user_data
+):
+    meta_analyses = db.session.execute(select(MetaAnalysis)).scalars().all()
+    assert len(meta_analyses) >= 2
+    wanted, other = meta_analyses[:2]
+    wanted_ids = {
+        _create_meta_analysis_result(auth_client, wanted).json["id"] for _ in range(2)
+    }
+    other_id = _create_meta_analysis_result(auth_client, other).json["id"]
+
+    resp = auth_client.get(f"/api/meta-analysis-results?meta_analysis_id={wanted.id}")
+    assert resp.status_code == 200
+    assert resp.json["metadata"]["total_count"] == 2
+    assert {row["id"] for row in resp.json["results"]} == wanted_ids
+    assert {row["meta_analysis_id"] for row in resp.json["results"]} == {wanted.id}
+
+    resp = auth_client.get(f"/api/meta-analysis-results?meta_analysis_id={other.id}")
+    assert [row["id"] for row in resp.json["results"]] == [other_id]
+
+    resp = auth_client.get("/api/meta-analysis-results?meta_analysis_id=nonexistent")
+    assert resp.status_code == 200
+    assert resp.json["metadata"]["total_count"] == 0
+    assert resp.json["results"] == []
+
+    unfiltered = auth_client.get("/api/meta-analysis-results")
+    assert unfiltered.json["metadata"]["total_count"] >= 3
+
+
 def test_create_meta_analysis_result_links_snapshot_rows_to_meta_neurostore_refs(
     session, db, auth_client, user_data
 ):
