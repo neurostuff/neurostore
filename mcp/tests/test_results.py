@@ -1,14 +1,15 @@
-"""Results too large for the client are shrunk to valid JSON; annotation notes page and merge."""
+"""Results too large for the client are shrunk to valid JSON, saying what was cut."""
 
 import json
 
 import pytest
 from fastmcp import Client
+from fastmcp.server.middleware import Middleware
+from fastmcp.tools import ToolResult
+from mcp.types import TextContent
 
 from neurostore_mcp import server as server_module
-from neurostore_mcp.notes import PAGE_ARGUMENTS
 from neurostore_mcp.shrink import MARKER, dumps, shrink
-from tests.conftest import rpc, serve, token
 
 # shrink on its own
 
@@ -140,149 +141,31 @@ def test_the_next_page_follows_on_from_a_later_page(returned, page):
         assert marker["next"]["arguments"] == {"page": page, "page_size": returned}
 
 
-async def test_get_annotation_lists_its_paging_arguments(anonymous_server):
+async def test_a_large_record_without_paging_is_valid_json_and_says_how_to_ask_for_less(
+    anonymous_server, apis, small_limit
+):
+    apis.body = annotation(60)
+    text, out = await call(anonymous_server, "get_annotation", {"id": "ann1"})
+    assert len(text) <= small_limit
+    assert out["note_keys"] == apis.body["note_keys"]
+    returned = len(out["notes"])
+    assert out["notes"] == apis.body["notes"][:returned]
+    marker = out["truncated"]
+    assert marker["lists"] == [{"path": "notes", "total": 60, "returned": returned}]
+    assert "next" not in marker  # get_annotation has no paging of its own
+    assert marker["hint"].endswith("Ask for less: one record at a time.")
+
+
+async def test_a_result_that_is_not_json_is_cut_as_text(anonymous_server, monkeypatch):
+    monkeypatch.setattr(server_module, "MAX_RESULT_CHARS", 100)
+
+    class Text(Middleware):  # an API answering with plain text
+        async def on_call_tool(self, context, call_next):
+            return ToolResult(content=[TextContent(type="text", text="not json " * 50)])
+
+    anonymous_server.add_middleware(Text())
     async with Client(anonymous_server) as client:
-        tools = {t.name: t for t in await client.list_tools()}
-    properties = tools["get_annotation"].input_schema["properties"]
-    assert set(PAGE_ARGUMENTS) <= set(properties)
-    assert "export" in properties and "id" in properties
-
-
-async def test_a_large_annotation_comes_a_page_at_a_time(anonymous_server, apis, small_limit):
-    apis.body = annotation(60)
-    text, first = await call(anonymous_server, "get_annotation", {"id": "ann1"})
-    assert len(text) <= small_limit
-    page = first["notes_page"]
-    returned = len(first["notes"])
-    assert page == {
-        "all_notes": 60,
-        "matched": 60,
-        "offset": 0,
-        "returned": returned,
-        "next_offset": returned,
-    }
-    assert first["note_keys"] == apis.body["note_keys"]
-    nxt = first["truncated"]["next"]
-    assert nxt == {"tool": "get_annotation", "arguments": {"id": "ann1", "notes_offset": returned}}
-    # The paging arguments stay here: the API gets none of them.
-    assert dict(apis.requests[-1].url.params) == {}
-
-    seen = list(first["notes"])
-    arguments = nxt["arguments"]
-    while arguments is not None:
-        _, out = await call(anonymous_server, "get_annotation", arguments)
-        assert out["notes_page"]["offset"] == len(seen)
-        seen += out["notes"]
-        offset = out["notes_page"]["next_offset"]
-        arguments = None if offset is None else {"id": "ann1", "notes_offset": offset}
-    assert [n["analysis"] for n in seen] == [f"a{i}" for i in range(60)]
-    assert "truncated" not in out  # the last page fit
-
-
-async def test_annotation_notes_filter_and_limit(anonymous_server, apis):
-    apis.body = annotation(30)
-    _, out = await call(
-        anonymous_server, "get_annotation", {"id": "ann1", "where": {"included": True}}
-    )
-    assert [n["analysis"] for n in out["notes"]] == [f"a{i}" for i in range(0, 30, 3)]
-    assert out["notes_page"]["matched"] == 10 and out["notes_page"]["all_notes"] == 30
-
-    _, out = await call(
-        anonymous_server, "get_annotation", {"id": "ann1", "analysis_ids": ["a4", "a7", "zz"]}
-    )
-    assert [n["analysis"] for n in out["notes"]] == ["a4", "a7"]
-
-    _, out = await call(anonymous_server, "get_annotation", {"id": "ann1", "study_ids": ["s2"]})
-    assert [n["analysis"] for n in out["notes"]] == ["a4", "a5"]
-
-    _, out = await call(
-        anonymous_server, "get_annotation", {"id": "ann1", "notes_offset": 5, "notes_limit": 4}
-    )
-    assert [n["analysis"] for n in out["notes"]] == ["a5", "a6", "a7", "a8"]
-    assert out["notes_page"]["next_offset"] == 9
-
-    _, out = await call(anonymous_server, "get_annotation", {"id": "ann1", "where": {"x": None}})
-    assert out["notes_page"]["matched"] == 30  # null matches a column the notes lack
-
-
-async def test_a_large_annotation_write_points_to_get_annotation(server, apis, keys, small_limit):
-    apis.body = annotation(60)
-    async with serve(server) as http:
-        response = await rpc(
-            http,
-            "tools/call",
-            {
-                "name": "create_annotation",
-                "arguments": {"annotation_request": {"studyset": "ss1"}},
-            },
-            token(keys),
-        )
-    text = response.json()["result"]["content"][0]["text"]
-    assert len(text) <= small_limit
-    out = json.loads(text)
-    returned = out["truncated"]["lists"][0]["returned"]
-    assert out["truncated"]["next"] == {
-        "tool": "get_annotation",
-        "arguments": {"id": "ann1", "notes_offset": returned},
-    }
-
-
-async def update(server, keys, arguments):
-    async with serve(server) as http:
-        response = await rpc(
-            http,
-            "tools/call",
-            {"name": "update_annotation", "arguments": arguments},
-            token(keys),
-        )
-    assert response.status_code == 200
-    return response.json()["result"]
-
-
-async def test_update_annotation_merges_the_notes_it_is_given(server, apis, keys):
-    apis.body = annotation(4)
-    changes = [
-        {"analysis": "a1", "note": {"included": True}},
-        {"analysis": {"id": "a2"}, "note": {"label": "new"}},
-    ]
-    result = await update(server, keys, {"id": "ann1", "annotation_request": {"notes": changes}})
-    assert not result.get("isError")
-    read, write = apis.requests
-    assert (read.method, read.url.path) == ("GET", "/api/annotations/ann1")
-    assert read.headers["authorization"] == write.headers["authorization"]  # as the user
-    assert (write.method, write.url.path) == ("PUT", "/api/annotations/ann1")
-    assert json.loads(write.content)["notes"] == [
-        {"analysis": "a0", "study": "s0", "note": {"included": True, "label": "L0"}},
-        {"analysis": "a1", "study": "s0", "note": {"included": True, "label": "L1"}},
-        {"analysis": "a2", "study": "s1", "note": {"included": False, "label": "new"}},
-        {"analysis": "a3", "study": "s1", "note": {"included": True, "label": "L3"}},
-    ]
-
-
-async def test_update_annotation_with_new_columns_drops_the_old_ones(server, apis, keys):
-    apis.body = annotation(2)
-    request = {
-        "note_keys": {"included": {"type": "boolean", "default": False}},
-        "notes": [{"analysis": "a1", "note": {"included": True}}],
-    }
-    await update(server, keys, {"id": "ann1", "annotation_request": request})
-    body = json.loads(apis.requests[-1].content)
-    assert [n["note"] for n in body["notes"]] == [{"included": True}, {"included": True}]
-    assert body["note_keys"] == request["note_keys"]
-
-
-async def test_update_annotation_refuses_an_analysis_it_does_not_have(server, apis, keys):
-    apis.body = annotation(2)
-    request = {"notes": [{"analysis": "nope", "note": {"included": True}}]}
-    result = await update(server, keys, {"id": "ann1", "annotation_request": request})
-    assert result["isError"]
-    assert "nope" in result["content"][0]["text"]
-    assert [r.method for r in apis.requests] == ["GET"]  # nothing written
-
-
-async def test_update_annotation_without_notes_is_passed_through(server, apis, keys):
-    apis.body = annotation(2)
-    await update(server, keys, {"id": "ann1", "annotation_request": {"name": "renamed"}})
-    (write,) = apis.requests
-    assert write.method == "PUT"
-    assert json.loads(write.content) == {"name": "renamed"}
+        result = await client.call_tool("search_studies", {})
+    text = result.content[0].text
+    assert len(text) <= 100
+    assert text.endswith(f"[Cut at 100 of {len('not json ' * 50)} characters.]")

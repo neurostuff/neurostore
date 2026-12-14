@@ -101,10 +101,7 @@ OPERATIONS: dict[tuple[str, str, str], tuple[str, str]] = {
     ),
     ("store", "GET", "/annotations/{id}"): (
         "get_annotation",
-        "Get an annotation: its columns (note_keys) and one note per analysis. Notes come a "
-        "page at a time: `notes_page` says which, and passing its `next_offset` as "
-        "`notes_offset` gets the next. Filter with `analysis_ids`, `study_ids` or `where` "
-        '(e.g. {"included": true}).',
+        "Get an annotation: its columns (note_keys) and one note per analysis.",
     ),
     ("store", "POST", "/annotations/"): (
         "create_annotation",
@@ -116,9 +113,8 @@ OPERATIONS: dict[tuple[str, str, str], tuple[str, str]] = {
     ),
     ("store", "PUT", "/annotations/{id}"): (
         "update_annotation",
-        "Update an annotation you own: its columns or its notes. Send only the notes you "
-        "change, each {analysis, note: {column: value}}: they are merged into the others by "
-        "analysis id, and columns you leave out keep their values. "
+        "Update an annotation you own: its columns or its notes. Read it first with "
+        "get_annotation; each note is {analysis, study, note: {column: value}}. "
         "`analysis_query` = {query, column, feature_columns} runs a query_analyses `query` "
         "over the studyset and sets the boolean `column` true for the analyses it selects.",
     ),
