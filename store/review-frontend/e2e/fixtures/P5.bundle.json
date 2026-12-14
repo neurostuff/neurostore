@@ -1449,6 +1449,13 @@
     "coordinate_sets": [
       {
         "local_id": "analysis#12d544dad3a9b2df",
+        "role": {
+          "extraction_status": "extracted",
+          "value": "result",
+          "evidence": {
+            "status": "not_found"
+          }
+        },
         "analyses": [
           "an_1"
         ]
@@ -2150,6 +2157,13 @@
       "coordinate_sets": [
         {
           "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "extraction_status": "extracted",
+            "value": "result",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
           "analyses": [
             "an_1"
           ]

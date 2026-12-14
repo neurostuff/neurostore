@@ -158,12 +158,26 @@
     "coordinate_sets": [
       {
         "local_id": "analysis#00000000000000a1",
+        "role": {
+          "extraction_status": "extracted",
+          "value": "result",
+          "evidence": {
+            "status": "not_found"
+          }
+        },
         "analyses": [
           "ana_faces"
         ]
       },
       {
         "local_id": "analysis#00000000000000b2",
+        "role": {
+          "extraction_status": "extracted",
+          "value": "result",
+          "evidence": {
+            "status": "not_found"
+          }
+        },
         "analyses": [
           "ana_houses"
         ]
@@ -246,12 +260,26 @@
       "coordinate_sets": [
         {
           "local_id": "analysis#00000000000000a1",
+          "role": {
+            "extraction_status": "extracted",
+            "value": "result",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
           "analyses": [
             "ana_faces"
           ]
         },
         {
           "local_id": "analysis#00000000000000b2",
+          "role": {
+            "extraction_status": "extracted",
+            "value": "result",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
           "analyses": [
             "ana_houses"
           ]
