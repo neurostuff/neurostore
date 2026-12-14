@@ -165,10 +165,14 @@ def test_get_meta_analysis_results_list_filters_by_meta_analysis(
     meta_analyses = db.session.execute(select(MetaAnalysis)).scalars().all()
     assert len(meta_analyses) >= 2
     wanted, other = meta_analyses[:2]
+    owner_token = auth_client.token
     wanted_ids = {
         _create_meta_analysis_result(auth_client, wanted).json["id"] for _ in range(2)
     }
     other_id = _create_meta_analysis_result(auth_client, other).json["id"]
+    # Uploads go by upload key and drop the token; list as the owner, who also
+    # sees the results of their unlisted meta-analyses.
+    auth_client.token = owner_token
 
     resp = auth_client.get(f"/api/meta-analysis-results?meta_analysis_id={wanted.id}")
     assert resp.status_code == 200

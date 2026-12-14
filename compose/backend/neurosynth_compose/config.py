@@ -96,6 +96,12 @@ class Config:
     # A Neurostore API key (nsk_...) owned by Compose's client user; when set, Compose
     # writes to Neurostore with it instead of an Auth0 client-credentials token.
     NEUROSTORE_API_KEY = get_env_var("NEUROSTORE_API_KEY")
+    # Give an unlisted meta-analysis an unlisted NeuroVault collection. Off until NeuroVault
+    # returns a private token its own lookup accepts for a collection made through its API
+    # (docs/neurovault-unlisted-collections.md).
+    NEUROVAULT_UNLISTED_COLLECTIONS = str(
+        get_env_var("NEUROVAULT_UNLISTED_COLLECTIONS", "")
+    ).strip().lower() in {"1", "true", "yes", "on"}
     NEUROVAULT_COLLECTION_NAME_MAX_LEN = 200
     NEUROVAULT_COLLECTION_CREATE_MAX_SUFFIX = 25
     # Keep NeuroVault calls well below the nginx proxy_read_timeout (300s).
