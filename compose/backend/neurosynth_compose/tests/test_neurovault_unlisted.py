@@ -212,3 +212,147 @@ def test_a_file_of_an_unlisted_collection_is_linked_by_its_token(
     resp = Client(token=None, asgi_app=app.asgi_app).get(f"/api/neurovault-files/{file.id}")
 
     assert resp.json["url"] == f"https://neurovault.org/api/images/{TOKEN}-5"
+
+
+def _clients(app, auth_clients, owner_id):
+    from neurosynth_compose.tests.request_utils import Client
+
+    owner = next(c for c in auth_clients if c.username == owner_id)
+    other = next(c for c in auth_clients if c.username != owner_id)
+    return owner, other, Client(token=None, asgi_app=app.asgi_app)
+
+
+def _others_file(session, owner_id):
+    """A file in a public collection of a meta-analysis someone else owns."""
+    meta_analysis = (
+        session.execute(select(MetaAnalysis).where(MetaAnalysis.user_id != owner_id))
+        .scalars()
+        .first()
+    )
+    result = MetaAnalysisResult(meta_analysis=meta_analysis)
+    collection = NeurovaultCollection(result=result, collection_id=78)
+    file = NeurovaultFile(neurovault_collection=collection, image_id=9, status="OK")
+    session.add_all([result, collection, file])
+    session.commit()
+    return file
+
+
+def _file_count(session):
+    return len(session.execute(select(NeurovaultFile.id)).all())
+
+
+def test_a_file_cannot_be_added_to_someone_elses_unlisted_collection(
+    session, app, auth_clients, user_data
+):
+    # The numeric NeuroVault id is easy to guess; the response would link the new file
+    # by the collection's private token.
+    meta_analysis = _stored_result(session, public=False, token=TOKEN)[0]
+    _, other, anonymous = _clients(app, auth_clients, meta_analysis.user_id)
+    before = _file_count(session)
+
+    for client, status in ((other, 403), (anonymous, 401)):
+        resp = client.post(
+            "/api/neurovault-files", data={"collection_id": "77", "image_id": "6"}
+        )
+        assert resp.status_code == status
+        assert TOKEN not in resp.text
+
+    assert _file_count(session) == before
+
+
+def _user(session, external_id):
+    from neurosynth_compose.models import User
+
+    return session.execute(
+        select(User).where(User.external_id == external_id)
+    ).scalar_one()
+
+
+# PUT /neurovault-files/{id} takes only multipart/form-data, which ObjectView.put cannot
+# read, so over HTTP it never reaches the save. These call the save that PUT, and a
+# collection's nested files, go through.
+def test_a_file_cannot_be_moved_into_someone_elses_unlisted_collection(
+    session, app, auth_clients, user_data
+):
+    from neurosynth_compose.resources.analysis import NeurovaultFilesView
+
+    meta_analysis = _stored_result(session, public=False, token=TOKEN)[0]
+    _, other, _ = _clients(app, auth_clients, meta_analysis.user_id)
+    own_file = _others_file(session, meta_analysis.user_id)
+
+    with pytest.raises(HTTPException) as refused:
+        NeurovaultFilesView.update_or_create(
+            {"collection_id": "77"}, own_file.id, user=_user(session, other.username)
+        )
+
+    assert refused.value.status_code == 403
+    session.rollback()
+    assert session.get(NeurovaultFile, own_file.id).collection_id == 78
+
+
+def test_a_file_in_someone_elses_collection_cannot_be_changed(
+    session, app, auth_clients, user_data
+):
+    from neurosynth_compose.resources.analysis import NeurovaultFilesView
+
+    meta_analysis, _, _, file = _stored_result(session, public=False, token=TOKEN)
+    _, other, _ = _clients(app, auth_clients, meta_analysis.user_id)
+    other_user = _user(session, other.username)
+
+    for change in ({"status": "FAILED"}, {"id": file.id}):
+        with pytest.raises(HTTPException) as refused:
+            NeurovaultFilesView.update_or_create(change, file.id, user=other_user)
+        assert refused.value.status_code == 403
+
+    session.rollback()
+    assert session.get(NeurovaultFile, file.id).status == "OK"
+
+
+def test_someone_elses_unlisted_collection_cannot_be_changed(
+    session, app, auth_clients, user_data
+):
+    meta_analysis, _, collection, _ = _stored_result(session, public=False, token=TOKEN)
+    _, other, _ = _clients(app, auth_clients, meta_analysis.user_id)
+
+    resp = other.put(
+        f"/api/neurovault-collections/{collection.id}", data={"collection_id": "79"}
+    )
+
+    assert resp.status_code == 403
+    assert TOKEN not in resp.text
+    session.expire_all()
+    assert session.get(NeurovaultCollection, collection.id).collection_id == 77
+
+
+def test_the_owner_still_adds_files_to_their_unlisted_collection(
+    session, app, auth_clients, user_data
+):
+    meta_analysis = _stored_result(session, public=False, token=TOKEN)[0]
+    owner, _, _ = _clients(app, auth_clients, meta_analysis.user_id)
+
+    resp = owner.post(
+        "/api/neurovault-files", data={"collection_id": "77", "image_id": "6"}
+    )
+
+    assert resp.status_code == 200
+    assert resp.json["url"] == f"https://neurovault.org/api/images/{TOKEN}-6"
+
+
+def test_an_orphaned_unlisted_collection_is_neither_listed_nor_writable(
+    session, app, auth_clients, user_data
+):
+    meta_analysis, result, collection, file = _stored_result(
+        session, public=False, token=TOKEN
+    )
+    collection.result_id = None
+    session.commit()
+    owner, other, _ = _clients(app, auth_clients, meta_analysis.user_id)
+
+    for client in (owner, other):
+        assert collection.id not in _listed(client, "neurovault-collections")
+        assert file.id not in _listed(client, "neurovault-files")
+        resp = client.post(
+            "/api/neurovault-files", data={"collection_id": "77", "image_id": "6"}
+        )
+        assert resp.status_code == 403
+        assert TOKEN not in resp.text
