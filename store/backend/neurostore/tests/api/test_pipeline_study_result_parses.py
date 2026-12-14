@@ -8,6 +8,7 @@ from neurostore.ingest.analysis_features import current_record_results
 from neurostore.ingest.study_schema import ingest_upload
 from neurostore.models import FieldClaim, PipelineStudyResult, StudyEntity
 from neurostore.models.data import PARSE_PIPELINE, study_entity_hash
+from neurostore.study_schema_tools import record_analysis_keys
 from neurostore.tests import analysis_fixtures as af
 from neurostore.tests import study_schema_fixtures as fx
 
@@ -26,7 +27,11 @@ def _two_records(session):
     )
     ingest_upload({"coordinate_parse": new_parse})
     newer = copy.deepcopy(body["record"])
-    newer["analyses"].append(fx.record_analysis("extra", EXTRA["key"], EXTRA["name"]))
+    extra = fx.record(
+        [fx.record_analysis("extra", EXTRA["key"], EXTRA["name"])], local_id="extra"
+    )
+    newer["analyses"] += extra["analyses"]
+    newer.setdefault("coordinate_sets", []).extend(extra["coordinate_sets"])
     second = ingest_upload(
         {
             "record": newer,
@@ -217,8 +222,9 @@ async def test_a_revision_reaches_the_record_of_the_parse_it_revises(auth_client
     }
     mapped = {
         new
-        for analysis in served_record["result_data"]["analyses"]
-        for new in verdicts[analysis["source_table_analysis"]["value"]]
+        for _, keys in record_analysis_keys(served_record["result_data"])
+        for key in keys
+        for new in verdicts[key]
     }
     study = (await auth_client.get(f"/api/studies/{revised['study_id']}?nested=true")).json()
     assert mapped == {a["source_id"] for a in study["analyses"]}
