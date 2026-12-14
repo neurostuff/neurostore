@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import json
 import logging
 import os
 import time
@@ -21,7 +22,7 @@ from fastmcp.server.providers.openapi import MCPType, OpenAPIProvider
 from fastmcp.tools import ToolResult
 from mcp.types import TextContent
 
-from neurostore_mcp import __version__
+from neurostore_mcp import __version__, shrink
 from neurostore_mcp.auth import (
     LazyAuth,
     Settings,
@@ -30,6 +31,7 @@ from neurostore_mcp.auth import (
     provider,
     security_schemes,
 )
+from neurostore_mcp.notes import PAGE_ARGUMENTS, AnnotationNotes, with_page_arguments
 from neurostore_mcp.operations import OPERATIONS, SCHEMA_DEPTH, annotations, reads
 from neurostore_mcp.schema import compact
 
@@ -42,8 +44,11 @@ API_URLS = {
 }
 TIMEOUT = httpx2.Timeout(float(os.environ.get("NEUROSTORE_MCP_TIMEOUT", "60")), connect=10.0)
 HEADERS = {"User-Agent": f"neurostore-mcp/{__version__}", "Accept": "application/json"}
-# Claude Code caps a tool result at 25,000 tokens by default, claude.ai near 150,000 characters.
-MAX_RESULT_CHARS = int(os.environ.get("NEUROSTORE_MCP_MAX_RESULT_CHARS", "60000"))
+# Claude Code moves a text result over 50,000 characters (or 25,000 tokens) out of the
+# conversation into a file; claude.ai and Claude Desktop take about 150,000 characters.
+# https://code.claude.com/docs/en/mcp#mcp-output-limits-and-warnings
+# https://claude.com/docs/connectors/building
+MAX_RESULT_CHARS = int(os.environ.get("NEUROSTORE_MCP_MAX_RESULT_CHARS", "50000"))
 
 INSTRUCTIONS = """\
 Neurostore (neurostore.org) is a database of neuroimaging papers with their reported
@@ -95,7 +100,11 @@ def needs_sign_in(spec: dict[str, Any], operation: dict[str, Any]) -> bool:
 
 
 class CapResults(Middleware):
-    """Cut a result too large for the client, and say how to ask for less."""
+    """Fit a result too large for the client by giving less of it, and say what was left out.
+
+    The result stays valid JSON: lists are shortened and large fields dropped (`shrink`),
+    and a `truncated` object lists them, with the call that gets the rest when there is one.
+    """
 
     async def on_call_tool(self, context: MiddlewareContext, call_next) -> ToolResult:
         result = await call_next(context)
@@ -103,11 +112,87 @@ class CapResults(Middleware):
         if len(text) <= MAX_RESULT_CHARS:
             # The text is the JSON; the structured copy would send it twice.
             return ToolResult(content=result.content)
-        note = (
-            f"\n\n[Cut at {MAX_RESULT_CHARS} of {len(text)} characters. Ask for less: a smaller "
-            "page_size, nested=false, or one record at a time.]"
-        )
-        return ToolResult(content=[TextContent(type="text", text=text[:MAX_RESULT_CHARS] + note)])
+        try:
+            value = json.loads(text)
+        except ValueError:
+            note = f"\n\n[Cut at {MAX_RESULT_CHARS} of {len(text)} characters.]"
+            text = text[: MAX_RESULT_CHARS - len(note)] + note
+            return ToolResult(content=[TextContent(type="text", text=text)])
+        name = context.message.name
+        arguments = dict(context.message.arguments or {})
+        accepted = await _argument_names(context, name)
+        value, _ = shrink.shrink(value, MAX_RESULT_CHARS, _describe(name, arguments, accepted))
+        return ToolResult(content=[TextContent(type="text", text=shrink.dumps(value))])
+
+
+async def _argument_names(context: MiddlewareContext, name: str) -> set[str]:
+    server = context.fastmcp_context.fastmcp if context.fastmcp_context else None
+    tool = await server.get_tool(name) if server else None
+    return set((tool.parameters or {}).get("properties", {})) if tool else set()
+
+
+ANNOTATION_TOOLS = {"get_annotation", "create_annotation", "update_annotation"}
+
+
+def _describe(name: str, arguments: dict[str, Any], accepted: set[str]):
+    """What a shrunk result's `truncated` object says about getting the rest."""
+
+    def describe(doc: dict[str, Any], marker: dict[str, Any]) -> None:
+        cut = {entry["path"]: entry for entry in marker.get("lists", [])}
+        call = None
+        if "notes" in cut and name in ANNOTATION_TOOLS and doc.get("id"):
+            notes = cut["notes"]
+            filters = {k: v for k, v in arguments.items() if k in PAGE_ARGUMENTS}
+            offset = filters.get("notes_offset") or 0
+            if name != "get_annotation":
+                filters, offset = {}, 0
+            start = offset + notes["returned"]
+            call = {**filters, "id": doc["id"], "notes_offset": start}
+            if isinstance(doc.get("notes_page"), dict):  # get_annotation's own paging
+                matched = doc["notes_page"]["matched"]
+                doc["notes_page"]["returned"] = notes["returned"]
+                doc["notes_page"]["next_offset"] = start if start < matched else None
+            call = {"tool": "get_annotation", "arguments": call}
+        elif "results" in cut and "page_size" in accepted:
+            returned = cut["results"]["returned"]
+            page = arguments.get("page") or 1
+            size = arguments.get("page_size")
+            start = (page - 1) * (size or 0) + returned
+            if (page == 1 or size) and start % returned == 0:
+                more = {"page_size": returned, "page": start // returned + 1}
+                call = {"tool": name, "arguments": {**arguments, **more}}
+        said = []
+        if marker.get("lists"):
+            said.append("each list in `lists` keeps its first `returned` items")
+        if marker.get("omitted"):
+            said.append("the fields in `omitted` are left out")
+        hint = f"Shortened to fit: {' and '.join(said)}." if said else "Too large to shorten."
+        if call:
+            marker["next"] = call
+            hint += " `next` gets the rest."
+        # Anything cut but the list `next` pages through: say how to ask for less.
+        if not call or len(cut) > 1 or marker.get("omitted"):
+            ways = ["a smaller page_size"] if "page_size" in accepted else []
+            if arguments.get("nested") and "nested" in accepted:
+                ways.append("nested=false")
+            ways.append("one record at a time")
+            hint += f" Ask for less: {', '.join(ways)}."
+        marker["hint"] = hint
+
+    return describe
+
+
+def _client(
+    service: str, exchange: TokenExchange | None, transport: httpx2.AsyncBaseTransport | None
+) -> httpx2.AsyncClient:
+    """A client for one API; calls made for a signed-in user carry their token."""
+    return httpx2.AsyncClient(
+        base_url=API_URLS[service],
+        headers=HEADERS,
+        timeout=TIMEOUT,
+        event_hooks={"request": [as_user(exchange)]} if exchange else None,
+        transport=transport,
+    )
 
 
 def _provider(
@@ -149,17 +234,12 @@ def _provider(
         tool.output_schema = None  # results are the API's JSON, possibly cut by CapResults
         schemes = security_schemes(tool.name in sign_in, tool.name in write)
         tool.meta = {**(tool.meta or {}), "securitySchemes": schemes}
+        if tool.name == "get_annotation":
+            tool.parameters = with_page_arguments(tool.parameters)  # handled by AnnotationNotes
 
-    client = httpx2.AsyncClient(
-        base_url=API_URLS[service],
-        headers=HEADERS,
-        timeout=TIMEOUT,
-        event_hooks={"request": [as_user(exchange)]} if exchange else None,
-        transport=transport,
-    )
     return OpenAPIProvider(
         openapi_spec=spec,
-        client=client,
+        client=_client(service, exchange, transport),
         route_map_fn=route_map,
         mcp_component_fn=customize,
     )
@@ -191,7 +271,8 @@ def build(
         instructions=INSTRUCTIONS,
         version=__version__,
         providers=providers,
-        middleware=[CapResults()],
+        # CapResults sees each result last, after AnnotationNotes has paged or merged notes.
+        middleware=[CapResults(), AnnotationNotes(_client("store", exchange, transport))],
         auth=provider(settings, mcp_path, verifier) if settings else None,
     )
     mcp.sign_in_tools = sign_in

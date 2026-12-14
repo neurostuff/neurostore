@@ -24,7 +24,8 @@ What the server adds to the raw operations:
 
 - **Hints.** Reads are marked `readOnlyHint`. `PUT` and `DELETE` are marked `destructiveHint`, so clients can run reads freely and ask before changing anything.
 - **Smaller schemas.** The specs inline every nested record. Tool schemas drop examples and read-only fields, and stop listing fields two levels down. `query_analyses` lists three, so its nested criteria are spelled out (`acquisitions.modality`, `groups.age_mean`, ...). All 41 come to about 125,000 characters.
-- **Capped results.** A result over 60,000 characters is cut, with a note saying how to ask for less. Claude Code's default limit is 25,000 tokens. Override the cap with `NEUROSTORE_MCP_MAX_RESULT_CHARS`.
+- **Results that fit.** A result over 50,000 characters is shrunk to fit, and stays valid JSON. Lists keep their first items, the largest first, and fields too large on their own are left out. A `truncated` object says what was cut (`lists`: path, total, returned; `omitted`: path, characters) and, where it can, gives the call that gets the rest (`next`). 50,000 characters is the most Claude Code keeps in the conversation (it moves a longer result to a file); claude.ai takes about 150,000. Override it with `NEUROSTORE_MCP_MAX_RESULT_CHARS`.
+- **Annotation notes.** `get_annotation` pages its notes (`notes_offset`, `notes_limit`, and `notes_page` in the result) and filters them (`analysis_ids`, `study_ids`, `where`). `update_annotation` takes only the notes that change and merges them into the others by analysis id, though the API itself needs every note.
 - **Errors.** The API's own status and message come back as a tool error.
 
 ## Run it
