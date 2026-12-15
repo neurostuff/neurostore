@@ -56,7 +56,7 @@ describe('SynthesizerPage', () => {
     it('opens the overview video on a first visit only, and on request after that', async () => {
         window.localStorage.removeItem(INTRO_SEEN_KEY);
         const { unmount } = renderPage();
-        expect(screen.getByRole('dialog', { name: /two and a half minutes/i })).toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: /synthesizer overview/i })).toBeInTheDocument();
         await userEvent.click(screen.getByRole('button', { name: 'Close' }));
         expect(window.localStorage.getItem(INTRO_SEEN_KEY)).toBeTruthy();
         unmount();
@@ -64,7 +64,7 @@ describe('SynthesizerPage', () => {
         renderPage();
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         await userEvent.click(screen.getByRole('button', { name: /watch the overview/i }));
-        expect(screen.getByRole('dialog', { name: /two and a half minutes/i })).toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: /synthesizer overview/i })).toBeInTheDocument();
     });
 
     it('sends a signed-in user to their projects', async () => {

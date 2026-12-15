@@ -21,14 +21,14 @@ const AgentActivityDialog = ({
                 {isLoading && <Typography color="text.secondary">Loading…</Typography>}
                 {isError && <Typography color="error">Could not load this project's agent activity.</Typography>}
                 {pushes && pushes.length === 0 && (
-                    <Typography color="text.secondary">No agent has written this project.</Typography>
+                    <Typography color="text.secondary">No agent activity recorded for this project.</Typography>
                 )}
                 <List dense>
                     {(pushes ?? []).map((push, i) => {
                         const who = [
                             agentLabel(push.agent?.name),
                             push.tool &&
-                                `via ${toolOf(push.tool.name)?.label}${push.tool.version ? ` ${push.tool.version}` : ''}`,
+                                `using ${toolOf(push.tool.name)?.label}${push.tool.version ? ` ${push.tool.version}` : ''}`,
                         ]
                             .filter(Boolean)
                             .join(' ');
@@ -42,8 +42,8 @@ const AgentActivityDialog = ({
                         return (
                             <ListItem key={push.pushId ?? i} disableGutters>
                                 <ListItemText
-                                    primary={`${when}: ${who || 'an agent'}`}
-                                    secondary={`${writes} write${push.writes.compose + push.writes.store === 1 ? '' : 's'}. The agent and tool are as the client reported them.`}
+                                    primary={`${when} — ${who || 'AI agent'}`}
+                                    secondary={`${writes} write${push.writes.compose + push.writes.store === 1 ? '' : 's'} · Agent and tool names are client-reported.`}
                                 />
                             </ListItem>
                         );

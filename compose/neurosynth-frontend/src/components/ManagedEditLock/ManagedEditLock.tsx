@@ -80,8 +80,8 @@ export const ManagedEditNotice = ({ area, sx }: { area: string; sx?: object }) =
                 </Button>
             }
         >
-            {by} made this {area}, so it is read-only here. Pushing again from {by} replaces it, which would undo any
-            change made here. To change it, change it in {by} and push again.
+            {by} manages this {area}, so it is read-only here to keep your edits from being overwritten on the next
+            push. To update it, make your changes in {by} and push again.
         </Alert>
     ) : (
         <Alert
@@ -93,7 +93,7 @@ export const ManagedEditNotice = ({ area, sx }: { area: string; sx?: object }) =
                 </Button>
             }
         >
-            Editing is on. The next push from {by} will replace this {area} and undo the changes made here.
+            Editing is enabled. The next push from {by} will overwrite this {area} and discard any edits made here.
         </Alert>
     );
 };

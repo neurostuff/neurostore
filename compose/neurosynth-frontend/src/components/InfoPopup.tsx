@@ -37,7 +37,7 @@ const InfoPopup = () => {
 
     return (
         <BaseDialog
-            dialogTitle={kind === 'synthesizer' ? "Checking Synthesizer's decisions" : 'Screening your studies'}
+            dialogTitle={kind === 'synthesizer' ? "Reviewing Synthesizer's decisions" : 'Screening your studies'}
             isOpen={!hide}
             onCloseDialog={handleCloseDialog}
         >
@@ -45,29 +45,29 @@ const InfoPopup = () => {
                 {kind === 'synthesizer' ? (
                     <>
                         <Typography mb={2}>
-                            Synthesizer screened these studies. Each one sits in the column where its screening stopped,
-                            and an excluded study is tagged with the criterion that excluded it.
+                            These studies were screened by Synthesizer. Each study appears in the column for its final
+                            screening stage, and excluded studies are tagged with the criterion they failed.
                         </Typography>
                         <Typography mb={2}>
-                            Open a study to read its abstract and what NeuroStore extracted from its full text. The{' '}
+                            Open any study to inspect its abstract and NeuroStore's extracted metadata, or open the{' '}
                             <Link component={RouterLink} to={`/projects/${projectId}/review`} onClick={handleClose}>
                                 Review tab
                             </Link>{' '}
-                            lists every decision with Synthesizer's reason.
+                            to browse every decision with its rationale and supporting quotes.
                         </Typography>
                         <Typography>
-                            To change a decision, change the criteria in Synthesizer and push again.
+                            To revise decisions, update your criteria in Synthesizer and push the review again.
                         </Typography>
                     </>
                 ) : (
                     <>
                         <Typography mb={2}>
-                            For each study, NeuroStore shows information extracted from its full text, such as the
-                            participants, design and tasks, to help you decide what to include. In a PRISMA project it
-                            appears from the Screening step on.
+                            For each study, NeuroStore displays key details extracted from the full text—such as
+                            participants, study design, and tasks—to help you decide what to include. In PRISMA
+                            projects, these details appear starting at the Screening step.
                         </Typography>
                         <Typography>
-                            Want an agent to screen the studies for you?{' '}
+                            Want an agent to handle screening for you?{' '}
                             <Link component={RouterLink} to="/synthesizer" onClick={handleClose}>
                                 Try Synthesizer
                             </Link>

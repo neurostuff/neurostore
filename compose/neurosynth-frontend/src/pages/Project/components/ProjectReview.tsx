@@ -1,13 +1,12 @@
-import { ExpandMore, OpenInNew } from '@mui/icons-material';
+import { Check, ContentCopy, ExpandMore, OpenInNew, Search } from '@mui/icons-material';
 import {
     Accordion,
     AccordionDetails,
     AccordionSummary,
     Box,
     Button,
-    Card,
-    CardContent,
-    Chip,
+    IconButton,
+    InputAdornment,
     Link,
     MenuItem,
     Stack,
@@ -21,6 +20,7 @@ import {
     TextField,
     ToggleButton,
     ToggleButtonGroup,
+    Tooltip,
     Typography,
 } from '@mui/material';
 import {
@@ -33,38 +33,175 @@ import { useMemo, useState } from 'react';
 import { useProjectOrigin, useProjectSynthesizerReview } from 'stores/projects/ProjectStore';
 
 /**
- * The judges' decisions behind a project Synthesizer pushed: the protocol, where records were
- * lost, and each decision with its reason and the passages it quoted. Read-only: it is replaced
- * every time the review is pushed. The user's own audit of these decisions stays in the review
- * folder, on the review page Synthesizer serves locally.
+ * The judges' decisions behind a project Synthesizer pushed: the protocol, study selection funnel,
+ * and each decision with its rationale and supporting quotes. Read-only here; the next push
+ * replaces it.
  */
 
 const PAGE = 50;
 
-const FUNNEL: { key: string; label: string }[] = [
-    { key: 'records', label: 'Records found' },
-    { key: 'excluded_abstract', label: 'Excluded at the abstract' },
-    { key: 'not_retrieved', label: 'No full text or record to read' },
-    { key: 'excluded_fulltext', label: 'Excluded at full text' },
-    { key: 'no_coordinates', label: 'Included, but no coordinates available' },
-    { key: 'pending', label: 'Not judged yet' },
-    { key: 'included', label: 'Included in the studyset' },
+// Strict 3-size body scale aligned with Neurosynth Compose's MUI theme (never below 13px).
+const TYPE = {
+    heading: '1.0625rem', // 17px section headings
+    body: '0.9375rem', // 15px primary prose & study titles
+    meta: '0.8125rem', // 13px labels, metadata, table cells, status cells
+} as const;
+
+const TRANSITION_BG = {
+    transition: 'background-color 160ms cubic-bezier(0.22, 1, 0.36, 1)',
+    '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+};
+
+const SURFACE_SX = {
+    backgroundColor: 'background.paper',
+    border: '1px solid',
+    borderColor: 'divider',
+    borderRadius: 2,
+};
+
+const FUNNEL: { key: string; label: string; tone: 'primary' | 'success' | 'muted' }[] = [
+    { key: 'records', label: 'Records identified', tone: 'primary' },
+    { key: 'excluded_abstract', label: 'Excluded at abstract screening', tone: 'muted' },
+    { key: 'not_retrieved', label: 'No full text or record available', tone: 'muted' },
+    { key: 'excluded_fulltext', label: 'Excluded at full-text screening', tone: 'muted' },
+    { key: 'no_coordinates', label: 'Included, no coordinates available', tone: 'muted' },
+    { key: 'pending', label: 'Pending review', tone: 'muted' },
+    { key: 'included', label: 'Included in studyset', tone: 'success' },
 ];
 
-const decisionColor = (decision: string) =>
-    decision === 'include' ? 'success' : decision === 'exclude' ? 'error' : 'warning';
+const formatCount = (n: number) => n.toLocaleString();
+
+const formatPercent = (part: number, total: number) => {
+    if (!total) return '';
+    const pct = (part / total) * 100;
+    if (pct > 0 && pct < 1) return '<1%';
+    return `${Math.round(pct)}%`;
+};
+
+const StatusCell = ({ status }: { status: 'include' | 'exclude' | 'uncertain' | 'selected' | 'not_selected' | string }) => {
+    const config =
+        status === 'include' || status === 'selected'
+            ? {
+                  label: status === 'selected' ? 'Selected' : 'Included',
+                  bg: 'rgba(76, 175, 80, 0.12)',
+                  color: '#2e7d32',
+                  dot: '#4caf50',
+              }
+            : status === 'exclude'
+              ? {
+                    label: 'Excluded',
+                    bg: 'rgba(255, 107, 107, 0.12)',
+                    color: '#c62828',
+                    dot: '#ff6b6b',
+                }
+              : status === 'uncertain'
+                ? {
+                      label: 'Uncertain',
+                      bg: 'rgba(223, 194, 58, 0.18)',
+                      color: '#8a6d0b',
+                      dot: '#bfa73f',
+                  }
+                : {
+                      label: status === 'not_selected' ? 'Not selected' : status,
+                      bg: '#f1f5f9',
+                      color: '#475569',
+                      dot: '#94a3b8',
+                  };
+
+    return (
+        <Box
+            component="span"
+            sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.75,
+                px: 1,
+                py: 0.3,
+                borderRadius: 1,
+                backgroundColor: config.bg,
+                color: config.color,
+                fontSize: TYPE.meta,
+                fontWeight: 600,
+                lineHeight: 1.35,
+                minWidth: 88,
+                flexShrink: 0,
+            }}
+        >
+            <Box
+                component="span"
+                sx={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    backgroundColor: config.dot,
+                    flexShrink: 0,
+                }}
+            />
+            {config.label}
+        </Box>
+    );
+};
+
+const CriterionCode = ({ code, tone = 'error' }: { code: string; tone?: 'error' | 'warning' | 'neutral' }) => {
+    const styles =
+        tone === 'error'
+            ? { color: '#c62828', borderColor: 'rgba(198, 40, 40, 0.28)', bg: 'rgba(255, 107, 107, 0.08)' }
+            : tone === 'warning'
+              ? { color: '#8a6d0b', borderColor: 'rgba(191, 167, 63, 0.4)', bg: 'rgba(223, 194, 58, 0.12)' }
+              : { color: '#023e8a', borderColor: 'rgba(0, 119, 182, 0.22)', bg: 'rgba(0, 119, 182, 0.06)' };
+
+    return (
+        <Box
+            component="span"
+            sx={{
+                display: 'inline-block',
+                px: 0.75,
+                py: 0.15,
+                borderRadius: 0.75,
+                border: '1px solid',
+                borderColor: styles.borderColor,
+                backgroundColor: styles.bg,
+                color: styles.color,
+                fontSize: TYPE.meta,
+                fontWeight: 600,
+                lineHeight: 1.3,
+                fontVariantNumeric: 'tabular-nums',
+                whiteSpace: 'nowrap',
+            }}
+        >
+            {code}
+        </Box>
+    );
+};
 
 const Quotes = ({ quotes }: { quotes: ISynthesizerQuote[] }) =>
     quotes.length ? (
-        <Stack spacing={1} sx={{ marginTop: 1 }}>
+        <Stack spacing={1} sx={{ mt: 1.5 }}>
             {quotes.map((q, i) => (
-                <Box key={i} sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
-                    {q.criterion && <Chip size="small" variant="outlined" label={q.criterion} />}
+                <Box
+                    key={i}
+                    sx={{
+                        borderLeft: '3px solid',
+                        borderColor: 'primary.light',
+                        backgroundColor: 'background.paper',
+                        borderRadius: '0 6px 6px 0',
+                        px: 1.5,
+                        py: 1,
+                        display: 'flex',
+                        gap: 1,
+                        alignItems: 'baseline',
+                    }}
+                >
+                    {q.criterion && <CriterionCode code={q.criterion} tone="neutral" />}
                     <Typography
-                        variant="body2"
-                        sx={{ borderLeft: '3px solid', borderColor: 'grey.300', paddingLeft: 1, color: 'muted.main' }}
+                        sx={{
+                            fontSize: TYPE.meta,
+                            lineHeight: 1.55,
+                            color: 'text.secondary',
+                            maxWidth: '72ch',
+                        }}
                     >
-                        {q.quote}
+                        “{q.quote}”
                     </Typography>
                 </Box>
             ))}
@@ -72,49 +209,172 @@ const Quotes = ({ quotes }: { quotes: ISynthesizerQuote[] }) =>
     ) : null;
 
 const PubMedLink = ({ pmid }: { pmid: string }) => (
-    <Link href={`https://pubmed.ncbi.nlm.nih.gov/${pmid}/`} target="_blank" rel="noreferrer" variant="body2">
-        PMID {pmid} <OpenInNew sx={{ fontSize: '0.9rem', verticalAlign: 'middle' }} />
+    <Link
+        href={`https://pubmed.ncbi.nlm.nih.gov/${pmid}/`}
+        target="_blank"
+        rel="noreferrer"
+        sx={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 0.4,
+            fontSize: TYPE.meta,
+            fontWeight: 500,
+            color: 'primary.main',
+            textDecoration: 'none',
+            '&:hover': { textDecoration: 'underline' },
+        }}
+    >
+        PMID {pmid}
+        <OpenInNew sx={{ fontSize: '0.85rem' }} />
     </Link>
 );
 
 const CriteriaTable = ({
     criteria,
     exclusions,
+    totalDecisions,
 }: {
     criteria: Record<string, string>;
     exclusions?: { criterion: string | null; excluded: number; only_reason: number }[];
+    totalDecisions?: number;
 }) => {
+    const entries = Object.entries(criteria);
     const byCriterion = new Map((exclusions || []).map((row) => [row.criterion, row]));
     const unattributed = byCriterion.get(null);
+    if (!entries.length && !unattributed) return null;
+
+    const maxExcluded = Math.max(
+        1,
+        totalDecisions || 0,
+        ...(exclusions || []).map((row) => row.excluded)
+    );
+
     return (
-        <Table size="small" sx={{ marginBottom: 2 }}>
-            <TableHead>
-                <TableRow>
-                    <TableCell>Criterion</TableCell>
-                    <TableCell />
-                    {exclusions && <TableCell align="right">Excluded</TableCell>}
-                    {exclusions && <TableCell align="right">As the only reason</TableCell>}
-                </TableRow>
-            </TableHead>
-            <TableBody>
-                {Object.entries(criteria).map(([id, text]) => (
-                    <TableRow key={id}>
-                        <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>{id}</TableCell>
-                        <TableCell>{text}</TableCell>
-                        {exclusions && <TableCell align="right">{byCriterion.get(id)?.excluded || 0}</TableCell>}
-                        {exclusions && <TableCell align="right">{byCriterion.get(id)?.only_reason || 0}</TableCell>}
+        <Box
+            sx={{
+                border: '1px solid',
+                borderColor: 'divider',
+                borderRadius: 1.5,
+                overflow: 'hidden',
+                mb: 2.5,
+            }}
+        >
+            <Table size="small">
+                <TableHead>
+                    <TableRow sx={{ backgroundColor: '#f8fafc' }}>
+                        <TableCell sx={{ fontSize: TYPE.meta, fontWeight: 600, color: 'text.secondary', width: 92 }}>
+                            Criterion
+                        </TableCell>
+                        <TableCell sx={{ fontSize: TYPE.meta, fontWeight: 600, color: 'text.secondary' }}>
+                            Definition
+                        </TableCell>
+                        {exclusions && (
+                            <TableCell
+                                align="right"
+                                sx={{ fontSize: TYPE.meta, fontWeight: 600, color: 'text.secondary', width: 150 }}
+                            >
+                                Excluded
+                            </TableCell>
+                        )}
+                        {exclusions && (
+                            <TableCell
+                                align="right"
+                                sx={{
+                                    fontSize: TYPE.meta,
+                                    fontWeight: 600,
+                                    color: 'text.secondary',
+                                    width: 110,
+                                    whiteSpace: 'nowrap',
+                                }}
+                            >
+                                Sole reason
+                            </TableCell>
+                        )}
                     </TableRow>
-                ))}
-                {unattributed && (
-                    <TableRow>
-                        <TableCell />
-                        <TableCell sx={{ fontStyle: 'italic' }}>Excluded without a failed criterion</TableCell>
-                        <TableCell align="right">{unattributed.excluded}</TableCell>
-                        <TableCell align="right">0</TableCell>
-                    </TableRow>
-                )}
-            </TableBody>
-        </Table>
+                </TableHead>
+                <TableBody>
+                    {entries.map(([id, text], idx) => {
+                        const excluded = byCriterion.get(id)?.excluded || 0;
+                        const sole = byCriterion.get(id)?.only_reason || 0;
+                        const barWidth = Math.min(100, Math.round((excluded / maxExcluded) * 100));
+                        const isLast = !unattributed && idx === entries.length - 1;
+                        return (
+                            <TableRow
+                                key={id}
+                                sx={{
+                                    '&:last-child td': isLast ? { borderBottom: 0 } : undefined,
+                                }}
+                            >
+                                <TableCell sx={{ fontSize: TYPE.meta, fontWeight: 700, color: 'primary.dark', whiteSpace: 'nowrap', verticalAlign: 'top' }}>
+                                    {id}
+                                </TableCell>
+                                <TableCell sx={{ fontSize: TYPE.meta, color: 'text.primary', lineHeight: 1.45 }}>
+                                    {text}
+                                </TableCell>
+                                {exclusions && (
+                                    <TableCell align="right" sx={{ fontSize: TYPE.meta, fontVariantNumeric: 'tabular-nums', verticalAlign: 'top' }}>
+                                        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, justifyContent: 'flex-end', width: '100%' }}>
+                                            <Box
+                                                sx={{
+                                                    display: { xs: 'none', sm: 'block' },
+                                                    width: 64,
+                                                    height: 5,
+                                                    borderRadius: 99,
+                                                    backgroundColor: '#eef2f6',
+                                                    overflow: 'hidden',
+                                                    flexShrink: 0,
+                                                }}
+                                            >
+                                                {excluded > 0 && (
+                                                    <Box
+                                                        sx={{
+                                                            width: `${Math.max(6, barWidth)}%`,
+                                                            height: '100%',
+                                                            backgroundColor: 'primary.main',
+                                                            borderRadius: 99,
+                                                        }}
+                                                    />
+                                                )}
+                                            </Box>
+                                            <Box component="span" sx={{ fontWeight: excluded > 0 ? 600 : 400, color: excluded > 0 ? 'text.primary' : 'text.secondary', minWidth: 28, textAlign: 'right' }}>
+                                                {formatCount(excluded)}
+                                            </Box>
+                                        </Box>
+                                    </TableCell>
+                                )}
+                                {exclusions && (
+                                    <TableCell
+                                        align="right"
+                                        sx={{
+                                            fontSize: TYPE.meta,
+                                            fontVariantNumeric: 'tabular-nums',
+                                            color: sole > 0 ? 'text.primary' : 'text.secondary',
+                                            verticalAlign: 'top',
+                                        }}
+                                    >
+                                        {formatCount(sole)}
+                                    </TableCell>
+                                )}
+                            </TableRow>
+                        );
+                    })}
+                    {unattributed && (
+                        <TableRow sx={{ '& td': { borderBottom: 0 } }}>
+                            <TableCell />
+                            <TableCell sx={{ fontSize: TYPE.meta, fontStyle: 'italic', color: 'text.secondary' }}>
+                                No specific criterion cited
+                            </TableCell>
+                            <TableCell align="right" sx={{ fontSize: TYPE.meta, fontVariantNumeric: 'tabular-nums' }}>
+                                {formatCount(unattributed.excluded)}
+                            </TableCell>
+                            <TableCell align="right" sx={{ fontSize: TYPE.meta, fontVariantNumeric: 'tabular-nums', color: 'text.secondary' }}>
+                                0
+                            </TableCell>
+                        </TableRow>
+                    )}
+                </TableBody>
+            </Table>
+        </Box>
     );
 };
 
@@ -128,158 +388,431 @@ const ScreeningDecisions = ({ decisions }: { decisions: ISynthesizerDecision[] }
     const rows = decisions.filter(
         (d) => (filter === 'all' || d.decision === filter) && matches(query, d.title, d.pmid, d.reason)
     );
+
     return (
-        <>
-            <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', marginBottom: 1 }}>
-                <ToggleButtonGroup size="small" exclusive value={filter} onChange={(_, v) => v && setFilter(v)}>
-                    <ToggleButton value="all">All ({decisions.length})</ToggleButton>
+        <Box>
+            <Box
+                sx={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: 1.5,
+                    alignItems: 'center',
+                    mb: 2,
+                }}
+            >
+                <ToggleButtonGroup
+                    size="small"
+                    exclusive
+                    value={filter}
+                    onChange={(_, v) => {
+                        if (v) {
+                            setFilter(v);
+                            setShown(PAGE);
+                        }
+                    }}
+                    sx={{
+                        '& .MuiToggleButton-root': {
+                            textTransform: 'none',
+                            fontSize: TYPE.meta,
+                            fontWeight: 500,
+                            px: 1.5,
+                            fontVariantNumeric: 'tabular-nums',
+                        },
+                        '& .Mui-selected': {
+                            backgroundColor: 'rgba(0, 119, 182, 0.1) !important',
+                            color: 'primary.dark',
+                            fontWeight: 600,
+                        },
+                    }}
+                >
+                    <ToggleButton value="all">All ({formatCount(decisions.length)})</ToggleButton>
                     {['include', 'exclude', 'uncertain'].map((value) => {
                         const n = decisions.filter((d) => d.decision === value).length;
                         return n ? (
                             <ToggleButton key={value} value={value}>
-                                {value === 'include' ? 'Included' : value === 'exclude' ? 'Excluded' : 'Uncertain'} ({n}
-                                )
+                                {value === 'include' ? 'Included' : value === 'exclude' ? 'Excluded' : 'Uncertain'} (
+                                {formatCount(n)})
                             </ToggleButton>
                         ) : null;
                     })}
                 </ToggleButtonGroup>
+
                 <TextField
                     size="small"
-                    placeholder="Search title, PMID or reason"
+                    placeholder="Search title, PMID, or rationale"
                     value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    sx={{ flexGrow: 1 }}
+                    onChange={(e) => {
+                        setQuery(e.target.value);
+                        setShown(PAGE);
+                    }}
+                    InputProps={{
+                        startAdornment: (
+                            <InputAdornment position="start">
+                                <Search sx={{ fontSize: '1.05rem', color: 'text.secondary' }} />
+                            </InputAdornment>
+                        ),
+                        sx: { fontSize: TYPE.meta },
+                    }}
+                    sx={{ flexGrow: 1, minWidth: 220 }}
                 />
+
+                {rows.length > 0 && (
+                    <Typography
+                        sx={{
+                            fontSize: TYPE.meta,
+                            color: 'text.secondary',
+                            fontVariantNumeric: 'tabular-nums',
+                            whiteSpace: 'nowrap',
+                        }}
+                    >
+                        Showing {formatCount(Math.min(shown, rows.length))} of {formatCount(rows.length)}
+                    </Typography>
+                )}
             </Box>
-            {rows.slice(0, shown).map((d) => (
-                <Accordion key={d.pmid} disableGutters variant="outlined">
-                    <AccordionSummary expandIcon={<ExpandMore />}>
-                        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', width: '100%' }}>
-                            <Chip
-                                size="small"
-                                color={decisionColor(d.decision)}
-                                label={d.decision}
-                                sx={{ minWidth: '72px' }}
-                            />
-                            <Typography variant="body2" sx={{ flexGrow: 1 }}>
-                                {d.title || `PMID ${d.pmid}`} {d.year ? `(${d.year})` : ''}
-                            </Typography>
-                            {d.failed.map((c) => (
-                                <Chip key={c} size="small" variant="outlined" color="error" label={c} />
-                            ))}
-                            {d.unclear.map((c) => (
-                                <Chip key={c} size="small" variant="outlined" color="warning" label={`${c}?`} />
-                            ))}
-                        </Box>
-                    </AccordionSummary>
-                    <AccordionDetails>
-                        <Typography variant="body2">{d.reason}</Typography>
-                        <Quotes quotes={d.quotes} />
-                        <Box sx={{ marginTop: 1 }}>
-                            <PubMedLink pmid={d.pmid} />
-                        </Box>
-                    </AccordionDetails>
-                </Accordion>
-            ))}
+
+            <Box
+                sx={{
+                    border: rows.length ? '1px solid' : 'none',
+                    borderColor: 'divider',
+                    borderRadius: 1.5,
+                    overflow: 'hidden',
+                }}
+            >
+                {rows.slice(0, shown).map((d, idx) => (
+                    <Accordion
+                        key={d.pmid}
+                        disableGutters
+                        elevation={0}
+                        square
+                        sx={{
+                            borderTop: idx > 0 ? '1px solid' : 'none',
+                            borderColor: 'divider',
+                            '&:before': { display: 'none' },
+                        }}
+                    >
+                        <AccordionSummary
+                            expandIcon={<ExpandMore sx={{ color: 'text.secondary' }} />}
+                            sx={{
+                                px: 2,
+                                py: 0.5,
+                                ...TRANSITION_BG,
+                                '&:hover': { backgroundColor: '#f8fafc' },
+                                '& .MuiAccordionSummary-content': { my: 1 },
+                            }}
+                        >
+                            <Box
+                                sx={{
+                                    display: 'flex',
+                                    gap: 1.5,
+                                    alignItems: 'center',
+                                    width: '100%',
+                                    pr: 1,
+                                    flexWrap: { xs: 'wrap', sm: 'nowrap' },
+                                }}
+                            >
+                                <StatusCell status={d.decision} />
+                                <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                                    <Typography
+                                        sx={{
+                                            fontSize: TYPE.body,
+                                            fontWeight: 500,
+                                            color: 'text.primary',
+                                            lineHeight: 1.4,
+                                        }}
+                                    >
+                                        {d.title || `PMID ${d.pmid}`}
+                                        {d.year ? (
+                                            <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>
+                                                {' '}
+                                                ({d.year})
+                                            </Box>
+                                        ) : null}
+                                    </Typography>
+                                    {d.journal && (
+                                        <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary', mt: 0.15 }}>
+                                            {d.journal}
+                                        </Typography>
+                                    )}
+                                </Box>
+                                {(d.failed.length > 0 || d.unclear.length > 0) && (
+                                    <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', flexShrink: 0 }}>
+                                        {d.failed.map((c) => (
+                                            <CriterionCode key={c} code={c} tone="error" />
+                                        ))}
+                                        {d.unclear.map((c) => (
+                                            <CriterionCode key={c} code={`${c}?`} tone="warning" />
+                                        ))}
+                                    </Box>
+                                )}
+                            </Box>
+                        </AccordionSummary>
+                        <AccordionDetails
+                            sx={{
+                                backgroundColor: '#fafbfc',
+                                borderTop: '1px solid',
+                                borderColor: 'divider',
+                                px: 2.5,
+                                py: 2,
+                            }}
+                        >
+                            {d.reason && (
+                                <Typography
+                                    sx={{
+                                        fontSize: TYPE.body,
+                                        color: 'text.primary',
+                                        lineHeight: 1.55,
+                                        maxWidth: '72ch',
+                                    }}
+                                >
+                                    {d.reason}
+                                </Typography>
+                            )}
+                            <Quotes quotes={d.quotes} />
+                            <Box sx={{ mt: 1.5 }}>
+                                <PubMedLink pmid={d.pmid} />
+                            </Box>
+                        </AccordionDetails>
+                    </Accordion>
+                ))}
+            </Box>
+
             {rows.length > shown && (
-                <Button onClick={() => setShown((n) => n + PAGE)} sx={{ marginTop: 1 }}>
-                    Show more ({rows.length - shown} left)
-                </Button>
+                <Box sx={{ mt: 2, display: 'flex', justifyContent: 'center' }}>
+                    <Button
+                        variant="outlined"
+                        size="small"
+                        onClick={() => setShown((n) => n + PAGE)}
+                        sx={{ textTransform: 'none', fontSize: TYPE.meta, fontWeight: 500 }}
+                    >
+                        Show more ({formatCount(rows.length - shown)} remaining)
+                    </Button>
+                </Box>
             )}
-            {!rows.length && <Typography sx={{ color: 'muted.main' }}>No decisions match.</Typography>}
-        </>
+            {!rows.length && (
+                <Typography sx={{ fontSize: TYPE.body, color: 'text.secondary', py: 3, textAlign: 'center' }}>
+                    No matching decisions.
+                </Typography>
+            )}
+        </Box>
     );
 };
 
 const SelectionDecisions = ({ review }: { review: ISynthesizerReview }) => {
     const [target, setTarget] = useState(review.targets[0]?.name || '');
     const [onlySelected, setOnlySelected] = useState(false);
+
+    const targetSelections = useMemo(
+        () => review.selections.filter((s) => s.target === target),
+        [review.selections, target]
+    );
+
+    const selectedCount = useMemo(
+        () => targetSelections.filter((s) => s.selected).length,
+        [targetSelections]
+    );
+
     const byStudy = useMemo(() => {
         const groups = new Map<string, ISynthesizerSelection[]>();
-        review.selections
-            .filter((s) => s.target === target && (!onlySelected || s.selected))
+        targetSelections
+            .filter((s) => !onlySelected || s.selected)
             .forEach((s) => groups.set(s.pmid, [...(groups.get(s.pmid) || []), s]));
         return [...groups.entries()];
-    }, [review.selections, target, onlySelected]);
+    }, [targetSelections, onlySelected]);
+
     const description = review.targets.find((t) => t.name === target)?.description;
 
     return (
-        <>
-            <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', marginBottom: 1 }}>
+        <Box>
+            <Box
+                sx={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: 1.5,
+                    alignItems: 'center',
+                    mb: 2,
+                }}
+            >
                 <TextField
                     select
                     size="small"
                     label="Meta-analysis"
                     value={target}
                     onChange={(e) => setTarget(e.target.value)}
+                    sx={{ minWidth: 220 }}
+                    InputProps={{ sx: { fontSize: TYPE.meta } }}
+                    InputLabelProps={{ sx: { fontSize: TYPE.meta } }}
                 >
                     {review.targets.map((t) => (
-                        <MenuItem key={t.name} value={t.name}>
+                        <MenuItem key={t.name} value={t.name} sx={{ fontSize: TYPE.meta }}>
                             {t.name}
                         </MenuItem>
                     ))}
                 </TextField>
+
                 <ToggleButtonGroup
                     size="small"
                     exclusive
                     value={onlySelected ? 'selected' : 'all'}
                     onChange={(_, v) => v && setOnlySelected(v === 'selected')}
+                    sx={{
+                        '& .MuiToggleButton-root': {
+                            textTransform: 'none',
+                            fontSize: TYPE.meta,
+                            fontWeight: 500,
+                            px: 1.5,
+                        },
+                        '& .Mui-selected': {
+                            backgroundColor: 'rgba(0, 119, 182, 0.1) !important',
+                            color: 'primary.dark',
+                            fontWeight: 600,
+                        },
+                    }}
                 >
-                    <ToggleButton value="all">All analyses</ToggleButton>
-                    <ToggleButton value="selected">Selected only</ToggleButton>
+                    <ToggleButton value="all">All analyses ({formatCount(targetSelections.length)})</ToggleButton>
+                    <ToggleButton value="selected">Selected only ({formatCount(selectedCount)})</ToggleButton>
                 </ToggleButtonGroup>
+
+                <Typography
+                    sx={{
+                        fontSize: TYPE.meta,
+                        color: 'text.secondary',
+                        fontVariantNumeric: 'tabular-nums',
+                        ml: { sm: 'auto' },
+                    }}
+                >
+                    {formatCount(byStudy.length)} {byStudy.length === 1 ? 'study' : 'studies'}
+                </Typography>
             </Box>
+
             {description && (
-                <Typography variant="body2" sx={{ color: 'muted.main', marginBottom: 1 }}>
+                <Typography
+                    sx={{
+                        fontSize: TYPE.body,
+                        color: 'text.secondary',
+                        lineHeight: 1.5,
+                        maxWidth: '70ch',
+                        mb: 2,
+                    }}
+                >
                     {description}
                 </Typography>
             )}
+
             <CriteriaTable
                 criteria={{ ...review.criteria.selection_global, ...(review.criteria.selection_targets[target] || {}) }}
             />
-            {byStudy.map(([pmid, analyses]) => (
-                <Accordion key={pmid} disableGutters variant="outlined">
-                    <AccordionSummary expandIcon={<ExpandMore />}>
-                        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', width: '100%' }}>
-                            <Chip
-                                size="small"
-                                color={analyses.some((a) => a.selected) ? 'success' : 'default'}
-                                label={`${analyses.filter((a) => a.selected).length} of ${analyses.length}`}
-                                sx={{ minWidth: '72px' }}
-                            />
-                            <Typography variant="body2">{review.studies[pmid] || `PMID ${pmid}`}</Typography>
-                        </Box>
-                    </AccordionSummary>
-                    <AccordionDetails>
-                        <Stack spacing={2}>
-                            {analyses.map((a, i) => (
-                                <Box key={i}>
-                                    <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                                        <Chip
-                                            size="small"
-                                            color={a.selected ? 'success' : 'default'}
-                                            label={a.selected ? 'selected' : 'left out'}
-                                        />
-                                        <Typography variant="body2" sx={{ fontWeight: 'bold' }}>
-                                            {a.analysis}
-                                        </Typography>
-                                        {a.failed.map((c) => (
-                                            <Chip key={c} size="small" variant="outlined" color="error" label={c} />
-                                        ))}
+
+            <Box
+                sx={{
+                    border: byStudy.length ? '1px solid' : 'none',
+                    borderColor: 'divider',
+                    borderRadius: 1.5,
+                    overflow: 'hidden',
+                }}
+            >
+                {byStudy.map(([pmid, analyses], idx) => {
+                    const nSelected = analyses.filter((a) => a.selected).length;
+                    return (
+                        <Accordion
+                            key={pmid}
+                            disableGutters
+                            elevation={0}
+                            square
+                            sx={{
+                                borderTop: idx > 0 ? '1px solid' : 'none',
+                                borderColor: 'divider',
+                                '&:before': { display: 'none' },
+                            }}
+                        >
+                            <AccordionSummary
+                                expandIcon={<ExpandMore sx={{ color: 'text.secondary' }} />}
+                                sx={{
+                                    px: 2,
+                                    py: 0.5,
+                                    ...TRANSITION_BG,
+                                    '&:hover': { backgroundColor: '#f8fafc' },
+                                    '& .MuiAccordionSummary-content': { my: 1 },
+                                }}
+                            >
+                                <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', width: '100%', pr: 1 }}>
+                                    <Box
+                                        component="span"
+                                        sx={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            px: 1,
+                                            py: 0.3,
+                                            borderRadius: 1,
+                                            backgroundColor: nSelected > 0 ? 'rgba(76, 175, 80, 0.12)' : '#f1f5f9',
+                                            color: nSelected > 0 ? '#2e7d32' : '#475569',
+                                            fontSize: TYPE.meta,
+                                            fontWeight: 600,
+                                            fontVariantNumeric: 'tabular-nums',
+                                            minWidth: 72,
+                                            flexShrink: 0,
+                                        }}
+                                    >
+                                        {nSelected} of {analyses.length}
                                     </Box>
-                                    <Typography variant="body2" sx={{ marginTop: 0.5 }}>
-                                        {a.reason}
+                                    <Typography sx={{ fontSize: TYPE.body, fontWeight: 500, color: 'text.primary' }}>
+                                        {review.studies[pmid] || `PMID ${pmid}`}
                                     </Typography>
-                                    <Quotes quotes={a.quotes} />
                                 </Box>
-                            ))}
-                            <PubMedLink pmid={pmid} />
-                        </Stack>
-                    </AccordionDetails>
-                </Accordion>
-            ))}
-            {!byStudy.length && <Typography sx={{ color: 'muted.main' }}>No analyses match.</Typography>}
-        </>
+                            </AccordionSummary>
+                            <AccordionDetails
+                                sx={{
+                                    backgroundColor: '#fafbfc',
+                                    borderTop: '1px solid',
+                                    borderColor: 'divider',
+                                    px: 2.5,
+                                    py: 2,
+                                }}
+                            >
+                                <Stack spacing={2} divider={<Box sx={{ borderBottom: '1px solid', borderColor: 'divider' }} />}>
+                                    {analyses.map((a, i) => (
+                                        <Box key={i}>
+                                            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+                                                <StatusCell status={a.selected ? 'selected' : 'not_selected'} />
+                                                <Typography sx={{ fontSize: TYPE.body, fontWeight: 600, color: 'text.primary' }}>
+                                                    {a.analysis}
+                                                </Typography>
+                                                {a.failed.map((c) => (
+                                                    <CriterionCode key={c} code={c} tone="error" />
+                                                ))}
+                                            </Box>
+                                            {a.reason && (
+                                                <Typography
+                                                    sx={{
+                                                        fontSize: TYPE.body,
+                                                        color: 'text.primary',
+                                                        lineHeight: 1.5,
+                                                        maxWidth: '72ch',
+                                                        mt: 1,
+                                                    }}
+                                                >
+                                                    {a.reason}
+                                                </Typography>
+                                            )}
+                                            <Quotes quotes={a.quotes} />
+                                        </Box>
+                                    ))}
+                                </Stack>
+                                <Box sx={{ mt: 2 }}>
+                                    <PubMedLink pmid={pmid} />
+                                </Box>
+                            </AccordionDetails>
+                        </Accordion>
+                    );
+                })}
+            </Box>
+
+            {!byStudy.length && (
+                <Typography sx={{ fontSize: TYPE.body, color: 'text.secondary', py: 3, textAlign: 'center' }}>
+                    No matching analyses.
+                </Typography>
+            )}
+        </Box>
     );
 };
 
@@ -287,94 +820,407 @@ const ProjectReview = () => {
     const review = useProjectSynthesizerReview();
     const origin = useProjectOrigin();
     const [stage, setStage] = useState<'abstract' | 'fulltext' | 'selection'>('abstract');
+    const [copiedQuery, setCopiedQuery] = useState(false);
 
     if (!review) {
-        return <Typography sx={{ color: 'muted.main' }}>This project has no review from Synthesizer.</Typography>;
+        return (
+            <Typography sx={{ fontSize: TYPE.body, color: 'text.secondary', py: 2 }}>
+                This project does not have a Synthesizer review.
+            </Typography>
+        );
     }
 
+    const sourceLabel = review.search.source === 'neurostore' ? 'NeuroStore' : 'PubMed';
     const pushed = origin?.pushed_at ? new Date(origin.pushed_at).toLocaleDateString() : null;
+    const amendments = origin?.protocol?.amendments;
+    const protocolText = origin?.protocol?.version
+        ? `Protocol v${origin.protocol.version}${
+              amendments ? ` (${amendments} ${amendments === 1 ? 'amendment' : 'amendments'})` : ''
+          }`
+        : null;
+    const dateRange =
+        review.search.date_from || review.search.date_to
+            ? `${review.search.date_from || 'Start'} to ${review.search.date_to || 'present'}`
+            : null;
+
+    const totalRecords = review.funnel.records ?? 0;
+    const includedRecords = review.funnel.included ?? 0;
+    const visibleFunnel = FUNNEL.filter(({ key }) => key === 'records' || review.funnel[key]);
+
+    const metadataItems: { label: string; value: string }[] = [
+        { label: 'Study source', value: sourceLabel },
+        ...(origin?.judges?.model ? [{ label: 'Judge model', value: origin.judges.model }] : []),
+        ...(protocolText ? [{ label: 'Protocol', value: protocolText }] : []),
+        ...(dateRange ? [{ label: 'Date window', value: dateRange }] : []),
+        ...(pushed ? [{ label: 'Uploaded', value: pushed }] : []),
+    ];
+
+    const handleCopyQuery = () => {
+        if (!review.search.query) return;
+        navigator.clipboard?.writeText(review.search.query).catch(() => {});
+        setCopiedQuery(true);
+        window.setTimeout(() => setCopiedQuery(false), 1800);
+    };
+
+    const abstractCount = review.stages.abstract.decisions.length;
+    const fulltextCount = review.stages.fulltext.decisions.length;
+    const targetCount = review.targets.length;
 
     return (
         <Stack spacing={3}>
-            <Card variant="outlined">
-                <CardContent>
-                    <Typography variant="h6" gutterBottom>
-                        How this review was made
-                    </Typography>
-                    {review.objective && (
-                        <Typography variant="body1" gutterBottom>
-                            {review.objective}
-                        </Typography>
-                    )}
-                    <Typography variant="body2" sx={{ color: 'muted.main' }}>
-                        An AI agent ran this review with Synthesizer on the owner's computer: it searched{' '}
-                        {review.search.source === 'neurostore' ? 'NeuroStore' : 'PubMed'}, screened every record against
-                        the criteria below, and chose which analyses go into each meta-analysis.
-                        {origin?.judges?.model ? ` The decisions were made by ${origin.judges.model}.` : ''}
-                        {origin?.protocol?.version ? ` Protocol version ${origin.protocol.version}` : ''}
-                        {origin?.protocol?.amendments ? ` (${origin.protocol.amendments} amendments)` : ''}
-                        {origin?.protocol?.version ? '.' : ''}
-                        {pushed ? ` Pushed ${pushed}.` : ''}
-                    </Typography>
-                    {review.search.query && (
-                        <Box
-                            component="code"
+            {/* Top editorial overview band: Review summary + Study selection funnel */}
+            <Box
+                sx={{
+                    display: 'grid',
+                    gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.2fr) minmax(0, 1fr)' },
+                    gap: 2.5,
+                    alignItems: 'stretch',
+                }}
+            >
+                {/* Review summary */}
+                <Box
+                    sx={{
+                        ...SURFACE_SX,
+                        borderTop: '3px solid',
+                        borderTopColor: 'primary.main',
+                        p: { xs: 2.5, md: 3 },
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 2,
+                    }}
+                >
+                    <Box>
+                        <Typography
+                            component="h2"
                             sx={{
-                                display: 'block',
-                                marginTop: 1,
-                                padding: 1,
-                                backgroundColor: 'grey.100',
-                                borderRadius: 1,
-                                fontSize: '0.8rem',
+                                fontSize: TYPE.heading,
+                                fontWeight: 600,
+                                letterSpacing: '-0.015em',
+                                color: 'text.primary',
+                                mb: 1,
                             }}
                         >
-                            {review.search.query}
+                            Review summary
+                        </Typography>
+                        {review.objective && (
+                            <Typography
+                                sx={{
+                                    fontSize: TYPE.body,
+                                    color: 'text.primary',
+                                    lineHeight: 1.55,
+                                    maxWidth: '65ch',
+                                    mb: 1,
+                                }}
+                            >
+                                {review.objective}
+                            </Typography>
+                        )}
+                        <Typography
+                            sx={{
+                                fontSize: TYPE.meta,
+                                color: 'text.secondary',
+                                lineHeight: 1.5,
+                                maxWidth: '65ch',
+                            }}
+                        >
+                            Run locally with Synthesizer by searching {sourceLabel}, screening each record against the
+                            criteria below, and selecting eligible analyses for each meta-analysis.
+                        </Typography>
+                    </Box>
+
+                    {/* Structured provenance metadata grid */}
+                    <Box
+                        sx={{
+                            display: 'grid',
+                            gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(auto-fit, minmax(140px, 1fr))' },
+                            gap: 1.5,
+                            pt: 2,
+                            borderTop: '1px solid',
+                            borderColor: 'divider',
+                        }}
+                    >
+                        {metadataItems.map(({ label, value }) => (
+                            <Box key={label}>
+                                <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary', mb: 0.25 }}>
+                                    {label}
+                                </Typography>
+                                <Typography
+                                    sx={{
+                                        fontSize: TYPE.meta,
+                                        fontWeight: 600,
+                                        color: 'text.primary',
+                                        fontVariantNumeric: 'tabular-nums',
+                                        wordBreak: 'break-word',
+                                    }}
+                                >
+                                    {value}
+                                </Typography>
+                            </Box>
+                        ))}
+                    </Box>
+
+                    {/* Search query */}
+                    {review.search.query && (
+                        <Box
+                            sx={{
+                                mt: 'auto',
+                                backgroundColor: '#f8fafc',
+                                border: '1px solid',
+                                borderColor: 'divider',
+                                borderRadius: 1.5,
+                                px: 1.75,
+                                py: 1.25,
+                            }}
+                        >
+                            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
+                                <Typography sx={{ fontSize: TYPE.meta, fontWeight: 500, color: 'text.secondary' }}>
+                                    Search query
+                                </Typography>
+                                <Tooltip title={copiedQuery ? 'Copied' : 'Copy query'}>
+                                    <IconButton
+                                        size="small"
+                                        aria-label="Copy search query"
+                                        onClick={handleCopyQuery}
+                                        sx={{ p: 0.5, color: copiedQuery ? 'success.main' : 'text.secondary' }}
+                                    >
+                                        {copiedQuery ? (
+                                            <Check sx={{ fontSize: '0.95rem' }} />
+                                        ) : (
+                                            <ContentCopy sx={{ fontSize: '0.95rem' }} />
+                                        )}
+                                    </IconButton>
+                                </Tooltip>
+                            </Box>
+                            <Box
+                                component="code"
+                                sx={{
+                                    display: 'block',
+                                    fontSize: TYPE.meta,
+                                    lineHeight: 1.5,
+                                    color: 'text.primary',
+                                    wordBreak: 'break-word',
+                                }}
+                            >
+                                {review.search.query}
+                            </Box>
                         </Box>
                     )}
-                </CardContent>
-            </Card>
+                </Box>
 
-            <Card variant="outlined">
-                <CardContent>
-                    <Typography variant="h6" gutterBottom>
-                        Where records were left out
-                    </Typography>
-                    <Table size="small">
+                {/* Study selection funnel */}
+                <Box
+                    sx={{
+                        ...SURFACE_SX,
+                        p: { xs: 2.5, md: 3 },
+                        display: 'flex',
+                        flexDirection: 'column',
+                    }}
+                >
+                    <Box
+                        sx={{
+                            display: 'flex',
+                            alignItems: 'baseline',
+                            justifyContent: 'space-between',
+                            gap: 1,
+                            mb: 1.5,
+                        }}
+                    >
+                        <Typography
+                            component="h2"
+                            sx={{
+                                fontSize: TYPE.heading,
+                                fontWeight: 600,
+                                letterSpacing: '-0.015em',
+                                color: 'text.primary',
+                            }}
+                        >
+                            Study selection
+                        </Typography>
+                        {totalRecords > 0 && (
+                            <Typography
+                                sx={{
+                                    fontSize: TYPE.meta,
+                                    color: 'text.secondary',
+                                    fontVariantNumeric: 'tabular-nums',
+                                }}
+                            >
+                                {formatCount(includedRecords)} of {formatCount(totalRecords)} included (
+                                {formatPercent(includedRecords, totalRecords)})
+                            </Typography>
+                        )}
+                    </Box>
+
+                    <Table size="small" sx={{ '& td': { px: 0, py: 1.1 } }}>
                         <TableBody>
-                            {FUNNEL.filter(({ key }) => key === 'records' || review.funnel[key]).map(
-                                ({ key, label }) => (
-                                    <TableRow key={key}>
-                                        <TableCell sx={{ fontWeight: key === 'included' ? 'bold' : 'normal' }}>
-                                            {label}
+                            {visibleFunnel.map(({ key, label, tone }, idx) => {
+                                const count = review.funnel[key] ?? 0;
+                                const pct = totalRecords > 0 ? Math.min(100, (count / totalRecords) * 100) : 0;
+                                const isIncluded = key === 'included';
+                                const isLast = idx === visibleFunnel.length - 1;
+                                const barColor =
+                                    tone === 'primary'
+                                        ? 'primary.main'
+                                        : tone === 'success'
+                                          ? 'success.main'
+                                          : '#94a3b8';
+
+                                return (
+                                    <TableRow
+                                        key={key}
+                                        sx={{
+                                            '& td': isLast ? { borderBottom: 0 } : { borderColor: '#eef2f6' },
+                                        }}
+                                    >
+                                        <TableCell sx={{ width: '100%', pr: 2 }}>
+                                            <Typography
+                                                sx={{
+                                                    fontSize: TYPE.meta,
+                                                    fontWeight: isIncluded || key === 'records' ? 600 : 400,
+                                                    color: isIncluded ? '#2e7d32' : 'text.primary',
+                                                    mb: 0.6,
+                                                }}
+                                            >
+                                                {label}
+                                            </Typography>
+                                            <Box
+                                                sx={{
+                                                    width: '100%',
+                                                    height: 6,
+                                                    borderRadius: 99,
+                                                    backgroundColor: '#eef2f6',
+                                                    overflow: 'hidden',
+                                                }}
+                                            >
+                                                {count > 0 && (
+                                                    <Box
+                                                        sx={{
+                                                            width: `${Math.max(2, pct)}%`,
+                                                            height: '100%',
+                                                            backgroundColor: barColor,
+                                                            borderRadius: 99,
+                                                        }}
+                                                    />
+                                                )}
+                                            </Box>
                                         </TableCell>
                                         <TableCell
                                             align="right"
-                                            sx={{ fontWeight: key === 'included' ? 'bold' : 'normal' }}
+                                            sx={{
+                                                verticalAlign: 'top',
+                                                whiteSpace: 'nowrap',
+                                                fontVariantNumeric: 'tabular-nums',
+                                            }}
                                         >
-                                            {review.funnel[key] ?? 0}
+                                            <Typography
+                                                component="span"
+                                                sx={{
+                                                    fontSize: TYPE.meta,
+                                                    fontWeight: 600,
+                                                    color: isIncluded ? '#2e7d32' : 'text.primary',
+                                                }}
+                                            >
+                                                {formatCount(count)}
+                                            </Typography>
+                                            {totalRecords > 0 && (
+                                                <Typography
+                                                    component="span"
+                                                    sx={{
+                                                        display: 'block',
+                                                        fontSize: TYPE.meta,
+                                                        color: 'text.secondary',
+                                                    }}
+                                                >
+                                                    {formatPercent(count, totalRecords)}
+                                                </Typography>
+                                            )}
                                         </TableCell>
                                     </TableRow>
-                                )
-                            )}
+                                );
+                            })}
                         </TableBody>
                     </Table>
-                </CardContent>
-            </Card>
+                </Box>
+            </Box>
 
-            <Box>
-                <Tabs value={stage} onChange={(_, v) => setStage(v)} sx={{ marginBottom: 2 }}>
-                    <Tab value="abstract" label="Abstract screening" />
-                    <Tab value="fulltext" label="Full-text screening" />
-                    <Tab value="selection" label="Analysis selection" />
-                </Tabs>
-                {stage === 'selection' ? (
-                    <SelectionDecisions review={review} />
-                ) : (
-                    <Box key={stage}>
-                        <CriteriaTable criteria={review.criteria[stage]} exclusions={review.stages[stage].exclusions} />
-                        <ScreeningDecisions decisions={review.stages[stage].decisions} />
-                    </Box>
-                )}
+            {/* Stage decision explorer */}
+            <Box sx={{ ...SURFACE_SX, overflow: 'hidden' }}>
+                <Box
+                    sx={{
+                        backgroundColor: '#f8fafc',
+                        borderBottom: '1px solid',
+                        borderColor: 'divider',
+                        px: { xs: 1.5, md: 3 },
+                        pt: 1,
+                    }}
+                >
+                    <Tabs
+                        value={stage}
+                        onChange={(_, v) => setStage(v)}
+                        variant="scrollable"
+                        scrollButtons="auto"
+                        sx={{
+                            minHeight: 44,
+                            '& .MuiTab-root': {
+                                textTransform: 'none',
+                                fontSize: TYPE.body,
+                                fontWeight: 500,
+                                minHeight: 44,
+                                px: 2,
+                                color: 'text.secondary',
+                                fontVariantNumeric: 'tabular-nums',
+                            },
+                            '& .Mui-selected': {
+                                color: 'primary.main',
+                                fontWeight: 600,
+                            },
+                            '& .MuiTabs-indicator': {
+                                height: 3,
+                                borderRadius: '3px 3px 0 0',
+                                backgroundColor: 'primary.main',
+                            },
+                        }}
+                    >
+                        <Tab
+                            value="abstract"
+                            label={
+                                abstractCount
+                                    ? `Abstract screening (${formatCount(abstractCount)})`
+                                    : 'Abstract screening'
+                            }
+                        />
+                        <Tab
+                            value="fulltext"
+                            label={
+                                fulltextCount
+                                    ? `Full-text screening (${formatCount(fulltextCount)})`
+                                    : 'Full-text screening'
+                            }
+                        />
+                        <Tab
+                            value="selection"
+                            label={
+                                targetCount
+                                    ? `Analysis selection (${formatCount(targetCount)})`
+                                    : 'Analysis selection'
+                            }
+                        />
+                    </Tabs>
+                </Box>
+
+                <Box sx={{ p: { xs: 2, md: 3 } }}>
+                    {stage === 'selection' ? (
+                        <SelectionDecisions review={review} />
+                    ) : (
+                        <Box key={stage}>
+                            <CriteriaTable
+                                criteria={review.criteria[stage]}
+                                exclusions={review.stages[stage].exclusions}
+                                totalDecisions={review.stages[stage].decisions.length}
+                            />
+                            <ScreeningDecisions decisions={review.stages[stage].decisions} />
+                        </Box>
+                    )}
+                </Box>
             </Box>
         </Stack>
     );

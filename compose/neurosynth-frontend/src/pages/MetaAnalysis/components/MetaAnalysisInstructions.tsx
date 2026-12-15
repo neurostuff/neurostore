@@ -76,10 +76,9 @@ const MetaAnalysisInstructions = ({
         <Box sx={{ marginBottom: '4rem' }}>
             {fromSynthesizer && (
                 <Alert severity="info" sx={{ marginTop: 3 }}>
-                    Synthesizer already ran this meta-analysis on your computer when it finished the review. Its maps
-                    stay there until the review is pushed with maps (<code>compose.py push --maps</code>), which puts
-                    them here. You can also run it here with one of the methods below, from the studyset and annotation
-                    as they now stand.
+                    Synthesizer already computed brain maps for this meta-analysis locally. To upload those maps here,
+                    push the review with <code>compose.py push --maps</code>, or re-run the meta-analysis below using
+                    the current studyset and annotation.
                 </Alert>
             )}
             <Typography variant="h5" sx={{ fontWeight: 'bold' }} my={3}>

@@ -32,10 +32,10 @@ describe('InfoPopup', () => {
         expect(screen.queryByText(/AI Assisted Curation/)).not.toBeInTheDocument();
     });
 
-    it("explains checking Synthesizer's decisions on a pushed project, linking its Review tab", () => {
+    it("explains reviewing Synthesizer's decisions on a pushed project, linking its Review tab", () => {
         (useProjectSynthesizerReview as Mock).mockReturnValue({ funnel: {} });
         renderOnCuration();
-        expect(screen.getByTestId('mock-dialog-title')).toHaveTextContent("Checking Synthesizer's decisions");
+        expect(screen.getByTestId('mock-dialog-title')).toHaveTextContent("Reviewing Synthesizer's decisions");
         expect(screen.getByRole('link', { name: 'Review tab' })).toHaveAttribute('href', '/projects/abc/review');
     });
 
@@ -58,6 +58,6 @@ describe('InfoPopup', () => {
         unmount();
         (useProjectSynthesizerReview as Mock).mockReturnValue({ funnel: {} });
         renderOnCuration();
-        expect(screen.getByTestId('mock-dialog-title')).toHaveTextContent("Checking Synthesizer's decisions");
+        expect(screen.getByTestId('mock-dialog-title')).toHaveTextContent("Reviewing Synthesizer's decisions");
     });
 });

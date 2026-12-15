@@ -82,13 +82,14 @@ describe('ProjectReview', () => {
 
     it('says how the review was made and where records were left out', () => {
         render(<ProjectReview />);
-        expect(screen.getByText(/searched NeuroStore/)).toHaveTextContent('made by claude-sonnet-5-5');
-        expect(screen.getByText(/Protocol version 2/, { exact: false })).toBeInTheDocument();
+        expect(screen.getByText(/searching NeuroStore/)).toBeInTheDocument();
+        expect(screen.getByText('claude-sonnet-5-5')).toBeInTheDocument();
+        expect(screen.getByText(/Protocol v2 \(1 amendment\)/, { exact: false })).toBeInTheDocument();
         expect(screen.getByText('PTSD AND VBM')).toBeInTheDocument();
-        const excluded = screen.getByText('Excluded at the abstract').closest('tr') as HTMLElement;
+        const excluded = screen.getByText('Excluded at abstract screening').closest('tr') as HTMLElement;
         expect(within(excluded).getByText('1')).toBeInTheDocument();
         // A stage nothing was lost at is left out of the funnel.
-        expect(screen.queryByText('Excluded at full text')).not.toBeInTheDocument();
+        expect(screen.queryByText('Excluded at full-text screening')).not.toBeInTheDocument();
     });
 
     it("lists each abstract decision with the judge's reason and quotes, filterable", async () => {
@@ -97,12 +98,12 @@ describe('ProjectReview', () => {
         expect(screen.queryByText(/Study one/)).not.toBeInTheDocument();
         await userEvent.click(screen.getByText(/Rats under stress/));
         expect(screen.getByText('An animal study.')).toBeVisible();
-        expect(screen.getByText('Twenty rats were scanned')).toBeVisible();
+        expect(screen.getByText(/Twenty rats were scanned/)).toBeVisible();
     });
 
     it('shows, per meta-analysis, which analyses were selected and why', async () => {
         render(<ProjectReview />);
-        await userEvent.click(screen.getByRole('tab', { name: 'Analysis selection' }));
+        await userEvent.click(screen.getByRole('tab', { name: /Analysis selection/ }));
         expect(screen.getByText('PTSD < controls', { selector: 'td' })).toBeInTheDocument();
         expect(screen.getByText('1 of 2')).toBeInTheDocument();
         await userEvent.click(screen.getByText('Study one'));
@@ -112,6 +113,6 @@ describe('ProjectReview', () => {
     it('says so when the project has no review', () => {
         (useProjectSynthesizerReview as Mock).mockReturnValue(undefined);
         render(<ProjectReview />);
-        expect(screen.getByText('This project has no review from Synthesizer.')).toBeInTheDocument();
+        expect(screen.getByText('This project does not have a Synthesizer review.')).toBeInTheDocument();
     });
 });

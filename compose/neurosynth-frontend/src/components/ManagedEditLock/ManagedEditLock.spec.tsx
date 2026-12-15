@@ -57,11 +57,11 @@ describe('ManagedEditLock', () => {
         );
 
         expect(screen.getByRole('button', { name: 'edit' })).toBeDisabled();
-        expect(screen.getByRole('alert')).toHaveTextContent('Synthesizer made this curation');
+        expect(screen.getByRole('alert')).toHaveTextContent('Synthesizer manages this curation');
 
         await userEvent.click(screen.getByRole('button', { name: 'Edit here anyway' }));
         expect(screen.getByRole('button', { name: 'edit' })).toBeEnabled();
-        expect(screen.getByRole('alert')).toHaveTextContent('The next push from Synthesizer will replace');
+        expect(screen.getByRole('alert')).toHaveTextContent('The next push from Synthesizer will overwrite');
 
         // Another page of the same project, in the same browser session, stays unlocked.
         unmount();
@@ -95,7 +95,7 @@ describe('ManagedEditLock', () => {
             </ManagedEditLockProvider>
         );
 
-        expect(screen.getByRole('alert')).toHaveTextContent('my-pipeline made this curation');
+        expect(screen.getByRole('alert')).toHaveTextContent('my-pipeline manages this curation');
     });
 
     it('locks a Synthesizer project pushed before provenance.managed existed', () => {
