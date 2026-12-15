@@ -22,6 +22,9 @@ vi.mock('hooks');
 vi.mock('@auth0/auth0-react');
 vi.mock('notistack');
 vi.mock('components/NeurosynthLoader/NeurosynthLoader');
+vi.mock('components/DecisionEditRecorder/DecisionEditRecorder', () => ({
+    default: () => <div data-testid="decision-edit-recorder" />,
+}));
 
 describe('ProtectedProjectRoute Component', () => {
     beforeEach(() => {
@@ -104,6 +107,8 @@ describe('ProtectedProjectRoute Component', () => {
         );
 
         expect(screen.getByText('allowed')).toBeInTheDocument();
+        // The owner's changes to a tool's decisions are recorded.
+        expect(screen.getByTestId('decision-edit-recorder')).toBeInTheDocument();
     });
 
     it('should allow access if public and the user is not the owner', () => {
@@ -133,6 +138,7 @@ describe('ProtectedProjectRoute Component', () => {
         );
 
         expect(screen.getByText('allowed')).toBeInTheDocument();
+        expect(screen.queryByTestId('decision-edit-recorder')).not.toBeInTheDocument();
     });
 
     it('should allow access if public and the user is not authenticated', () => {

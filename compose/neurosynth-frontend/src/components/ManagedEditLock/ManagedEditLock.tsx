@@ -11,6 +11,10 @@ import { EditLockContext, editUnlockedStorageKey, managerOf, useEditLock } from 
  * push replaces: curation, the studyset, the annotation. Edits made here to those parts would be
  * undone without warning, so they are read-only until the owner chooses to edit anyway.
  *
+ * A tool that keeps a person's edits on its next push says so (provenance.managed.keeps is "edits",
+ * neurostore ADR 0026). Those parts stay editable, with a notice, and DecisionEditRecorder records
+ * the changes to its decisions.
+ *
  * The lock works through useUserCanEdit: inside a locked area it answers false, so every control
  * that already hides or disables itself for a visitor does the same for the owner. It is only a
  * guard in this app; the API takes the owner's writes as always.
@@ -31,9 +35,12 @@ export const ManagedEditLockProvider = ({
     area?: string;
 }) => {
     const { projectId } = useParams<{ projectId: string }>();
-    const manager = managerOf(part, useProjectManaged(), useProjectOrigin());
+    const declared = useProjectManaged();
+    const manager = managerOf(part, declared, useProjectOrigin());
     const managed = !!manager;
     const by = manager ? toolOf(manager)?.label : undefined;
+    const keeps = managed && declared?.keeps === 'edits';
+    const learns = keeps && part !== 'studyset';
     const [unlocked, setUnlockedState] = useState(
         () => sessionStorage.getItem(editUnlockedStorageKey(projectId)) === 'true'
     );
@@ -48,8 +55,8 @@ export const ManagedEditLockProvider = ({
     );
 
     const value = useMemo(
-        () => ({ managed, by, locked: managed && !unlocked, setUnlocked }),
-        [managed, by, unlocked, setUnlocked]
+        () => ({ managed, by, keeps, learns, locked: managed && !keeps && !unlocked, setUnlocked }),
+        [managed, by, keeps, learns, unlocked, setUnlocked]
     );
 
     return (
@@ -67,8 +74,17 @@ export const ManagedEditLockProvider = ({
 };
 
 export const ManagedEditNotice = ({ area, sx }: { area: string; sx?: object }) => {
-    const { managed, locked, by, setUnlocked } = useEditLock();
+    const { managed, locked, by, keeps, learns, setUnlocked } = useEditLock();
     if (!managed) return null;
+
+    if (keeps) {
+        return (
+            <Alert severity="info" sx={sx}>
+                {by} made this {area}. Your changes here are kept the next time {by} pushes
+                {learns ? `, and ${by} can learn from them to suggest better criteria.` : '.'}
+            </Alert>
+        );
+    }
 
     return locked ? (
         <Alert

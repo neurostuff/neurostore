@@ -49,6 +49,8 @@ export type ManagedPart = 'curation' | 'studyset' | 'annotation';
 export interface IProjectManaged {
     by: string;
     parts: ManagedPart[];
+    /** "edits": the tool keeps a person's edits on its next push, so there is no lock and edits are recorded. */
+    keeps?: 'edits';
 }
 
 export interface ISynthesizerQuote {
@@ -71,6 +73,9 @@ export interface ISynthesizerDecision {
 export interface ISynthesizerSelection {
     pmid: string;
     analysis: string;
+    /** The review's own id for the analysis, and NeuroStore's (what an annotation note and a decision edit name). */
+    local_analysis_id?: string;
+    analysis_id?: string | null;
     target: string;
     selected: boolean;
     failed: string[];

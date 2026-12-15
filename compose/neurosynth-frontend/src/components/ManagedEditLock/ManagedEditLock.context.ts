@@ -6,6 +6,10 @@ export interface IEditLock {
     locked: boolean;
     /** The tool that will replace this part on its next push, as the registry labels it. */
     by?: string;
+    /** The tool keeps a person's edits on its next push (neurostore ADR 0026), so there is no lock. */
+    keeps?: boolean;
+    /** The tool learns from edits to this part: curation and the annotation, not the studyset. */
+    learns?: boolean;
     setUnlocked: (unlocked: boolean) => void;
 }
 

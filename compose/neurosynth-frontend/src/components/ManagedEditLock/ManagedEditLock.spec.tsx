@@ -119,4 +119,52 @@ describe('ManagedEditLock', () => {
 
         expect(screen.getByLabelText('field').closest('[inert]')).not.toBeNull();
     });
+
+    describe('a tool that keeps edits', () => {
+        beforeEach(() => {
+            (useProjectManaged as Mock).mockReturnValue({
+                by: 'synthesizer',
+                parts: ['curation', 'studyset', 'annotation'],
+                keeps: 'edits',
+            });
+        });
+
+        it('leaves its parts editable and says the edits are kept and learned from', () => {
+            renderInProject(
+                <ManagedEditLockProvider part="curation" area="curation">
+                    <EditButton />
+                </ManagedEditLockProvider>
+            );
+
+            expect(screen.getByRole('button', { name: 'edit' })).toBeEnabled();
+            expect(screen.getByRole('alert')).toHaveTextContent(
+                'Synthesizer made this curation. Your changes here are kept the next time Synthesizer pushes, and Synthesizer can learn from them'
+            );
+            expect(screen.queryByRole('button', { name: /read-only|anyway/ })).not.toBeInTheDocument();
+        });
+
+        it('does not promise to learn from studyset edits', () => {
+            renderInProject(
+                <ManagedEditLockProvider part="studyset" area="study" inertWhenLocked>
+                    <EditButton />
+                </ManagedEditLockProvider>
+            );
+
+            expect(screen.getByRole('button', { name: 'edit' })).toBeEnabled();
+            expect(screen.getByRole('alert')).toHaveTextContent('kept the next time Synthesizer pushes.');
+            expect(screen.getByRole('alert')).not.toHaveTextContent('learn');
+        });
+
+        it('still leaves alone a part it does not manage', () => {
+            (useProjectManaged as Mock).mockReturnValue({ by: 'synthesizer', parts: ['curation'], keeps: 'edits' });
+            renderInProject(
+                <ManagedEditLockProvider part="annotation" area="annotation">
+                    <EditButton />
+                </ManagedEditLockProvider>
+            );
+
+            expect(screen.getByRole('button', { name: 'edit' })).toBeEnabled();
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        });
+    });
 });

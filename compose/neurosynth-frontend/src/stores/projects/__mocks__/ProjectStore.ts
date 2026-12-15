@@ -54,6 +54,7 @@ const useSetExclusionForStub = vi.fn().mockReturnValue(vi.fn());
 const useProjectExclusionTag = vi.fn().mockReturnValue(undefined);
 
 const useProjectCurationPrismaConfig = vi.fn().mockReturnValue({ isPrisma: false });
+const useProjectCurationExclusionTags = vi.fn().mockReturnValue([]);
 
 const useUpdateStubField = vi.fn().mockReturnValue(vi.fn());
 
@@ -96,6 +97,7 @@ export {
     useSetExclusionForStub,
     useProjectExclusionTag,
     useProjectCurationPrismaConfig,
+    useProjectCurationExclusionTags,
     useUpdateStubField,
     useUpdateExclusionTag,
     useProjectIsPublic,
