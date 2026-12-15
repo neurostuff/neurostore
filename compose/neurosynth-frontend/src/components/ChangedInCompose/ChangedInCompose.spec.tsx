@@ -1,33 +1,50 @@
 import { useAuth0 } from '@auth0/auth0-react';
 import { render, screen } from '@testing-library/react';
-import { IStandingEdit } from 'hooks/decisionEdits/decisionEdits.standing';
+import { IDecisionEdit } from 'hooks/decisionEdits/decisionEdits.helpers';
 import { Mock, vi } from 'vitest';
 import ChangedInCompose from './ChangedInCompose';
 
 vi.mock('@auth0/auth0-react');
 
-const edit: IStandingEdit = {
+const from = { column_id: 'c1', column: 'Screening', exclusion_tag_id: 't1', exclusion: 'Not fMRI' };
+const to = { column_id: 'c2', column: 'Included', exclusion_tag_id: null, exclusion: null };
+const record: IDecisionEdit = {
+    id: 1,
+    project_id: 'p1',
     kind: 'study',
     item: { stub_id: 's1', pmid: '111' },
-    from: { column_id: 'c1', column: 'Screening', exclusion_tag_id: 't1', exclusion: 'Not fMRI' },
-    to: { column_id: 'c2', column: 'Included', exclusion_tag_id: null, exclusion: null },
-    at: '2026-12-15T12:00:00Z',
-    userId: 'me',
+    before: from,
+    after: to,
+    created_at: '2026-12-15T12:00:00Z',
+    user_id: 'me',
+    username: 'me-the-owner',
+    channel: 'browser',
 };
 
 describe('ChangedInCompose', () => {
-    it('says the owner’s own change was theirs, with what it changed', () => {
+    beforeEach(() => {
         (useAuth0 as Mock).mockReturnValue({ user: { sub: 'me' } });
-        render(<ChangedInCompose edit={edit} />);
-
-        const label = screen.getByTestId('changed-in-compose');
-        expect(label).toHaveTextContent(/^Changed in Compose by you on .+: Screening, excluded: Not fMRI → Included$/);
     });
 
-    it('names the owner when someone else (an admin) reads it', () => {
-        (useAuth0 as Mock).mockReturnValue({ user: { sub: 'admin' } });
-        render(<ChangedInCompose edit={{ ...edit, userId: null }} />);
+    it('says the owner’s own change was theirs, with what it changed', () => {
+        render(<ChangedInCompose kind="study" from={from} to={to} record={record} />);
 
-        expect(screen.getByTestId('changed-in-compose')).toHaveTextContent('Changed in Compose by the owner on');
+        expect(screen.getByTestId('changed-in-compose')).toHaveTextContent(
+            /^Changed in Compose by you on .+: Screening, excluded: Not fMRI → Included$/
+        );
+    });
+
+    it('names someone else (an admin) by their username', () => {
+        render(<ChangedInCompose kind="study" from={from} to={to} record={{ ...record, user_id: null, username: 'admin1' }} />);
+
+        expect(screen.getByTestId('changed-in-compose')).toHaveTextContent('Changed in Compose by admin1 on');
+    });
+
+    it('says so when nobody recorded who made the change', () => {
+        render(<ChangedInCompose kind="analysis" from={{ included: true }} to={{ included: false }} />);
+
+        expect(screen.getByTestId('changed-in-compose')).toHaveTextContent(
+            'Changed in Compose (who and when not recorded): included → not included'
+        );
     });
 });

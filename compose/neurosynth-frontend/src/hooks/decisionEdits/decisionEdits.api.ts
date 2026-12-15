@@ -82,11 +82,15 @@ export const flushDecisionEdits = async (projectId: string, { retries = 3, retry
     }
 };
 
-/** Queues edits to send a moment later, so a burst of changes goes in one request. */
+/**
+ * Queues edits to send a moment later, so the edits of one save (the board's and the
+ * annotation's) go in one request. The edits come from saves that already succeeded, so the
+ * wait is short: a page closed in it loses the record, not the change.
+ */
 export const recordDecisionEdits = (
     projectId: string,
     edits: IDecisionEditInput[],
-    { delayMs = 1000, onSent }: { delayMs?: number; onSent?: () => void } = {}
+    { delayMs = 250, onSent }: { delayMs?: number; onSent?: () => void } = {}
 ) => {
     if (edits.length === 0) return;
     const queue = queues.get(projectId) ?? { edits: [], sending: false };
@@ -95,6 +99,15 @@ export const recordDecisionEdits = (
     if (onSent) queue.onSent = onSent;
     if (queue.timer) clearTimeout(queue.timer);
     queue.timer = setTimeout(() => void flushDecisionEdits(projectId), delayMs);
+};
+
+/** Sends every project's queued edits now (when the page is being hidden or closed). */
+export const flushAllDecisionEdits = () => {
+    queues.forEach((queue, projectId) => {
+        if (queue.timer) clearTimeout(queue.timer);
+        queue.timer = undefined;
+        void flushDecisionEdits(projectId, { retries: 0 });
+    });
 };
 
 /** Drops every queue, unsent edits included. For tests. */

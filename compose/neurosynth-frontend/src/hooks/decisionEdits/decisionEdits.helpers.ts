@@ -18,7 +18,11 @@ export interface IDecisionEditInput {
 export interface IDecisionEdit extends IDecisionEditInput {
     id: number;
     project_id: string;
+    /** The editor's Auth0 id, served only to the editor themself. */
     user_id: string | null;
+    username?: string | null;
+    /** The verified channel of the request: "browser" for this website, or an agent's. */
+    channel?: string | null;
     created_at: string;
 }
 
@@ -94,41 +98,114 @@ export const studyEdits = (
     return edits;
 };
 
-/** An annotation note, as the annotation holds it and as its saves send it. */
+/** An annotation note, as the annotation holds it (with names) and as its saves send it (without). */
 export interface IAnnotationNote {
     analysis?: string;
+    analysis_name?: string | null;
     study?: string;
+    study_name?: string | null;
+    study_year?: number | null;
     note?: object | null;
 }
 
+/** A study version's PMID, when it is known here. */
+export type TPmidOf = (studyId: string | undefined | null) => string | null | undefined;
+
+const flips = (
+    was: IAnnotationNote,
+    now: IAnnotationNote,
+    item: (column: string) => Record<string, unknown>,
+    decidedBy: string | null
+): IDecisionEditInput[] => {
+    const oldValues = (was.note ?? {}) as Record<string, unknown>;
+    const edits: IDecisionEditInput[] = [];
+    for (const [column, value] of Object.entries((now.note ?? {}) as Record<string, unknown>)) {
+        const old = oldValues[column];
+        if (typeof value !== 'boolean' || typeof old !== 'boolean' || old === value) continue;
+        edits.push({
+            kind: 'analysis',
+            item: item(column),
+            before: { included: old },
+            after: { included: value },
+            decided_by: decidedBy,
+        });
+    }
+    return edits;
+};
+
 /**
  * The analyses whose inclusion in a column (a meta-analysis) changed. Only true/false values
- * count, and only for analyses and columns that were there before.
+ * count, and only for analyses and columns that were there before. Each names the analysis by
+ * its id, its name and its study's PMID, which find it again after its study is cloned.
  */
 export const analysisEdits = (
     before: IAnnotationNote[],
     after: IAnnotationNote[],
-    decidedBy: string | null
+    decidedBy: string | null,
+    pmidOf: TPmidOf = () => null
 ): IDecisionEditInput[] => {
     const previous = new Map(before.filter((n) => n.analysis).map((n) => [n.analysis as string, n]));
-    const edits: IDecisionEditInput[] = [];
-    for (const note of after) {
+    return after.flatMap((note) => {
         const was = note.analysis ? previous.get(note.analysis) : undefined;
-        if (!was) continue;
-        const oldValues = (was.note ?? {}) as Record<string, unknown>;
-        for (const [column, value] of Object.entries((note.note ?? {}) as Record<string, unknown>)) {
-            const old = oldValues[column];
-            if (typeof value !== 'boolean' || typeof old !== 'boolean' || old === value) continue;
-            edits.push({
-                kind: 'analysis',
-                item: { analysis_id: note.analysis, study_id: note.study ?? was.study ?? null, column },
-                before: { included: old },
-                after: { included: value },
-                decided_by: decidedBy,
-            });
-        }
-    }
-    return edits;
+        if (!was) return [];
+        const studyId = note.study ?? was.study ?? null;
+        return flips(
+            was,
+            note,
+            (column) => ({
+                analysis_id: note.analysis,
+                study_id: studyId,
+                column,
+                analysis_name: note.analysis_name ?? was.analysis_name ?? null,
+                pmid: pmidOf(studyId) ?? null,
+            }),
+            decidedBy
+        );
+    });
+};
+
+/**
+ * Editing a study someone else owns clones it: the clone's analyses have new ids, so a save
+ * that changes them has no "before" by id. Once the annotation is read again (with names),
+ * each such analysis is matched to the one it replaced: same analysis name, same study name and
+ * year, in a study that has left the annotation. Ambiguous or unmatched analyses are skipped.
+ */
+export const cloneEdits = (
+    before: IAnnotationNote[],
+    fresh: IAnnotationNote[],
+    unresolved: IAnnotationNote[],
+    decidedBy: string | null,
+    pmidOf: TPmidOf = () => null
+): IDecisionEditInput[] => {
+    const freshById = new Map(fresh.filter((n) => n.analysis).map((n) => [n.analysis as string, n]));
+    const studiesNow = new Set(fresh.map((n) => n.study));
+    return unresolved.flatMap((saved) => {
+        const now = saved.analysis ? freshById.get(saved.analysis) : undefined;
+        if (!now?.analysis_name) return [];
+        const candidates = before.filter(
+            (was) =>
+                was.analysis_name === now.analysis_name &&
+                was.study_name === now.study_name &&
+                (was.study_year ?? null) === (now.study_year ?? null) &&
+                was.study !== now.study &&
+                !studiesNow.has(was.study)
+        );
+        if (candidates.length !== 1) return [];
+        const [was] = candidates;
+        return flips(
+            was,
+            { ...now, note: saved.note ?? now.note },
+            (column) => ({
+                analysis_id: now.analysis,
+                study_id: now.study ?? null,
+                column,
+                analysis_name: now.analysis_name,
+                pmid: pmidOf(now.study) ?? pmidOf(was.study) ?? null,
+                previous_analysis_id: was.analysis,
+            }),
+            decidedBy
+        );
+    });
 };
 
 /**

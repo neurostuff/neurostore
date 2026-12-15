@@ -1,6 +1,11 @@
 import { axiosInstance } from 'api/api.state';
 import { vi } from 'vitest';
-import { fetchDecisionEdits, recordDecisionEdits, resetDecisionEditQueues } from './decisionEdits.api';
+import {
+    fetchDecisionEdits,
+    flushAllDecisionEdits,
+    recordDecisionEdits,
+    resetDecisionEditQueues,
+} from './decisionEdits.api';
 import { IDecisionEditInput } from './decisionEdits.helpers';
 
 const edit = (n: number): IDecisionEditInput => ({
@@ -38,6 +43,18 @@ describe('decision edits api', () => {
         expect(post.mock.calls[0][0]).toMatch(/\/projects\/p1\/decision-edits$/);
         expect(post.mock.calls[0][1]).toEqual({ edits: [edit(1), edit(2), edit(3)] });
         expect(onSent).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends what is queued at once when the page is hidden', async () => {
+        recordDecisionEdits('p1', [edit(1)]);
+        recordDecisionEdits('p2', [edit(2)]);
+
+        flushAllDecisionEdits();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(post).toHaveBeenCalledTimes(2);
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(post).toHaveBeenCalledTimes(2);
     });
 
     it('sends nothing for no edits', async () => {

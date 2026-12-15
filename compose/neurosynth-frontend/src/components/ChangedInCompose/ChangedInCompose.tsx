@@ -1,7 +1,8 @@
 import { useAuth0 } from '@auth0/auth0-react';
 import EditIcon from '@mui/icons-material/Edit';
 import { Box, Tooltip, Typography } from '@mui/material';
-import { describeDecision, IStandingEdit } from 'hooks/decisionEdits/decisionEdits.standing';
+import { IDecisionEdit, TDecisionEditKind } from 'hooks/decisionEdits/decisionEdits.helpers';
+import { describeDecision } from 'hooks/decisionEdits/decisionEdits.records';
 
 const formatDate = (iso: string) => {
     const date = new Date(iso);
@@ -11,16 +12,35 @@ const formatDate = (iso: string) => {
 };
 
 /**
- * Marks a tool's decision that the owner changed in Compose (neurostore ADR 0026):
- * "Changed in Compose by you on <date>: <tool's decision> → <decision now>".
+ * Marks a tool's decision that Compose now holds differently (neurostore ADR 0026):
+ * "Changed in Compose by you on <date>: <tool's decision> → <decision now>". Without a record
+ * of who made the change (a script, or a record that was lost), it says so.
  */
-const ChangedInCompose = ({ edit, sx }: { edit: IStandingEdit; sx?: object }) => {
+const ChangedInCompose = ({
+    kind,
+    from,
+    to,
+    record,
+    sx,
+}: {
+    kind: TDecisionEditKind;
+    /** The tool's decision. */
+    from: Record<string, unknown> | null | undefined;
+    /** The decision Compose holds now. */
+    to: Record<string, unknown> | null | undefined;
+    /** The record behind the value Compose holds, if there is one (recordFor). */
+    record?: IDecisionEdit;
+    sx?: object;
+}) => {
     const { user } = useAuth0();
-    const who = edit.userId && user?.sub && edit.userId === user.sub ? 'you' : 'the owner';
-    const text = `Changed in Compose by ${who} on ${formatDate(edit.at)}: ${describeDecision(
-        edit.kind,
-        edit.from
-    )} → ${describeDecision(edit.kind, edit.to)}`;
+    const change = `${describeDecision(kind, from)} → ${describeDecision(kind, to)}`;
+    let text: string;
+    if (record) {
+        const who = record.user_id && user?.sub && record.user_id === user.sub ? 'you' : record.username || 'the owner';
+        text = `Changed in Compose by ${who} on ${formatDate(record.created_at)}: ${change}`;
+    } else {
+        text = `Changed in Compose (who and when not recorded): ${change}`;
+    }
 
     const label = (
         <Box
@@ -35,7 +55,7 @@ const ChangedInCompose = ({ edit, sx }: { edit: IStandingEdit; sx?: object }) =>
         </Box>
     );
 
-    return edit.note ? <Tooltip title={edit.note}>{label}</Tooltip> : label;
+    return record?.note ? <Tooltip title={record.note}>{label}</Tooltip> : label;
 };
 
 export default ChangedInCompose;

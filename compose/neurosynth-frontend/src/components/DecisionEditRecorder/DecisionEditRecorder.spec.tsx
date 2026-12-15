@@ -1,7 +1,7 @@
 import { MutationObserver, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render } from '@testing-library/react';
 import annotationQueries from 'hooks/annotations/annotationQueries';
-import { recordDecisionEdits } from 'hooks/decisionEdits/decisionEdits.api';
+import { flushAllDecisionEdits, recordDecisionEdits } from 'hooks/decisionEdits/decisionEdits.api';
 import { ICurationColumn, ICurationStubStudy } from 'pages/Curation/Curation.types';
 import {
     useProjectCurationColumns,
@@ -16,6 +16,7 @@ vi.mock('stores/projects/ProjectStore');
 vi.mock('hooks/decisionEdits/decisionEdits.api', async (importOriginal) => ({
     ...(await importOriginal<typeof import('hooks/decisionEdits/decisionEdits.api')>()),
     recordDecisionEdits: vi.fn(),
+    flushAllDecisionEdits: vi.fn(),
 }));
 
 const stub = (id: string, pmid: string) => ({ id, pmid, exclusionTag: null }) as unknown as ICurationStubStudy;
@@ -26,21 +27,21 @@ const board = (screening: ICurationStubStudy[], included: ICurationStubStudy[]):
 ];
 
 const ANNOTATION = 'annotation-id';
+const LOADED = board([stub('s1', '111'), stub('s2', '222')], []);
+const MOVED = board([stub('s2', '222')], [stub('s1', '111')]);
 
 describe('DecisionEditRecorder', () => {
     let queryClient: QueryClient;
 
-    const renderRecorder = () =>
-        render(
-            <QueryClientProvider client={queryClient}>
-                <DecisionEditRecorder />
-            </QueryClientProvider>
-        );
+    const ui = () => (
+        <QueryClientProvider client={queryClient}>
+            <DecisionEditRecorder />
+        </QueryClientProvider>
+    );
 
-    const save = (variables: unknown, fails = false) =>
+    const mutate = (variables: unknown, fails = false) =>
         act(async () => {
             const observer = new MutationObserver<unknown, Error, unknown>(queryClient, {
-                mutationKey: annotationQueries.mutations.update(),
                 mutationFn: async () => {
                     if (fails) throw new Error('refused');
                     return {};
@@ -48,6 +49,11 @@ describe('DecisionEditRecorder', () => {
             });
             await observer.mutate(variables).catch(() => {});
         });
+
+    const saveProject = (columns: ICurationColumn[], fails = false, projectId = 'project-id') =>
+        mutate({ projectId, project: { provenance: { curationMetadata: { columns, exclusionTags: [] } } } }, fails);
+
+    const recorded = () => (recordDecisionEdits as Mock).mock.calls.map((call) => call[1]).flat();
 
     beforeEach(() => {
         vi.clearAllMocks();
@@ -59,25 +65,21 @@ describe('DecisionEditRecorder', () => {
             parts: ['curation', 'studyset', 'annotation'],
             keeps: 'edits',
         });
-        (useProjectCurationColumns as Mock).mockReturnValue(board([stub('s1', '111'), stub('s2', '222')], []));
+        (useProjectCurationColumns as Mock).mockReturnValue(LOADED);
     });
 
     describe('the curation board', () => {
-        it('records a record the owner moved, but not the board as it loaded', () => {
-            const { rerender } = renderRecorder();
+        it('records a move once its save succeeds, and not before', async () => {
+            const { rerender } = render(ui());
+            (useProjectCurationColumns as Mock).mockReturnValue(MOVED);
+            rerender(ui());
             expect(recordDecisionEdits).not.toHaveBeenCalled();
 
-            (useProjectCurationColumns as Mock).mockReturnValue(board([stub('s2', '222')], [stub('s1', '111')]));
-            rerender(
-                <QueryClientProvider client={queryClient}>
-                    <DecisionEditRecorder />
-                </QueryClientProvider>
-            );
+            await saveProject(MOVED);
 
             expect(recordDecisionEdits).toHaveBeenCalledTimes(1);
-            const [projectId, edits] = (recordDecisionEdits as Mock).mock.calls[0];
-            expect(projectId).toBe('project-id');
-            expect(edits).toEqual([
+            expect((recordDecisionEdits as Mock).mock.calls[0][0]).toBe('project-id');
+            expect(recorded()).toEqual([
                 expect.objectContaining({
                     kind: 'study',
                     item: { stub_id: 's1', pmid: '111' },
@@ -88,36 +90,47 @@ describe('DecisionEditRecorder', () => {
             ]);
         });
 
-        it('starts again when another project loads', () => {
-            const { rerender } = renderRecorder();
+        it('records nothing for a refused save (an out-of-date tab), and compares later saves with the last one that succeeded', async () => {
+            render(ui());
+
+            await saveProject(MOVED, true);
+            expect(recordDecisionEdits).not.toHaveBeenCalled();
+
+            await saveProject(MOVED);
+            await saveProject(MOVED);
+            expect(recorded()).toHaveLength(1);
+        });
+
+        it('ignores saves of another project, and starts again when another project loads', async () => {
+            const { rerender } = render(ui());
+            await saveProject(MOVED, false, 'other-project');
+            expect(recorded()).toEqual([]);
 
             (useProjectId as Mock).mockReturnValue('other-project');
-            (useProjectCurationColumns as Mock).mockReturnValue(board([], [stub('s1', '111')]));
-            rerender(
-                <QueryClientProvider client={queryClient}>
-                    <DecisionEditRecorder />
-                </QueryClientProvider>
-            );
+            (useProjectCurationColumns as Mock).mockReturnValue(MOVED);
+            rerender(ui());
+            await saveProject(MOVED, false, 'other-project');
 
-            expect(recordDecisionEdits).not.toHaveBeenCalled();
+            expect(recorded()).toEqual([]);
         });
 
         it.each([
             ['made in Compose', undefined],
             ['locked by a tool that does not keep edits', { by: 'synthesizer', parts: ['curation'] }],
             ['kept, but not its board', { by: 'synthesizer', parts: ['annotation'], keeps: 'edits' }],
-        ])('records nothing on a project %s', (_, managed) => {
+        ])('records nothing on a project %s', async (_, managed) => {
             (useProjectManaged as Mock).mockReturnValue(managed);
-            const { rerender } = renderRecorder();
+            render(ui());
 
-            (useProjectCurationColumns as Mock).mockReturnValue(board([stub('s2', '222')], [stub('s1', '111')]));
-            rerender(
-                <QueryClientProvider client={queryClient}>
-                    <DecisionEditRecorder />
-                </QueryClientProvider>
-            );
+            await saveProject(MOVED);
 
             expect(recordDecisionEdits).not.toHaveBeenCalled();
+        });
+
+        it('sends queued edits when the page is hidden', () => {
+            render(ui());
+            window.dispatchEvent(new Event('pagehide'));
+            expect(flushAllDecisionEdits).toHaveBeenCalled();
         });
     });
 
@@ -126,16 +139,17 @@ describe('DecisionEditRecorder', () => {
             queryClient.setQueryData(annotationQueries.byId(ANNOTATION).queryKey, {
                 id: ANNOTATION,
                 notes: [
-                    { analysis: 'a1', study: 'st1', note: { included: true } },
-                    { analysis: 'a2', study: 'st1', note: { included: false } },
+                    { analysis: 'a1', analysis_name: 'A > B', study: 'st1', study_name: 'Smith', study_year: 2020, note: { included: true } },
+                    { analysis: 'a2', analysis_name: 'B > A', study: 'st1', study_name: 'Smith', study_year: 2020, note: { included: false } },
                 ],
             });
+            queryClient.setQueryData(['studysets', 'detail', 'nested', 'ss1'], { studies: [{ id: 'st1', pmid: '111' }] });
         });
 
-        it('records an analysis taken out of a column by a save of the whole annotation', async () => {
-            renderRecorder();
+        it('records an analysis taken out of a column, with its name and PMID', async () => {
+            render(ui());
 
-            await save({
+            await mutate({
                 argAnnotationId: ANNOTATION,
                 annotation: {
                     notes: [
@@ -145,11 +159,10 @@ describe('DecisionEditRecorder', () => {
                 },
             });
 
-            expect(recordDecisionEdits).toHaveBeenCalledTimes(1);
-            expect((recordDecisionEdits as Mock).mock.calls[0][1]).toEqual([
+            expect(recorded()).toEqual([
                 {
                     kind: 'analysis',
-                    item: { analysis_id: 'a1', study_id: 'st1', column: 'included' },
+                    item: { analysis_id: 'a1', study_id: 'st1', column: 'included', analysis_name: 'A > B', pmid: '111' },
                     before: { included: true },
                     after: { included: false },
                     decided_by: 'synthesizer',
@@ -158,35 +171,57 @@ describe('DecisionEditRecorder', () => {
         });
 
         it('compares a later save with the earlier one, not with a cache that has not refetched', async () => {
-            renderRecorder();
+            render(ui());
 
-            await save([{ id: `${ANNOTATION}_a2`, note: { included: true } }]);
-            await save([{ id: `${ANNOTATION}_a2`, note: { included: false } }]);
+            await mutate([{ id: `${ANNOTATION}_a2`, note: { included: true } }]);
+            await mutate([{ id: `${ANNOTATION}_a2`, note: { included: false } }]);
 
-            const calls = (recordDecisionEdits as Mock).mock.calls.map((call) =>
-                call[1].map((e: { item: object; before: object; after: object }) => [e.item, e.before, e.after])
-            );
-            expect(calls).toEqual([
-                [[{ analysis_id: 'a2', study_id: 'st1', column: 'included' }, { included: false }, { included: true }]],
-                [[{ analysis_id: 'a2', study_id: 'st1', column: 'included' }, { included: true }, { included: false }]],
+            expect(recorded().map((e) => [e.item.analysis_id, e.before, e.after])).toEqual([
+                ['a2', { included: false }, { included: true }],
+                ['a2', { included: true }, { included: false }],
+            ]);
+        });
+
+        it('records a change to a cloned study’s analysis once the annotation is read again', async () => {
+            render(ui());
+
+            await mutate([{ id: `${ANNOTATION}_c1`, note: { included: false } }]);
+            expect(recorded()).toEqual([]);
+
+            act(() => {
+                queryClient.setQueryData(annotationQueries.byId(ANNOTATION).queryKey, {
+                    id: ANNOTATION,
+                    notes: [
+                        { analysis: 'c1', analysis_name: 'A > B', study: 'clone', study_name: 'Smith', study_year: 2020, note: { included: false } },
+                        { analysis: 'c2', analysis_name: 'B > A', study: 'clone', study_name: 'Smith', study_year: 2020, note: { included: false } },
+                    ],
+                });
+            });
+
+            expect(recorded()).toEqual([
+                expect.objectContaining({
+                    item: expect.objectContaining({ analysis_id: 'c1', previous_analysis_id: 'a1', pmid: '111' }),
+                    before: { included: true },
+                    after: { included: false },
+                }),
             ]);
         });
 
         it('records nothing for a save that failed, or for other saves', async () => {
-            renderRecorder();
+            render(ui());
 
-            await save([{ id: `${ANNOTATION}_a1`, note: { included: false } }], true);
-            await save({ argAnnotationId: 'another-annotation', annotation: { notes: [] } });
-            await save({ name: 'a study' });
+            await mutate([{ id: `${ANNOTATION}_a1`, note: { included: false } }], true);
+            await mutate({ argAnnotationId: 'another-annotation', annotation: { notes: [] } });
+            await mutate({ name: 'a study' });
 
             expect(recordDecisionEdits).not.toHaveBeenCalled();
         });
 
         it('stops listening when it unmounts', async () => {
-            const { unmount } = renderRecorder();
+            const { unmount } = render(ui());
             unmount();
 
-            await save([{ id: `${ANNOTATION}_a1`, note: { included: false } }]);
+            await mutate([{ id: `${ANNOTATION}_a1`, note: { included: false } }]);
 
             expect(recordDecisionEdits).not.toHaveBeenCalled();
         });

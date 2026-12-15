@@ -1,5 +1,5 @@
 import { ICurationColumn, ICurationStubStudy } from 'pages/Curation/Curation.types';
-import { analysisEdits, exclusionLabels, notesSaved, placements, studyEdits } from './decisionEdits.helpers';
+import { analysisEdits, cloneEdits, exclusionLabels, notesSaved, placements, studyEdits } from './decisionEdits.helpers';
 
 const stub = (id: string, pmid: string, exclusionTag: string | null = null) =>
     ({ id, pmid, exclusionTag }) as unknown as ICurationStubStudy;
@@ -67,12 +67,70 @@ describe('decision edit helpers', () => {
         expect(analysisEdits(before, after, 'synthesizer')).toEqual([
             {
                 kind: 'analysis',
-                item: { analysis_id: 'a1', study_id: 'st1', column: 'included' },
+                item: { analysis_id: 'a1', study_id: 'st1', column: 'included', analysis_name: null, pmid: null },
                 before: { included: true },
                 after: { included: false },
                 decided_by: 'synthesizer',
             },
         ]);
+    });
+
+    it('names the analysis and its study’s PMID, which survive a study clone', () => {
+        const before = [{ analysis: 'a1', analysis_name: 'Reappraise > Look', study: 'st1', note: { pain: true } }];
+        const after = [{ analysis: 'a1', note: { pain: false } }];
+
+        const [edit] = analysisEdits(before, after, null, (id) => (id === 'st1' ? '12345' : undefined));
+        expect(edit.item).toEqual({
+            analysis_id: 'a1',
+            study_id: 'st1',
+            column: 'pain',
+            analysis_name: 'Reappraise > Look',
+            pmid: '12345',
+        });
+    });
+
+    describe('a cloned study’s analyses', () => {
+        const before = [
+            { analysis: 'a1', analysis_name: 'A > B', study: 'old', study_name: 'Smith', study_year: 2020, note: { pain: true } },
+            { analysis: 'a2', analysis_name: 'B > A', study: 'old', study_name: 'Smith', study_year: 2020, note: { pain: false } },
+            { analysis: 'x1', analysis_name: 'A > B', study: 'other', study_name: 'Jones', study_year: 2019, note: { pain: true } },
+        ];
+        const fresh = [
+            { analysis: 'c1', analysis_name: 'A > B', study: 'clone', study_name: 'Smith', study_year: 2020, note: { pain: false } },
+            { analysis: 'c2', analysis_name: 'B > A', study: 'clone', study_name: 'Smith', study_year: 2020, note: { pain: false } },
+            { analysis: 'x1', analysis_name: 'A > B', study: 'other', study_name: 'Jones', study_year: 2019, note: { pain: true } },
+        ];
+
+        it('are matched to the analyses they replaced, by name, in the study that left', () => {
+            const saved = [
+                { analysis: 'c1', study: 'clone', note: { pain: false } },
+                { analysis: 'c2', study: 'clone', note: { pain: false } },
+            ];
+            const pmidOf = (id: string | undefined | null) => (id === 'old' ? '111' : undefined);
+
+            expect(cloneEdits(before, fresh, saved, 'synthesizer', pmidOf)).toEqual([
+                {
+                    kind: 'analysis',
+                    item: {
+                        analysis_id: 'c1',
+                        study_id: 'clone',
+                        column: 'pain',
+                        analysis_name: 'A > B',
+                        pmid: '111',
+                        previous_analysis_id: 'a1',
+                    },
+                    before: { included: true },
+                    after: { included: false },
+                    decided_by: 'synthesizer',
+                },
+            ]);
+        });
+
+        it('are skipped when the match is ambiguous or missing', () => {
+            const twice = [...before, { ...before[0], analysis: 'a9', study: 'old2' }];
+            expect(cloneEdits(twice, fresh, [{ analysis: 'c1', note: { pain: false } }], null)).toEqual([]);
+            expect(cloneEdits(before, fresh, [{ analysis: 'nope', note: { pain: false } }], null)).toEqual([]);
+        });
     });
 
     it('reads the notes from either kind of annotation save', () => {
