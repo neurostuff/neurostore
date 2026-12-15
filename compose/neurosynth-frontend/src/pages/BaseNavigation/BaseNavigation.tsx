@@ -13,12 +13,13 @@ import ProjectEditMetaAnalyses from 'pages/Project/components/ProjectEditMetaAna
 import ProjectViewMetaAnalyses from 'pages/Project/components/ProjectViewMetaAnalyses';
 import ProjectReview from 'pages/Project/components/ProjectReview';
 import ProjectPage from 'pages/Project/ProjectPage';
+import ProjectIndexRedirect from 'pages/Project/components/ProjectIndexRedirect';
 import ProjectsPage from 'pages/Projects/ProjectsPage';
 import BaseStudyPage from 'pages/Study/BaseStudyPage';
 import TermsAndConditions from 'pages/TermsAndConditions/TermsAndConditions';
 import UserProfilePage from 'pages/UserProfile/UserProfilePage';
 import React, { Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import HomePage from 'pages/HomePage/HomePage';
 import BaseNavigationStyles from './BaseNavigation.styles';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -97,7 +98,7 @@ const BaseNavigation = () => {
                                 element={<ProjectViewMetaAnalyses />}
                             />,
                             <Route key="project-id-review" path="review" element={<ProjectReview />} />,
-                            <Route key="project-id-index" index element={<Navigate replace to="project" />} />,
+                            <Route key="project-id-index" index element={<ProjectIndexRedirect />} />,
                         ]}
                     />
                     <Route

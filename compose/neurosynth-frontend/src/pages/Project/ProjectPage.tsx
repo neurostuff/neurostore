@@ -199,24 +199,7 @@ const ProjectPage = () => {
                     }}
                     value={tab}
                 >
-                    <Tab
-                        onClick={() => navigate(`/projects/${projectId}/project`)}
-                        sx={{
-                            color: tab === 0 ? '#ef8a24 !important' : 'primary.main',
-                            fontWeight: tab === 0 ? 'bold' : 'normal',
-                        }}
-                        label="Project"
-                    />
-                    {metaAnalysesTabEnabled && (
-                        <Tab
-                            onClick={() => navigate(`/projects/${projectId}/meta-analyses`)}
-                            sx={{
-                                color: tab === 1 ? '#ef8a24 !important' : 'primary.main',
-                                fontWeight: tab === 1 ? 'bold' : 'normal',
-                            }}
-                            label="Meta-Analyses"
-                        />
-                    )}
+                    {/* A project a tool pushed opens on, and lists first, the Review that says how it was made. */}
                     {hasReview && (
                         <Tab
                             value={2}
@@ -226,6 +209,26 @@ const ProjectPage = () => {
                                 fontWeight: tab === 2 ? 'bold' : 'normal',
                             }}
                             label="Review"
+                        />
+                    )}
+                    <Tab
+                        value={0}
+                        onClick={() => navigate(`/projects/${projectId}/project`)}
+                        sx={{
+                            color: tab === 0 ? '#ef8a24 !important' : 'primary.main',
+                            fontWeight: tab === 0 ? 'bold' : 'normal',
+                        }}
+                        label="Project"
+                    />
+                    {metaAnalysesTabEnabled && (
+                        <Tab
+                            value={1}
+                            onClick={() => navigate(`/projects/${projectId}/meta-analyses`)}
+                            sx={{
+                                color: tab === 1 ? '#ef8a24 !important' : 'primary.main',
+                                fontWeight: tab === 1 ? 'bold' : 'normal',
+                            }}
+                            label="Meta-Analyses"
                         />
                     )}
                 </Tabs>

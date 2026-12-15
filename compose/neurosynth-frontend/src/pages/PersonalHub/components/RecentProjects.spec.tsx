@@ -16,6 +16,10 @@ vi.mock('hooks/projects/useGetProjects', async (importOriginal) => ({
     default: vi.fn(),
 }));
 vi.mock('hooks/projects/useProjectActiveStep', () => ({ default: vi.fn() }));
+vi.mock('hooks/agentActivity/useAgentActivity', () => ({
+    useAgentActivitySummaries: () => ({ data: new Map(), isSuccess: true }),
+    useAgentActivitySummary: () => ({ data: undefined }),
+}));
 vi.mock('components/Buttons/CreateProjectButton', () => ({
     default: () => <button type="button">NEW PROJECT</button>,
 }));
@@ -91,6 +95,19 @@ describe('RecentProjects', () => {
         expect(cards[0]).toHaveTextContent('Working memory review');
         expect(cards[0]).toHaveTextContent('Updated Mar 4, 2025');
         expect(cards[3]).toHaveTextContent('Language lateralization');
+    });
+
+    it('marks a project an agent pushed, and only that one', () => {
+        const pushed = {
+            ...PROJECTS[0],
+            provenance: { ...PROJECTS[0].provenance, origin: { schema: 1, source: 'synthesizer' } },
+        } as INeurosynthProjectReturn;
+        returnProjects([pushed, ...PROJECTS.slice(1)]);
+
+        render(<RecentProjects />);
+
+        expect(screen.getByRole('button', { name: /working memory review/i })).toHaveTextContent('Synthesizer');
+        expect(screen.getByRole('button', { name: /amygdala and fear/i })).not.toHaveTextContent('Synthesizer');
     });
 
     it('marks the step a project is on, with earlier steps done and later ones not started', () => {

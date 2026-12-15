@@ -1,6 +1,8 @@
 import { useAuth0 } from '@auth0/auth0-react';
 import CreateProjectButton from 'components/Buttons/CreateProjectButton';
-import { INeurosynthProjectReturn } from 'hooks/projects/Project.types';
+import ProjectOriginChip from 'components/ProjectOriginChip';
+import { useAgentActivitySummaries } from 'hooks/agentActivity/useAgentActivity';
+import { projectHomePath } from 'hooks/projects/projectHomePath';
 import useGetProjects, { ProjectSearchCriteria } from 'hooks/projects/useGetProjects';
 import { SortBy } from 'pages/Study/Study.types';
 import ProjectStepIndicator from './ProjectStepIndicator';
@@ -17,11 +19,6 @@ const RECENT_PROJECTS_CRITERIA = new ProjectSearchCriteria(
     true
 );
 
-const projectPath = (project: INeurosynthProjectReturn) =>
-    project.provenance?.metaAnalysisMetadata?.canEditMetaAnalyses
-        ? `/projects/${project.id}/meta-analyses`
-        : `/projects/${project.id}`;
-
 const RecentProjects = () => {
     const { user } = useAuth0();
     const {
@@ -30,6 +27,9 @@ const RecentProjects = () => {
         isError,
         refetch,
     } = useGetProjects(RECENT_PROJECTS_CRITERIA, user?.sub, !!user?.sub);
+    // One request for the agent chips of every card, as on the projects page.
+    const projectIds = (projects || []).map((project) => project.id).filter(Boolean) as string[];
+    const { data: agentSummaries, isSuccess: agentSummariesLoaded } = useAgentActivitySummaries('projects', projectIds);
 
     return (
         <RecentItemsRow
@@ -45,8 +45,17 @@ const RecentProjects = () => {
                 id: project.id || '',
                 name: project.name || '',
                 updatedAt: project.updated_at || project.created_at,
-                href: projectPath(project),
-                details: <ProjectStepIndicator project={project} />,
+                href: projectHomePath(project),
+                details: (
+                    <>
+                        <ProjectOriginChip
+                            recordId={project.id}
+                            origin={project.provenance?.origin}
+                            summary={agentSummariesLoaded ? (agentSummaries.get(project.id || '') ?? null) : null}
+                        />
+                        <ProjectStepIndicator project={project} />
+                    </>
+                ),
             }))}
         />
     );
