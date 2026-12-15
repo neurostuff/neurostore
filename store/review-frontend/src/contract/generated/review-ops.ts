@@ -250,7 +250,7 @@ export interface AddPayload {
     analysis: {};
 }
 /**
- * Remove the revision's analyses in remove, which must still be as given, insert those in insert at their indexes, and set each verdict reason in reasons (null for none); record does the same with the record's Analysis entities, each {index, entity}. A restore is refused when a removed analysis or entity has changed since, an inserted local_id is taken, an inserted key is not the one its name, space and points give, an inserted derived_from names a non-original key, or the result would hold two analyses with one key.
+ * Remove the revision's analyses in remove, which must still be as given, insert those in insert at their indexes, and set each verdict reason in reasons (null for none); record does the same with the record's Analysis and CoordinateSet entities, each {list, index, entity}. A restore is refused when a removed analysis or entity has changed since, an inserted local_id is taken, an inserted key is not the one its name, space and points give, an inserted derived_from names a non-original key, or the result would hold two analyses with one key.
  */
 export interface RestorePayload {
     remove: IndexedAnalysis[];
@@ -271,9 +271,10 @@ export interface IndexedAnalysis {
     analysis: {};
 }
 /**
- * An Analysis entity of the record and its position in the record's analyses.
+ * An Analysis or CoordinateSet entity of the record and its position in the record's analyses or coordinate_sets.
  */
 export interface IndexedEntity {
+    list: 'analyses' | 'coordinate_sets';
     index: number;
     entity: {};
 }

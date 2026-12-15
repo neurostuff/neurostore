@@ -99,6 +99,7 @@ from neurostore.exceptions.utils.error_helpers import (
 )
 from neurostore.exceptions.utils.errors import ErrorDetail
 from neurostore.ingest.analysis_features import (
+    NO_RECORD,
     current_record_results,
     latest_records,
     sync_analysis_features,
@@ -144,8 +145,6 @@ from neurostore.services.base_study_metadata_enrichment import (
 )
 from neurostore.services.has_media_flags import recompute_media_flags
 from neurostore.stored_parses import (
-    REPLACING,
-    replaced_by as _replaced_by,
     revisions_between,
     stored_parse,
     stored_parse_result,
@@ -153,13 +152,16 @@ from neurostore.stored_parses import (
 from neurostore.study_schema_tools import (
     CHILD_LISTS,
     DECLARED_KEYS,
+    REPLACING,
     canonical,
     class_of,
     expected_key,
     extracted_value,
     is_extracted,
-    record_analysis_key,
+    record_analysis_keys,
+    record_analysis_links,
     refs,
+    replaced_by as _replaced_by,
     reported_value,
     schema_errors,
     sha256_of,
@@ -183,8 +185,6 @@ OUTCOME_WITHHELD_REASON = (
 
 # Analysis fields the skeleton keeps as columns or points rather than in metadata.
 _ANALYSIS_COLUMNS = {"key", "name", "description", "points", "role", "from_prior_study"}
-
-# The verdicts that name, in replaced_by, the keys an analysis became.
 
 SUPERSEDED_REASON = (
     "the record read an older parse; a revision since replaced this key, and its claims "
@@ -1002,7 +1002,7 @@ def _held_keys(base_study):
 
 def _record_keys(record):
     """The content keys a record names for its content-keyed entities."""
-    keys = set()
+    keys = {key for _, analysis_keys in record_analysis_keys(record) for key in analysis_keys}
     for value in record.values():
         if not isinstance(value, list):
             continue
@@ -1010,7 +1010,8 @@ def _record_keys(record):
             if not isinstance(item, dict):
                 continue
             for cls in CONTENT_KEYED_CLASSES:
-                key = _record_key(cls, item)
+                # An analysis's keys are those of the sets that list it.
+                key = None if cls == "Analysis" else _record_key(cls, item)
                 if key and is_content_key(key):
                     keys.add(key)
     return keys
@@ -1192,7 +1193,9 @@ def _apply_parse(study, parse, parsed_paper, user):
         if analysis.role not in OUTCOME_ROLES:
             analysis.outcome = None
         elif not was_result:
-            analysis.outcome = _claimed_outcome(study.base_study_id, parsed["key"])
+            analysis.outcome = _claimed_outcome(
+                study.base_study_id, parsed["key"], parse["parse_id"]
+            )
         analysis.from_prior_study = parsed.get("from_prior_study")
         analysis.metadata_ = _analysis_metadata(parsed, parse["parse_id"])
         analysis.table = (
@@ -1616,43 +1619,46 @@ def _ingest_record(base_study, study, record, parse, pipeline, user, run_id=None
     outcomes = {}
     names = _local_id_names(record)
     rows = _AnalysisRows(result)
-    for extracted in record.get("analyses") or []:
-        key = (extracted.get("source_table_analysis") or {}).get("value")
-        positional = bool(key) and not is_content_key(key)
-        analysis = (
-            _analysis_for_key(base_study, key)
-            if key and not positional
-            else None
-        )
-        row = rows.take(key)
-        row.analysis_id = analysis.id if analysis is not None else None
-        row.result_data = extracted
-        superseded = analysis is not None and analysis.study_id != study.id
-        # A key that resolves to no current analysis is held, never dropped: an ingest
-        # error on that analysis, not a quiet null.
-        row.status = "SUCCESS" if analysis is not None and not superseded else "FAILURE"
-        row.date_executed = executed
-        # Conflicts are the record entry's, whichever analysis its key resolves to.
+    for extracted, keys in record_analysis_keys(record):
+        # Conflicts are the record entry's, whichever analyses its keys resolve to.
         weights, conflicting = _cell_weights(extracted, names)
-        if conflicting:
-            conflicts.append({"key": key or extracted["local_id"], "cells": conflicting})
-        if superseded:
-            replaced_by = _replaced_by(revisions, analysis.source_id)
-            analyses["superseded"].append(
-                {
-                    "key": key,
-                    "replaced_by": replaced_by,
-                    "reason": SUPERSEDED_REASON if replaced_by else DROPPED_REASON,
-                }
+        # An entry no set lists is held as a result row of its own, never dropped.
+        for key in keys or [None]:
+            positional = bool(key) and not is_content_key(key)
+            analysis = (
+                _analysis_for_key(base_study, key)
+                if key and not positional
+                else None
             )
-            _want_entry(conditions, outcomes, study, analysis, replaced_by, extracted, weights)
-        elif analysis is not None:
-            analyses["resolved"] += 1
-            _want_entry(conditions, outcomes, study, analysis, [], extracted, weights)
-        elif positional:
-            analyses["parked"].append({"key": key, "reason": POSITIONAL_KEY_REASON})
-        else:
-            analyses["unresolved"].append(key or extracted["local_id"])
+            row = rows.take(key)
+            row.analysis_id = analysis.id if analysis is not None else None
+            row.result_data = extracted
+            superseded = analysis is not None and analysis.study_id != study.id
+            # A key that resolves to no current analysis is held, never dropped: an ingest
+            # error on that analysis, not a quiet null.
+            row.status = "SUCCESS" if analysis is not None and not superseded else "FAILURE"
+            row.date_executed = executed
+            if conflicting:
+                conflicts.append({"key": key or extracted["local_id"], "cells": conflicting})
+            if superseded:
+                replaced_by = _replaced_by(revisions, analysis.source_id)
+                analyses["superseded"].append(
+                    {
+                        "key": key,
+                        "replaced_by": replaced_by,
+                        "reason": SUPERSEDED_REASON if replaced_by else DROPPED_REASON,
+                    }
+                )
+                _want_entry(
+                    conditions, outcomes, study, analysis, replaced_by, extracted, weights
+                )
+            elif analysis is not None:
+                analyses["resolved"] += 1
+                _want_entry(conditions, outcomes, study, analysis, [], extracted, weights)
+            elif positional:
+                analyses["parked"].append({"key": key, "reason": POSITIONAL_KEY_REASON})
+            else:
+                analyses["unresolved"].append(key or extracted["local_id"])
 
     rows.drop_rest()
     claims = _ingest_claims(base_study, record, config, schema_version)
@@ -1768,14 +1774,14 @@ def _apply_current_record(base_study, study, user):
     record = latest.record
     names = _local_id_names(record)
     conditions, outcomes = {}, {}
-    for extracted in record.get("analyses") or []:
-        key = (extracted.get("source_table_analysis") or {}).get("value")
-        analysis = _analysis_for_key(base_study, key) if key and is_content_key(key) else None
-        if analysis is None:
-            continue
+    for extracted, keys in record_analysis_keys(record):
         weights, _ = _cell_weights(extracted, names)
-        replaced_by = _replaced_by(revisions, analysis.source_id)
-        _want_entry(conditions, outcomes, study, analysis, replaced_by, extracted, weights)
+        for key in keys:
+            analysis = _analysis_for_key(base_study, key) if is_content_key(key) else None
+            if analysis is None:
+                continue
+            replaced_by = _replaced_by(revisions, analysis.source_id)
+            _want_entry(conditions, outcomes, study, analysis, replaced_by, extracted, weights)
     exported = _exported_state(study)
     for analysis, weights, _ in conditions.values():
         _set_conditions(analysis, weights, user)
@@ -1971,24 +1977,28 @@ def _want_outcome(wanted, analysis, extracted, derived):
     wanted[analysis.id] = (analysis, value, derived)
 
 
-def _claimed_outcome(base_study_id, key):
+def _claimed_outcome(base_study_id, key, parse_id):
     """The outcome the latest record run reported for the analysis under ``key``, else None.
 
     Applied when a parse makes an anchor (or other set) a result: the outcome a record
     reported for it while it was not one was kept only as a claim. Only the latest run
     counts, read from its stored record, because claims are linked to a config rather than
     to one execution of it: a claim an earlier run made and the latest one dropped stays
-    linked and would otherwise be restored.
+    linked and would otherwise be restored. A key a revision made since the record's parse
+    takes the outcome of the key it replaced.
     """
-    latest = latest_records([base_study_id]).get(base_study_id)
-    return _record_outcome(latest.record if latest else None, key)
+    latest = latest_records([base_study_id]).get(base_study_id, NO_RECORD)
+    return _record_outcome(latest, key, base_study_id, parse_id)
 
 
-def _record_outcome(record, key):
-    for item in (record or {}).get("analyses") or []:
-        if _record_key("Analysis", item) == key:
-            return reported_value(item.get("outcome"))
-    return None
+def _record_outcome(latest, key, base_study_id, parse_id):
+    """The outcome ``latest``'s record reports for ``key`` of the parse ``parse_id``, by
+    `record_analysis_links` through the revisions since the record's parse."""
+    if latest.record is None:
+        return None
+    revisions = revisions_between(db.session, base_study_id, latest.parse_id, parse_id)
+    analysis = record_analysis_links(latest.record, revisions).get(key)
+    return reported_value(analysis.get("outcome")) if analysis is not None else None
 
 
 def _set_conditions(analysis, weights, user):
@@ -2039,8 +2049,20 @@ def _ingest_claims(base_study, record, config, schema_version):
     names = _local_id_names(record)
     parked = []
 
+    # A record analysis listed under several keys is the entity of its first.
+    analysis_keys = {
+        analysis.get("local_id"): keys[0]
+        for analysis, keys in record_analysis_keys(record)
+        if keys
+    }
+
+    def key_of(entity_class, item):
+        if entity_class == "Analysis":
+            return analysis_keys.get(item.get("local_id"))
+        return _record_key(entity_class, item)
+
     def locate(entity_class, item):
-        key = _record_key(entity_class, item)
+        key = key_of(entity_class, item)
         if not key:
             return None
         if not is_content_key(key):
@@ -2090,8 +2112,7 @@ def _ingest_claims(base_study, record, config, schema_version):
         def_name = _def_name(defs, def_names, record_entity)
         def_names[record_entity.path] = def_name
         if record_entity.entity_class == "Analysis":
-            key = _record_key("Analysis", item)
-            analysis = _analysis_for_key(base_study, key)
+            analysis = _analysis_for_key(base_study, key_of("Analysis", item))
             entity.analysis_id = analysis.id if analysis is not None else None
         if item.get("local_id"):
             local_id = f"{base_study.id}:{item['local_id']}"
@@ -2151,8 +2172,6 @@ def _local_id_names(record):
 
 
 def _record_key(cls, item):
-    if cls == "Analysis":
-        return record_analysis_key(item)
     if cls in ("CoordinateSet", "Table"):
         return item.get("local_id")
     name = item.get("name")
@@ -2480,8 +2499,12 @@ def _backfill_batch(base_study_ids, apply, summary):
         analysis.relabelled_by = relabelled_by
         if role in OUTCOME_ROLES and analysis.outcome is None:
             if study.source in PIPELINE_STUDY_SOURCES:
-                latest = records.get(study.base_study_id)
-                outcome = _record_outcome(latest.record if latest else None, analysis.source_id)
+                outcome = _record_outcome(
+                    records.get(study.base_study_id, NO_RECORD),
+                    analysis.source_id,
+                    study.base_study_id,
+                    study.source_id,
+                )
             elif analysis.source_id in resolved:
                 outcome = resolved[analysis.source_id][4]
             analysis.outcome = outcome

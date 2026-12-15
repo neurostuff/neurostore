@@ -89,19 +89,23 @@ export const REVIEW = {
     annotations: {},
 } as const;
 
-/** The record's analyses, each naming its coordinate analysis; the first mirrors the second. */
+/** The record's analyses, each listed by the coordinate set of its coordinate analysis; the first mirrors the second. */
 export const RECORD = {
     analyses: [
-        {
-            local_id: 'ana_faces',
-            name: ev('Faces > Houses'),
-            source_table_analysis: ev(FACES.key),
-            mirror_of: 'ana_houses',
-        },
-        { local_id: 'ana_houses', name: ev('Houses > Faces'), source_table_analysis: ev(HOUSES.key) },
+        { local_id: 'ana_faces', name: ev('Faces > Houses'), mirror_of: 'ana_houses' },
+        { local_id: 'ana_houses', name: ev('Houses > Faces') },
+    ],
+    coordinate_sets: [
+        { local_id: FACES.key, analyses: ['ana_faces'] },
+        { local_id: HOUSES.key, analyses: ['ana_houses'] },
     ],
 };
-export const ENTITIES = entityRows(row('ana_faces', 'Analysis', 'analyses'), row('ana_houses', 'Analysis', 'analyses'));
+export const ENTITIES = entityRows(
+    row('ana_faces', 'Analysis', 'analyses'),
+    row('ana_houses', 'Analysis', 'analyses'),
+    row(FACES.key, 'CoordinateSet', 'coordinate_sets'),
+    row(HOUSES.key, 'CoordinateSet', 'coordinate_sets')
+);
 
 export function coordinateBundle(overrides: Partial<ReviewBundle> = {}): ReviewBundle {
     return makeBundle(RECORD, COORD_TEXT, {
@@ -177,6 +181,10 @@ export const PROSE: CoordinateAnalysis = {
     points: [point([26, -8, 0])],
 };
 
+/**
+ * The PROSE paper: with `sets`, its coordinate set quotes the sentence; with `named`, the set lists a record Analysis
+ * whose name `nameSpans` quotes elsewhere.
+ */
 export function proseBundle({
     sets = true,
     named = true,
@@ -184,22 +192,16 @@ export function proseBundle({
     coordinates = PROSE.points![0].coordinates,
 } = {}) {
     const analysis = { ...PROSE, points: [point(coordinates)] };
+    const set = { local_id: PROSE.key, analyses: named ? ['a_prose'] : [] };
     const record = {
-        analyses: named
-            ? [
-                  {
-                      local_id: 'a_prose',
-                      name: ev('SAD > HC', nameSpans ? [PROSE_OTHER] : []),
-                      source_table_analysis: ev(PROSE.key),
-                  },
-              ]
-            : [],
-        coordinate_sets: sets ? [{ local_id: PROSE.key, role: ev('result', [PROSE_SENTENCE], 'generated') }] : [],
+        analyses: named ? [{ local_id: 'a_prose', name: ev('SAD > HC', nameSpans ? [PROSE_OTHER] : []) }] : [],
+        coordinate_sets:
+            sets || named ? [{ ...set, role: ev('result', sets ? [PROSE_SENTENCE] : [], 'generated') }] : [],
     };
     return makeBundle(record, PROSE_TEXT, {
         entities: entityRows(
             ...(named ? [row('a_prose', 'Analysis', 'analyses')] : []),
-            ...(sets ? [row(PROSE.key, 'CoordinateSet', 'coordinate_sets')] : [])
+            ...(sets || named ? [row(PROSE.key, 'CoordinateSet', 'coordinate_sets')] : [])
         ),
         coordinate_parse: { analyses: [analysis] } as ReviewBundle['coordinate_parse'],
         review: { ...REVIEW },

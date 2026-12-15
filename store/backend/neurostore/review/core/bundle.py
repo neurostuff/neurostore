@@ -10,6 +10,7 @@ from referencing import Registry, Resource
 
 from neurostore.review.core import SCHEMA_DIR, coordinates, entities, references
 from neurostore.review.core.ops import OPS_SCHEMA
+from neurostore.study_schema_tools import record_analysis_keys
 
 
 @cache
@@ -69,19 +70,20 @@ def source_summary(source):
 def hidden(record, parse, revision, provenance, index=None):
     """The local ids hidden by default: non-coordinate analyses and what only they reach.
 
-    An analysis is non-coordinate when its source_table_analysis is missing, not reported, a
-    key ``coordinate_parse`` (the reviewer's revision, once there is one) lacks, or a key the
-    reviewer rejected in ``provenance``. An entity is hidden when those analyses reach it (by
+    An analysis is non-coordinate when no coordinate set lists it under a key
+    ``coordinate_parse`` (the reviewer's revision, once there is one) holds and the reviewer
+    has not rejected in ``provenance``. An entity is hidden when those analyses reach it (by
     reference or as a descendant) and no shown entity does; a shown entity's ancestors are
     shown.
     """
     index = entities.index(record) if index is None else index
     keys = {a.get("key") for a in (coordinates.current(parse, revision) or {}).get("analyses", [])}
     keys -= {None} | coordinates.rejected(provenance, keys)
+    listed = {a.get("local_id"): set(found) for a, found in record_analysis_keys(record)}
     analyses = {
         e.local_id
         for e in index.values()
-        if e.entity_class == "Analysis" and entities.table_key(e.item) not in keys
+        if e.entity_class == "Analysis" and not listed.get(e.local_id, set()) & keys
     }
     targets = defaultdict(set)
     for reference in references.references_in(index):

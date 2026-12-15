@@ -12,6 +12,7 @@ from connexion import request
 from marshmallow.exceptions import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload, load_only, selectinload
+from webargs import fields
 
 from neurosynth_compose.asgi_requests import parse_request_data, raise_http_error
 from neurosynth_compose.database import commit_session, db
@@ -661,6 +662,18 @@ class MetaAnalysisResultsView(ObjectView, ListView):
         "annotation_snapshot_id": "SnapshotAnnotationsView",
     }
 
+    def __init__(self):
+        super().__init__()
+        self._user_args["meta_analysis_id"] = fields.String(load_default=None)
+
+    def apply_filters(self, query, args):
+        query = super().apply_filters(query, args)
+        if args.get("meta_analysis_id"):
+            query = query.where(
+                MetaAnalysisResult.meta_analysis_id == args["meta_analysis_id"]
+            )
+        return _listed_results(query, MetaAnalysisResult.meta_analysis_id)
+
     def load_query(self, args=None):
         return select(MetaAnalysisResult).options(
             *_meta_analysis_result_query_options()
@@ -671,10 +684,6 @@ class MetaAnalysisResultsView(ObjectView, ListView):
 
     def serialize_records(self, records, args):
         return MetaAnalysisResultSchema(many=True).dump(records)
-
-    def apply_filters(self, query, args):
-        query = super().apply_filters(query, args)
-        return _listed_results(query, MetaAnalysisResult.meta_analysis_id)
 
     def post(self):
         try:

@@ -261,14 +261,7 @@
         ],
         "acquisitions": [
           "acq_1"
-        ],
-        "source_table_analysis": {
-          "value": "analysis#12d544dad3a9b2df",
-          "extraction_status": "extracted",
-          "evidence": {
-            "status": "not_found"
-          }
-        }
+        ]
       },
       {
         "local_id": "an_3",
@@ -696,6 +689,21 @@
         }
       }
     },
+    "coordinate_sets": [
+      {
+        "local_id": "analysis#12d544dad3a9b2df",
+        "role": {
+          "value": "result",
+          "extraction_status": "extracted",
+          "evidence": {
+            "status": "not_found"
+          }
+        },
+        "analyses": [
+          "an_1"
+        ]
+      }
+    ],
     "description": {
       "value": "Two groups, one session.",
       "extraction_status": "extracted",
@@ -930,6 +938,13 @@
       "list_path": "analyses"
     },
     {
+      "local_id": "analysis#12d544dad3a9b2df",
+      "entity_class": "CoordinateSet",
+      "schema_class": "CoordinateSet",
+      "parent": "study",
+      "list_path": "coordinate_sets"
+    },
+    {
       "local_id": "arm_1",
       "entity_class": "Arm",
       "schema_class": "Arm",
@@ -1036,14 +1051,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -1471,6 +1479,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -1606,6 +1629,13 @@
         "schema_class": "Analysis",
         "parent": "study",
         "list_path": "analyses"
+      },
+      {
+        "local_id": "analysis#12d544dad3a9b2df",
+        "entity_class": "CoordinateSet",
+        "schema_class": "CoordinateSet",
+        "parent": "study",
+        "list_path": "coordinate_sets"
       },
       {
         "local_id": "arm_1",

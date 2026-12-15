@@ -1,4 +1,4 @@
-"""Three real extraction records, with normalized sidecars, uploaded through the ingester.
+"""Real extraction records, with normalized sidecars, uploaded through the ingester.
 
 `data/astra_records_normalized.json` holds three Astra records from ns-pond's
 normalization tests (ingestion_workflow/tests/normalization/data/astra_records.json):
@@ -20,6 +20,16 @@ whose factor levels carry arms and timepoints:
                   and 12-week follow-up; MDD > HC and follow-up > baseline
     myhy8yAbQrAV  social anxiety disorder, internet CBT and waitlist, baseline and post;
                   CBT x post x reappraise > waitlist x baseline x react, and its inverse
+
+`data/v4_records.json` holds three ns-27b records from the ns-pond catalog in the v4 format
+(see its `source`), whose conditions carry atoms and kinds:
+
+    f44v5izko2g7  subliminal drug cues in amphetamine users and controls; simple
+                  comparisons, and naltrexone > placebo x cue > neutral (an interaction)
+    iqk25uuf2n4q  amygdala and sgACC responses in three face tasks; one coordinate set
+                  listed by three analyses, a baseline above a task, a region with no set
+    rt6fpkkljjzk  face-name encoding with MRS; an analysis listed by two sets, one of them
+                  shared with another analysis, a PPI, and correlations
 
 The records' keys name parses neurostore does not hold, so `upload` builds a parse for
 each and gives the record that parse's keys.
@@ -44,25 +54,28 @@ RECORDS = json.loads(
 NS_POND_RECORDS = json.loads(
     (Path(__file__).parent / "data" / "ns_pond_records.json").read_text()
 )["records"]
+V4_RECORDS = json.loads(
+    (Path(__file__).parent / "data" / "v4_records.json").read_text()
+)["records"]
 PMIDS = {
     "ya2RC6UYbibC": "20000001",
     "6SKTGteXbbBs": "20000002",
     "AhxosLhYA5YG": "20000003",
     "y6qgUVcjRYtn": "20000004",
     "myhy8yAbQrAV": "20000005",
+    "f44v5izko2g7": "20000006",
+    "iqk25uuf2n4q": "20000007",
+    "rt6fpkkljjzk": "20000008",
 }
 
 
 def record(name):
-    return copy.deepcopy(RECORDS.get(name) or NS_POND_RECORDS[name])
+    return copy.deepcopy(RECORDS.get(name) or NS_POND_RECORDS.get(name) or V4_RECORDS[name])
 
 
 def keys_of(document):
-    return list(
-        dict.fromkeys(
-            analysis["source_table_analysis"]["value"] for analysis in document["analyses"]
-        )
-    )
+    """The parse keys the record's coordinate sets have, in order."""
+    return [coordinate_set["local_id"] for coordinate_set in document["coordinate_sets"]]
 
 
 OBO = "http://purl.obolibrary.org/obo/"
@@ -112,7 +125,7 @@ def load(tmp_path, **kwargs):
 
 
 def with_roles(document, roles):
-    """``document`` with an `astra medical role` entry on the item of each mapped term
+    """``document`` with a `medical_role` entry on the item of each mapped term
     ``roles`` names (``{term: role}``), as ns-pond writes them."""
     for group in document["groups"]:
         slot = group["medical_condition"]
@@ -120,7 +133,7 @@ def with_roles(document, roles):
             if entry.get("value") in roles:
                 slot["normalized"].append(
                     {
-                        "vocabulary": "astra medical role",
+                        "vocabulary": "medical_role",
                         "status": "mapped",
                         "value": roles[entry["value"]],
                         "item": entry["item"],

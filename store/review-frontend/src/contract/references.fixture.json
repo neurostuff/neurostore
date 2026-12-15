@@ -103,9 +103,9 @@
   },
   {
     "class": "CoordinateSet",
-    "slot": "analysis",
+    "slot": "analyses",
     "target": "Analysis",
-    "multivalued": false
+    "multivalued": true
   },
   {
     "class": "CoordinateSet",

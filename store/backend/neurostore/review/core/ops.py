@@ -12,7 +12,7 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import best_match
 
 from neurostore.review.core import (
-    SCHEMA_DIR, coordinates, entities, lists, paths, record_follow, references, validation,
+    SCHEMA_DIR, coordinates, entities, paths, record_follow, references, validation,
 )
 from neurostore.review.core.stable_ids import Guard, refuse_slot
 from neurostore.review.core.targets import target_key
@@ -326,7 +326,7 @@ class _Applier:
         if op["action"] != "restore" and not replacements:
             before["entities"], after["entities"] = [], []
             return before, after
-        record_before = copy.deepcopy(self._analysis_items())
+        record_before = copy.deepcopy(self._followed_items())
         if op["action"] == "restore":
             record_follow.restore(self.state.record, op["payload"]["record"])
         else:
@@ -339,18 +339,20 @@ class _Applier:
                 [entry["entity"]["local_id"] for entry in op["payload"]["record"]["insert"]],
                 self.index,
             )
-        record_after = self._analysis_items()
-        before["entities"] = lists.indexed(record_before, record_after, "entity")
-        after["entities"] = lists.indexed(record_after, record_before, "entity")
-        self.changes.membership(entities.STUDY, "analyses")
+        record_after = self._followed_items()
+        before["entities"] = record_follow.entries(record_before, record_after)
+        after["entities"] = record_follow.entries(record_after, record_before)
+        for name in record_follow.LISTS:
+            self.changes.membership(entities.STUDY, name)
         for entry in after["entities"]:
             self.changes.part(entry["entity"]["local_id"])
         for key, state in record_follow.marks(record_before, record_after):
             self._mark(key, state)
         return before, after
 
-    def _analysis_items(self):
-        return self.state.record.get("analyses") or []
+    def _followed_items(self):
+        """The record lists a coordinate op changes, by name."""
+        return {name: self.state.record.get(name) or [] for name in record_follow.LISTS}
 
     def _minter(self, op):
         """``mint(*parts)`` gives a local_id seeded by the op's client_op_id and ``parts``."""

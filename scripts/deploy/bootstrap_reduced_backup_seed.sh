@@ -1,28 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REDUCED_PREFIX="dev-reduced"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
   cat <<'EOF'
 Usage:
-  bootstrap_reduced_backup_seed.sh --compose-dir <path> --bucket <bucket> --container <container> --target-database <db> --cache-dir <path> [options]
+  bootstrap_reduced_backup_seed.sh --compose-dir <path> --backups <subdir> --container <container> --target-database <db> --cache-dir <path> [options]
 
 Options:
   --compose-dir <path>          Directory containing docker-compose.yml.
-  --bucket <bucket>             S3 bucket containing PostgreSQL dumps.
+  --backups <subdir>            Folder of reduced dumps under the backups root
+                                ($NEUROSTORE_BACKUPS), e.g. store/dev-reduced.
   --container <container>       Postgres service/container name.
   --target-database <name>      Database name to restore the reduced seed into.
   --project-name <name>         Docker Compose project name for the target stack.
   --cache-dir <path>            Cache directory for reduced dumps.
-  --refresh-latest              Ignore the cached selected key and re-resolve the newest S3 object.
+  --refresh-latest              Ignore the cached selected key and look up the newest dump again.
   --with-vector-extension       Create pgvector in recreated databases.
 EOF
 }
 
 COMPOSE_DIR=""
-BUCKET=""
+BACKUPS=""
 CONTAINER=""
 TARGET_DATABASE=""
 PROJECT_NAME=""
@@ -36,8 +36,8 @@ while [ "$#" -gt 0 ]; do
       COMPOSE_DIR="$2"
       shift 2
       ;;
-    --bucket)
-      BUCKET="$2"
+    --backups)
+      BACKUPS="$2"
       shift 2
       ;;
     --container)
@@ -71,7 +71,7 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-if [ -z "${COMPOSE_DIR}" ] || [ -z "${BUCKET}" ] || [ -z "${CONTAINER}" ] || [ -z "${TARGET_DATABASE}" ] || [ -z "${CACHE_DIR}" ]; then
+if [ -z "${COMPOSE_DIR}" ] || [ -z "${BACKUPS}" ] || [ -z "${CONTAINER}" ] || [ -z "${TARGET_DATABASE}" ] || [ -z "${CACHE_DIR}" ]; then
   usage
   exit 1
 fi
@@ -85,8 +85,7 @@ prefetch_args=(
   python3
   "${SCRIPT_DIR}/restore_latest_backup.py"
   --compose-dir "${COMPOSE_DIR}"
-  --bucket "${BUCKET}"
-  --prefix "${REDUCED_PREFIX}"
+  --backups "${BACKUPS}"
   --container "${CONTAINER}"
   --database "${TARGET_DATABASE}"
   --cache-dir "${CACHE_DIR}/prefetched"

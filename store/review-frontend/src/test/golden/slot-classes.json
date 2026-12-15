@@ -85,14 +85,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -520,6 +513,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -830,11 +838,6 @@
         "class": "MassUnivariateDetails"
       },
       {
-        "entity": "an_1",
-        "path": "source_table_analysis",
-        "class": "ExtractedString"
-      },
-      {
         "entity": "an_3",
         "path": "",
         "class": "Analysis"
@@ -958,6 +961,16 @@
         "entity": "an_3",
         "path": "details",
         "class": "MassUnivariateDetails"
+      },
+      {
+        "entity": "analysis#12d544dad3a9b2df",
+        "path": "",
+        "class": "CoordinateSet"
+      },
+      {
+        "entity": "analysis#12d544dad3a9b2df",
+        "path": "role",
+        "class": "ExtractedCoordinateRole"
       },
       {
         "entity": "arm_1",
@@ -1172,11 +1185,6 @@
         "class": "ExtractedStatisticFamily"
       },
       {
-        "entity": "an_1",
-        "path": "source_table_analysis",
-        "class": "ExtractedString"
-      },
-      {
         "entity": "an_3",
         "path": "name",
         "class": "ExtractedString"
@@ -1255,6 +1263,11 @@
         "entity": "an_3",
         "path": "effect.kind",
         "class": "ExtractedEffectKind"
+      },
+      {
+        "entity": "analysis#12d544dad3a9b2df",
+        "path": "role",
+        "class": "ExtractedCoordinateRole"
       },
       {
         "entity": "arm_1",
@@ -1364,14 +1377,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_2",
@@ -1660,6 +1666,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -1925,11 +1946,6 @@
         "class": "MassUnivariateDetails"
       },
       {
-        "entity": "an_1",
-        "path": "source_table_analysis",
-        "class": "ExtractedString"
-      },
-      {
         "entity": "an_2",
         "path": "",
         "class": "Analysis"
@@ -1973,6 +1989,16 @@
         "entity": "an_2",
         "path": "details",
         "class": "MassUnivariateDetails"
+      },
+      {
+        "entity": "analysis#12d544dad3a9b2df",
+        "path": "",
+        "class": "CoordinateSet"
+      },
+      {
+        "entity": "analysis#12d544dad3a9b2df",
+        "path": "role",
+        "class": "ExtractedCoordinateRole"
       },
       {
         "entity": "arm_1",
@@ -2157,11 +2183,6 @@
         "class": "ExtractedStatisticFamily"
       },
       {
-        "entity": "an_1",
-        "path": "source_table_analysis",
-        "class": "ExtractedString"
-      },
-      {
         "entity": "an_2",
         "path": "name",
         "class": "ExtractedString"
@@ -2185,6 +2206,11 @@
         "entity": "an_2",
         "path": "effect.statistic.family",
         "class": "ExtractedStatisticFamily"
+      },
+      {
+        "entity": "analysis#12d544dad3a9b2df",
+        "path": "role",
+        "class": "ExtractedCoordinateRole"
       },
       {
         "entity": "arm_1",
@@ -2300,14 +2326,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         }
       ],
       "groups": [
@@ -2593,6 +2612,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -2903,9 +2937,14 @@
         "class": "ExtractedConnectivityMethod"
       },
       {
-        "entity": "an_1",
-        "path": "source_table_analysis",
-        "class": "ExtractedString"
+        "entity": "analysis#12d544dad3a9b2df",
+        "path": "",
+        "class": "CoordinateSet"
+      },
+      {
+        "entity": "analysis#12d544dad3a9b2df",
+        "path": "role",
+        "class": "ExtractedCoordinateRole"
       },
       {
         "entity": "arm_1",
@@ -3120,9 +3159,9 @@
         "class": "ExtractedConnectivityMethod"
       },
       {
-        "entity": "an_1",
-        "path": "source_table_analysis",
-        "class": "ExtractedString"
+        "entity": "analysis#12d544dad3a9b2df",
+        "path": "role",
+        "class": "ExtractedCoordinateRole"
       },
       {
         "entity": "arm_1",
