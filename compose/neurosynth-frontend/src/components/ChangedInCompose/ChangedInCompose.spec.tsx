@@ -47,4 +47,18 @@ describe('ChangedInCompose', () => {
             'Changed in Compose (who and when not recorded): included → not included'
         );
     });
+
+    it('says when an agent made the change, and for whom', () => {
+        render(<ChangedInCompose kind="study" from="excluded (E1)" to={to} record={{ ...record, channel: 'on-behalf-of' }} />);
+
+        expect(screen.getByTestId('changed-in-compose')).toHaveTextContent(
+            /^Changed in Compose by an agent for you on .+: excluded \(E1\) → Included$/
+        );
+    });
+
+    it('says nothing of who to someone who cannot read the records', () => {
+        render(<ChangedInCompose kind="analysis" from="included" to={{ included: false }} recordsReadable={false} />);
+
+        expect(screen.getByTestId('changed-in-compose')).toHaveTextContent(/^Changed in Compose: included → not included$/);
+    });
 });

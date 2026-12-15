@@ -1,3 +1,4 @@
+import { useAuth0 } from '@auth0/auth0-react';
 import { Check, ContentCopy, ExpandMore, OpenInNew, Search } from '@mui/icons-material';
 import {
     Accordion,
@@ -29,13 +30,33 @@ import {
     ISynthesizerReview,
     ISynthesizerSelection,
 } from 'hooks/projects/Project.types';
+import ChangedInCompose from 'components/ChangedInCompose/ChangedInCompose';
+import { useGetAnnotationById } from 'hooks';
+import {
+    exclusionLabels,
+    IAnnotationNote,
+    IStudyPlacement,
+    placements,
+} from 'hooks/decisionEdits/decisionEdits.helpers';
+import { useDecisionEditRecords } from 'hooks/decisionEdits/decisionEdits.records';
 import { useMemo, useState } from 'react';
-import { useProjectOrigin, useProjectSynthesizerReview } from 'stores/projects/ProjectStore';
+import {
+    useProjectCurationColumns,
+    useProjectCurationExclusionTags,
+    useProjectCurationPrismaConfig,
+    useProjectExtractionAnnotationId,
+    useProjectId,
+    useProjectOrigin,
+    useProjectSynthesizerReview,
+    useProjectUser,
+} from 'stores/projects/ProjectStore';
+import { IReviewChange, screeningChanges, selectionChanges, selectionKey } from './ProjectReview.changes';
 
 /**
  * The judges' decisions behind a project Synthesizer pushed: the protocol, study selection funnel,
  * and each decision with its rationale and supporting quotes. Read-only here; the next push
- * replaces it.
+ * replaces it. A decision the project's curation or annotation now holds differently is marked,
+ * with who changed it and when if the viewer can read the decision-edit records (neurostore ADR 0026).
  */
 
 const PAGE = 50;
@@ -302,7 +323,7 @@ const CriteriaTable = ({
                             <TableRow
                                 key={id}
                                 sx={{
-                                    '&:last-child td': isLast ? { borderBottom: 0 } : undefined,
+                                    '&:last-child td': isLast ? { borderBottom: 0 } : {},
                                 }}
                             >
                                 <TableCell sx={{ fontSize: TYPE.meta, fontWeight: 700, color: 'primary.dark', whiteSpace: 'nowrap', verticalAlign: 'top' }}>
@@ -381,12 +402,59 @@ const CriteriaTable = ({
 const matches = (query: string, ...fields: (string | null | undefined)[]) =>
     !query || fields.some((f) => f?.toLowerCase().includes(query.toLowerCase()));
 
-const ScreeningDecisions = ({ decisions }: { decisions: ISynthesizerDecision[] }) => {
+interface IReviewChanges {
+    abstract: Map<string, IReviewChange>;
+    fulltext: Map<string, IReviewChange>;
+    selection: Map<string, IReviewChange>;
+    /** Whether the viewer can read who made each change (only the owner can). */
+    recordsReadable: boolean;
+}
+
+const NO_CHANGES = new Map<string, IReviewChange>();
+
+/** The agent's decisions the project now holds differently: on the curation board, in the annotation. */
+const useReviewChanges = (review: ISynthesizerReview | undefined): IReviewChanges => {
+    const { user } = useAuth0();
+    const projectUser = useProjectUser();
+    const owner = !!user?.sub && user.sub === projectUser;
+    const { byKey } = useDecisionEditRecords(useProjectId(), owner && !!review);
+    const columns = useProjectCurationColumns();
+    const prisma = useProjectCurationPrismaConfig();
+    const exclusionTags = useProjectCurationExclusionTags();
+    const { data: annotation } = useGetAnnotationById(useProjectExtractionAnnotationId());
+    const notes = (annotation as { notes?: IAnnotationNote[] } | undefined)?.notes;
+
+    return useMemo(() => {
+        if (!review) return { abstract: NO_CHANGES, fulltext: NO_CHANGES, selection: NO_CHANGES, recordsReadable: owner };
+        const byPmid = new Map<string, IStudyPlacement>();
+        placements(columns, exclusionLabels(prisma, exclusionTags)).forEach(({ pmid, placement }) => {
+            if (pmid) byPmid.set(pmid, placement);
+        });
+        return {
+            abstract: screeningChanges(review.stages.abstract.decisions, 'abstract', byPmid, byKey),
+            fulltext: screeningChanges(review.stages.fulltext.decisions, 'fulltext', byPmid, byKey),
+            selection: selectionChanges(review.selections, notes, review.studies, byKey),
+            recordsReadable: owner,
+        };
+    }, [review, columns, prisma, exclusionTags, notes, byKey, owner]);
+};
+
+const ScreeningDecisions = ({
+    decisions,
+    changes = NO_CHANGES,
+    recordsReadable = false,
+}: {
+    decisions: ISynthesizerDecision[];
+    changes?: Map<string, IReviewChange>;
+    recordsReadable?: boolean;
+}) => {
     const [filter, setFilter] = useState<string>('all');
     const [query, setQuery] = useState('');
     const [shown, setShown] = useState(PAGE);
     const rows = decisions.filter(
-        (d) => (filter === 'all' || d.decision === filter) && matches(query, d.title, d.pmid, d.reason)
+        (d) =>
+            (filter === 'all' || (filter === 'changed' ? changes.has(d.pmid) : d.decision === filter)) &&
+            matches(query, d.title, d.pmid, d.reason)
     );
 
     return (
@@ -435,6 +503,9 @@ const ScreeningDecisions = ({ decisions }: { decisions: ISynthesizerDecision[] }
                             </ToggleButton>
                         ) : null;
                     })}
+                    {changes.size > 0 && (
+                        <ToggleButton value="changed">Changed in Compose ({formatCount(changes.size)})</ToggleButton>
+                    )}
                 </ToggleButtonGroup>
 
                 <TextField
@@ -533,6 +604,9 @@ const ScreeningDecisions = ({ decisions }: { decisions: ISynthesizerDecision[] }
                                             {d.journal}
                                         </Typography>
                                     )}
+                                    {changes.has(d.pmid) && (
+                                        <ReviewChange change={changes.get(d.pmid)!} recordsReadable={recordsReadable} />
+                                    )}
                                 </Box>
                                 {(d.failed.length > 0 || d.unclear.length > 0) && (
                                     <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', flexShrink: 0 }}>
@@ -597,9 +671,29 @@ const ScreeningDecisions = ({ decisions }: { decisions: ISynthesizerDecision[] }
     );
 };
 
-const SelectionDecisions = ({ review }: { review: ISynthesizerReview }) => {
+const ReviewChange = ({ change, recordsReadable }: { change: IReviewChange; recordsReadable: boolean }) => (
+    <Box sx={{ mt: 0.5 }}>
+        <ChangedInCompose
+            kind={change.kind}
+            from={change.from}
+            to={change.to}
+            record={change.record}
+            recordsReadable={recordsReadable}
+        />
+    </Box>
+);
+
+const SelectionDecisions = ({
+    review,
+    changes = NO_CHANGES,
+    recordsReadable = false,
+}: {
+    review: ISynthesizerReview;
+    changes?: Map<string, IReviewChange>;
+    recordsReadable?: boolean;
+}) => {
     const [target, setTarget] = useState(review.targets[0]?.name || '');
-    const [onlySelected, setOnlySelected] = useState(false);
+    const [show, setShow] = useState<'all' | 'selected' | 'changed'>('all');
 
     const targetSelections = useMemo(
         () => review.selections.filter((s) => s.target === target),
@@ -611,13 +705,18 @@ const SelectionDecisions = ({ review }: { review: ISynthesizerReview }) => {
         [targetSelections]
     );
 
+    const changedCount = useMemo(
+        () => targetSelections.filter((s) => changes.has(selectionKey(s))).length,
+        [targetSelections, changes]
+    );
+
     const byStudy = useMemo(() => {
         const groups = new Map<string, ISynthesizerSelection[]>();
         targetSelections
-            .filter((s) => !onlySelected || s.selected)
+            .filter((s) => show === 'all' || (show === 'selected' ? s.selected : changes.has(selectionKey(s))))
             .forEach((s) => groups.set(s.pmid, [...(groups.get(s.pmid) || []), s]));
         return [...groups.entries()];
-    }, [targetSelections, onlySelected]);
+    }, [targetSelections, show, changes]);
 
     const description = review.targets.find((t) => t.name === target)?.description;
 
@@ -652,8 +751,8 @@ const SelectionDecisions = ({ review }: { review: ISynthesizerReview }) => {
                 <ToggleButtonGroup
                     size="small"
                     exclusive
-                    value={onlySelected ? 'selected' : 'all'}
-                    onChange={(_, v) => v && setOnlySelected(v === 'selected')}
+                    value={show === 'changed' && !changedCount ? 'all' : show}
+                    onChange={(_, v) => v && setShow(v)}
                     sx={{
                         '& .MuiToggleButton-root': {
                             textTransform: 'none',
@@ -670,6 +769,9 @@ const SelectionDecisions = ({ review }: { review: ISynthesizerReview }) => {
                 >
                     <ToggleButton value="all">All analyses ({formatCount(targetSelections.length)})</ToggleButton>
                     <ToggleButton value="selected">Selected only ({formatCount(selectedCount)})</ToggleButton>
+                    {changedCount > 0 && (
+                        <ToggleButton value="changed">Changed in Compose ({formatCount(changedCount)})</ToggleButton>
+                    )}
                 </ToggleButtonGroup>
 
                 <Typography
@@ -712,6 +814,7 @@ const SelectionDecisions = ({ review }: { review: ISynthesizerReview }) => {
             >
                 {byStudy.map(([pmid, analyses], idx) => {
                     const nSelected = analyses.filter((a) => a.selected).length;
+                    const nChanged = analyses.filter((a) => changes.has(selectionKey(a))).length;
                     return (
                         <Accordion
                             key={pmid}
@@ -758,6 +861,13 @@ const SelectionDecisions = ({ review }: { review: ISynthesizerReview }) => {
                                     <Typography sx={{ fontSize: TYPE.body, fontWeight: 500, color: 'text.primary' }}>
                                         {review.studies[pmid] || `PMID ${pmid}`}
                                     </Typography>
+                                    {nChanged > 0 && (
+                                        <Typography
+                                            sx={{ fontSize: TYPE.meta, color: 'warning.dark', ml: 'auto', flexShrink: 0 }}
+                                        >
+                                            {nChanged} changed in Compose
+                                        </Typography>
+                                    )}
                                 </Box>
                             </AccordionSummary>
                             <AccordionDetails
@@ -781,6 +891,12 @@ const SelectionDecisions = ({ review }: { review: ISynthesizerReview }) => {
                                                     <CriterionCode key={c} code={c} tone="error" />
                                                 ))}
                                             </Box>
+                                            {changes.has(selectionKey(a)) && (
+                                                <ReviewChange
+                                                    change={changes.get(selectionKey(a))!}
+                                                    recordsReadable={recordsReadable}
+                                                />
+                                            )}
                                             {a.reason && (
                                                 <Typography
                                                     sx={{
@@ -819,6 +935,7 @@ const SelectionDecisions = ({ review }: { review: ISynthesizerReview }) => {
 const ProjectReview = () => {
     const review = useProjectSynthesizerReview();
     const origin = useProjectOrigin();
+    const changes = useReviewChanges(review);
     const [stage, setStage] = useState<'abstract' | 'fulltext' | 'selection'>('abstract');
     const [copiedQuery, setCopiedQuery] = useState(false);
 
@@ -862,6 +979,7 @@ const ProjectReview = () => {
         window.setTimeout(() => setCopiedQuery(false), 1800);
     };
 
+    const changedTotal = changes.abstract.size + changes.fulltext.size + changes.selection.size;
     const abstractCount = review.stages.abstract.decisions.length;
     const fulltextCount = review.stages.fulltext.decisions.length;
     const targetCount = review.targets.length;
@@ -1208,8 +1326,31 @@ const ProjectReview = () => {
                 </Box>
 
                 <Box sx={{ p: { xs: 2, md: 3 } }}>
+                    {changedTotal > 0 && (
+                        <Typography
+                            data-testid="review-changed-summary"
+                            sx={{ fontSize: TYPE.meta, color: 'text.secondary', lineHeight: 1.5, maxWidth: '72ch', mb: 2 }}
+                        >
+                            These are the agent's decisions. {formatCount(changedTotal)}{' '}
+                            {changedTotal === 1 ? 'has' : 'have'} since been changed in Compose (
+                            {[
+                                [changes.abstract.size, 'abstract'],
+                                [changes.fulltext.size, 'full text'],
+                                [changes.selection.size, 'analysis selection'],
+                            ]
+                                .filter(([n]) => n)
+                                .map(([n, label]) => `${formatCount(n as number)} ${label}`)
+                                .join(', ')}
+                            ) and {changedTotal === 1 ? 'is' : 'are'} marked below. The project's curation and
+                            extraction hold the changes.
+                        </Typography>
+                    )}
                     {stage === 'selection' ? (
-                        <SelectionDecisions review={review} />
+                        <SelectionDecisions
+                            review={review}
+                            changes={changes.selection}
+                            recordsReadable={changes.recordsReadable}
+                        />
                     ) : (
                         <Box key={stage}>
                             <CriteriaTable
@@ -1217,7 +1358,11 @@ const ProjectReview = () => {
                                 exclusions={review.stages[stage].exclusions}
                                 totalDecisions={review.stages[stage].decisions.length}
                             />
-                            <ScreeningDecisions decisions={review.stages[stage].decisions} />
+                            <ScreeningDecisions
+                                decisions={review.stages[stage].decisions}
+                                changes={changes[stage]}
+                                recordsReadable={changes.recordsReadable}
+                            />
                         </Box>
                     )}
                 </Box>

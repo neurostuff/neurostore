@@ -13,33 +13,42 @@ const formatDate = (iso: string) => {
 
 /**
  * Marks a tool's decision that Compose now holds differently (neurostore ADR 0026):
- * "Changed in Compose by you on <date>: <tool's decision> → <decision now>". Without a record
- * of who made the change (a script, or a record that was lost), it says so.
+ * "Changed in Compose by you on <date>: <tool's decision> → <decision now>". A change an agent
+ * recorded says so. Without a record of who made the change (a script, or a record that was
+ * lost), it says so; to someone who cannot read the records (only the owner can), it says
+ * nothing of who.
  */
 const ChangedInCompose = ({
     kind,
     from,
     to,
     record,
+    recordsReadable = true,
     sx,
 }: {
     kind: TDecisionEditKind;
-    /** The tool's decision. */
-    from: Record<string, unknown> | null | undefined;
-    /** The decision Compose holds now. */
-    to: Record<string, unknown> | null | undefined;
+    /** The tool's decision, as a value or in words. */
+    from: Record<string, unknown> | string | null | undefined;
+    /** The decision Compose holds now, as a value or in words. */
+    to: Record<string, unknown> | string | null | undefined;
     /** The record behind the value Compose holds, if there is one (recordFor). */
     record?: IDecisionEdit;
+    /** Whether the viewer can read the records at all; when not, who and when go unsaid. */
+    recordsReadable?: boolean;
     sx?: object;
 }) => {
     const { user } = useAuth0();
-    const change = `${describeDecision(kind, from)} → ${describeDecision(kind, to)}`;
+    const words = (value: typeof from) => (typeof value === 'string' ? value : describeDecision(kind, value));
+    const change = `${words(from)} → ${words(to)}`;
     let text: string;
     if (record) {
-        const who = record.user_id && user?.sub && record.user_id === user.sub ? 'you' : record.username || 'the owner';
+        const person = record.user_id && user?.sub && record.user_id === user.sub ? 'you' : record.username || 'the owner';
+        const who = record.channel && record.channel !== 'browser' ? `an agent for ${person}` : person;
         text = `Changed in Compose by ${who} on ${formatDate(record.created_at)}: ${change}`;
-    } else {
+    } else if (recordsReadable) {
         text = `Changed in Compose (who and when not recorded): ${change}`;
+    } else {
+        text = `Changed in Compose: ${change}`;
     }
 
     const label = (
