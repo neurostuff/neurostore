@@ -1,7 +1,7 @@
 """index snapshot and result foreign keys
 
-Revision ID: b7c4e2a9d1f3
-Revises: a5f1c7d3e904
+Revision ID: c2f7fa025f0b
+Revises: b7c4e2a9d1f3
 Create Date: 2026-12-15 00:00:00.000000
 """
 
@@ -9,8 +9,8 @@ from alembic import op
 
 
 # revision identifiers, used by Alembic.
-revision = "b7c4e2a9d1f3"
-down_revision = "a5f1c7d3e904"
+revision = "c2f7fa025f0b"
+down_revision = "b7c4e2a9d1f3"
 branch_labels = None
 depends_on = None
 
