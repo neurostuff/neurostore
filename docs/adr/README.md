@@ -28,5 +28,6 @@ Decisions behind neurostore's /review app and its base studies that are hard to 
 | [0022](0022-fulltexts-served-by-licence.md) | Full texts are served by id, with the text only when its copy may be passed on | accepted, built |
 | [0023](0023-a-record-is-kept-per-parse-it-read.md) | A study_schema record result is one per config, paper and parse read, so a newer parse's record never replaces an older one | accepted, built |
 | [0025](0025-every-write-is-recorded-per-request.md) | Every write is recorded per request, with the verified channel (an agent, an API key or the browser) and the agent and tool the client declared | proposed, built |
+| [0026](0026-a-persons-edits-outlast-a-tools-next-push.md) | A person's edits in Compose to a tool's decisions are recorded per decision, and a tool that keeps them lays them over its next push; such a tool's parts have no edit lock | proposed, record built |
 
 Each file has Status, Context, Decision and Consequences, and names what was rejected.
