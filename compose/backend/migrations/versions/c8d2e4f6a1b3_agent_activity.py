@@ -1,4 +1,4 @@
-"""agent activity: one row per write made with an agent's token or an API key
+"""agent activity: one row per write, with the channel it came through
 
 Revision ID: c8d2e4f6a1b3
 Revises: b7c4e2a9d1f3

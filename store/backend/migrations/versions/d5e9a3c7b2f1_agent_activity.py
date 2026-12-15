@@ -1,7 +1,7 @@
-"""agent activity: one row per write made with an agent's token or an API key
+"""agent activity: one row per write, with the channel it came through
 
 Revision ID: d5e9a3c7b2f1
-Revises: c4e7a2b9d1f3
+Revises: d8a2c4e6f1b3
 Create Date: 2026-12-14 00:00:00.000000
 
 """
@@ -11,7 +11,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "d5e9a3c7b2f1"
-down_revision = "c4e7a2b9d1f3"
+down_revision = "d8a2c4e6f1b3"
 branch_labels = None
 depends_on = None
 
