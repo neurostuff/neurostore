@@ -4,7 +4,7 @@ from neurosynth_compose.database import db
 
 
 class AgentActivity(db.Model):
-    """One write, with the channel it came through (ADR 0024). Append-only.
+    """One write, with the channel it came through (ADR 0025). Append-only.
 
     ``channel``, ``client_id``, ``actor``, ``api_key_id`` and ``user_id`` come from the
     verified token; the agent, tool and push columns are what the client declared."""

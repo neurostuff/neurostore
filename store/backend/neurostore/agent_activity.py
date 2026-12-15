@@ -12,7 +12,7 @@ headers, which are recorded as declared and never verified:
     Neurostore-Tool: synthesizer/0.4.0; commit=f5907b4
     Neurostore-Push: 7d1c3f0e-...        (groups the requests of one push)
 
-A malformed header is dropped, never refused. The decision is ADR 0024.
+A malformed header is dropped, never refused. The decision is ADR 0025.
 """
 
 from __future__ import annotations

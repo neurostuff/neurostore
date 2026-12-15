@@ -1,4 +1,4 @@
-# 0024. Every write is recorded, with the verified channel and what the client declared
+# 0025. Every write is recorded, with the verified channel and what the client declared
 
 Status: proposed; built in Store, Compose and the MCP server (2026-12-14)
 
@@ -53,7 +53,7 @@ The agent and the tool can only be what the client says.
 - **The UI can say only what is known:** "pushed by Claude Code via Synthesizer" is what the client reported, and "through the agent sign-in, as <user>" is what was verified. A write made with agent credentials may still have been typed by a person, and an agent driving a browser looks like the browser. The record means "written with agent credentials", not "an AI was involved".
 - **Push history comes for free:** the rows grouped by `push_id`, joined across Store and Compose by the records a push touched.
 - **A nested create is one row** (a study POSTed with its analyses and points). Its children are reached through it.
-- **Storage:** one row per write. A Synthesizer push of an 80-study review writes a few dozen rows. Browser rows are most of the table: the website saves a project on every move on the curation board. A row's size is bounded by the header limits and a 512-character path.
+- **Storage:** one row per write. A Synthesizer push of an 80-study review writes a few dozen rows. Browser rows are most of the table: the website saves a project 2.5 s after each burst of edits, so a busy curation session writes a row every few seconds. A row's size is bounded by the header limits and a 512-character path.
 - **Rows are kept when their record is deleted,** as an audit log should be. Retention can be decided later, and could differ for browser rows.
 - **What isn't recorded:** writes that don't come through `decode_token`. compose-runner uploads results with a meta-analysis's run key, and Celery tasks write to the database directly. The result itself names the run that made it.
 - **The edit lock is separate.** Whether a tool will overwrite a project on its next push is the tool's to declare in the project's provenance (`provenance.managed`), not something to infer from who wrote it. While a tool declares it, Compose keeps those parts read-only until the owner chooses to edit anyway.

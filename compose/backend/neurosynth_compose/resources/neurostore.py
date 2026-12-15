@@ -17,7 +17,7 @@ class LiveServerSession(Session):
 
 def _declared_agent_headers():
     """The agent headers of the request being served, so that Store records the writes
-    Compose makes for it as the same agent's (ADR 0024). None outside a request."""
+    Compose makes for it as the same agent's (ADR 0025). None outside a request."""
     try:
         from connexion import request
 

@@ -1,4 +1,4 @@
-"""Reading the agent-activity record (ADR 0024).
+"""Reading the agent-activity record (ADR 0025).
 
 - ``/agent-activity`` lists the caller's own rows: every field, filterable by record, by
   push and by channel. Only a signed-in caller sees anything, and only their own writes.

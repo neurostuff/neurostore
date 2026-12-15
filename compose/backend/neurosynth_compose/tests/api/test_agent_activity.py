@@ -1,4 +1,4 @@
-"""Agent activity (ADR 0024): a row for every write, with the verified channel (an agent's
+"""Agent activity (ADR 0025): a row for every write, with the verified channel (an agent's
 token, an API key or the browser) and what the client declared in its headers."""
 
 import pytest

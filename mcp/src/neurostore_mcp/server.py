@@ -129,7 +129,7 @@ def _client_product() -> str | None:
 
 async def declare_agent(request: httpx2.Request) -> None:
     """An httpx request hook: say which agent and tool make the call, which the APIs
-    record beside the verified on-behalf-of channel (ADR 0024)."""
+    record beside the verified on-behalf-of channel (ADR 0025)."""
     request.headers["Neurostore-Tool"] = f"neurostore-mcp/{__version__}"
     agent = _client_product()
     if agent:
