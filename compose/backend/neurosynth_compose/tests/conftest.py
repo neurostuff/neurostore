@@ -9,9 +9,9 @@ from unittest.mock import patch
 import anyio
 import pytest
 import sqlalchemy as sa
+import vcr
 from auth0.authentication import GetToken
 from nimare.results import MetaResult
-from requests.exceptions import HTTPError
 from sqlalchemy import select
 
 from neurosynth_compose.database import db as _db
@@ -63,7 +63,25 @@ def monkeysession(request):
         yield mp
 
 
-def mock_decode_token(token):
+async def mock_decode_token(token, request=None):
+    """Stand in for Auth0's JWT check; API keys and RS256 tokens (signed by the
+    agent tests' key) still take the real path."""
+    from jose import jwt
+
+    from neurosynth_compose.resources.auth import API_KEY_PREFIX, decode_token, verify_api_key
+
+    if token.startswith(API_KEY_PREFIX):
+        return await verify_api_key(token, request.method, request.state.settings)
+    try:
+        signed_like_auth0 = jwt.get_unverified_header(token).get("alg") == "RS256"
+    except jwt.JWTError:
+        signed_like_auth0 = False
+    if signed_like_auth0:
+        return await decode_token(token, request)
+    return _mock_jwt_payload(token)
+
+
+def _mock_jwt_payload(token):
     from jose.jwt import encode
 
     if token == encode({"sub": "user1-id"}, "abc", algorithm="HS256"):
@@ -73,6 +91,7 @@ def mock_decode_token(token):
     # admin user
     elif token == encode({"sub": "admin-user-id"}, "admin123", algorithm="HS256"):
         return {"sub": "admin-user-id"}
+    return None
 
 
 class MockResponse:
@@ -839,11 +858,25 @@ def meta_analysis_cached_result_files(
     }
 
 
+def _keep_ingested_fields(response):
+    """Keep only the fields ingest_neurostore reads, so the cassette stays small."""
+    body = json.loads(response["body"]["string"])
+    body["results"] = [
+        {key: result[key] for key in ("id", "studies") if key in result}
+        for result in body["results"]
+    ]
+    response["body"]["string"] = json.dumps(body).encode()
+    return response
+
+
 @pytest.fixture(scope="function")
 def neurostore_data(db, mock_add_users):
-    try:
+    # Replays neurostore.org's responses. Delete the cassette to record them again.
+    cassette = pathlib.Path(__file__).parent / "cassettes" / "ingest_neurostore.yml"
+    with vcr.use_cassette(
+        str(cassette),
+        record_mode="once",
+        decode_compressed_response=True,
+        before_record_response=_keep_ingested_fields,
+    ):
         create_meta_analyses(url="https://neurostore.org")
-    except (HTTPError, ConnectionRefusedError):
-        pytest.skip(
-            "neurostore.org is not responding as expected", allow_module_level=True
-        )

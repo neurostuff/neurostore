@@ -21,6 +21,7 @@ from neurosynth_compose.models.analysis import (
 from neurosynth_compose.resources.common import create_user, get_current_user
 from neurosynth_compose.resources.neurostore import neurostore_session
 from neurosynth_compose.resources.resource_services import (
+    compose_client_token,
     create_or_update_neurostore_study,
 )
 
@@ -65,20 +66,7 @@ class ProjectCloneService:
 
         access_token = request.headers.get("Authorization")
         if not access_token:
-            from auth0.authentication.get_token import GetToken
-
-            domain = self.settings["AUTH0_BASE_URL"].lstrip("https://")
-            g_token = GetToken(
-                domain,
-                self.settings["AUTH0_CLIENT_ID"],
-                client_secret=self.settings["AUTH0_CLIENT_SECRET"],
-            )
-            token_resp = g_token.client_credentials(
-                audience=self.settings["AUTH0_API_AUDIENCE"],
-            )
-            access_token = " ".join(
-                [token_resp["token_type"], token_resp["access_token"]]
-            )
+            access_token = compose_client_token(self.settings)
 
         ns_session = neurostore_session(
             access_token, self.settings["NEUROSTORE_API_URL"]

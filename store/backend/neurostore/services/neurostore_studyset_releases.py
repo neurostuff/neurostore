@@ -6,25 +6,29 @@ import re
 import shutil
 import tarfile
 import tempfile
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 
 import orjson
 import sqlalchemy as sa
 from sqlalchemy.orm import load_only, selectinload
+from study_schema.models.paper_parse import AnalysisOutcome
+from study_schema.vocabularies import vocabularies
 
+from neurostore.analysis_feature_columns import FEATURE_COLUMNS, ONE_HOT_COLUMNS, merged
 from neurostore.database import db
 from neurostore.map_types import map_type_label
 from neurostore.models import (
     Analysis,
     AnalysisConditions,
+    AnalysisFeature,
+    AnalysisFeatureDisplay,
     Annotation,
     AnnotationAnalysis,
     BaseStudy,
     Condition,
     Image,
-    Pipeline,
     PipelineConfig,
     PipelineStudyResult,
     Point,
@@ -33,18 +37,34 @@ from neurostore.models import (
     Studyset,
     StudysetStudy,
 )
-from neurostore.models.data import generate_id
-from neurostore.schemas.pipeline import PipelineStudyResultSchema
+from neurostore.models.data import (
+    RECORD_SCHEMA_NAME,
+    STUDY_SOURCE,
+    generate_id,
+    is_result_analysis,
+    result_analysis_clause,
+)
+
+# Only results are analyses in a studyset; an anchor (ROI, seed) defines one.
+IS_STUDYSET_ANALYSIS = result_analysis_clause()
 
 STUDYSET_SOURCE_ID = "neurostore-studyset"
 ANNOTATION_SOURCE_ID = "neurostore-annotation"
 RELEASE_DIRNAME = "neurostore-studyset-releases"
 NIGHTLY_VERSION = "nightly"
 LATEST_VERSION = "latest"
-FEATURE_PIPELINES = ("ParticipantDemographicsExtractor", "TaskExtractor")
 LOCK_KEY = "neurostore-studyset-release-build"
 MONTHLY_VERSION_RE = re.compile(r"^\d{4}-\d{2}$")
 STUDY_SHARD_BATCH_SIZE = 500
+FEATURE_BATCH_SIZE = 5000
+#: What a study's manifest entry compares to decide whether its shards are stale.
+MANIFEST_STATE_KEYS = (
+    "study_id",
+    "created_at",
+    "updated_at",
+    "study_freshness",
+    "features_checksum",
+)
 STUDY_METADATA_EXCLUDED_KEYS = frozenset(
     (
         "url",
@@ -207,31 +227,6 @@ def atomic_write_json(path, payload):
     os.replace(tmp_path, path)
 
 
-def detect_note_type(value):
-    if isinstance(value, bool):
-        return "boolean"
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return "number"
-    return "string"
-
-
-def normalize_feature_value(value):
-    if value is None or isinstance(value, (bool, int, float, str)):
-        return value
-    return orjson.dumps(value, option=orjson.OPT_SORT_KEYS).decode("utf-8")
-
-
-def flatten_features(pipeline_name, result_data):
-    if not isinstance(result_data, dict):
-        return {}
-
-    flattened = PipelineStudyResultSchema.flatten_dict(result_data)
-    normalized = OrderedDict()
-    for key in sorted(flattened):
-        normalized[f"{pipeline_name}.{key}"] = normalize_feature_value(flattened[key])
-    return normalized
-
-
 def acquire_build_lock():
     locked = db.session.scalar(
         sa.text("SELECT pg_try_advisory_xact_lock(hashtext(:lock_key))"),
@@ -240,10 +235,76 @@ def acquire_build_lock():
     return bool(locked)
 
 
-def select_coordinate_studies():
+def has_extraction_record_clause():
+    """SQL on ``Study``: its paper has a stored pondie extraction record."""
+    return (
+        sa.select(PipelineStudyResult.id)
+        .join(PipelineConfig, PipelineConfig.id == PipelineStudyResult.config_id)
+        .where(PipelineStudyResult.base_study_id == Study.base_study_id)
+        .where(PipelineConfig.schema["name"].astext == RECORD_SCHEMA_NAME)
+        .exists()
+    )
+
+
+def release_tier():
+    """A version's rank for the release; lower wins.
+
+    0: the pipeline's Study (study_schema) of a paper with a pondie extraction record,
+    which the record's conditions and outcomes are applied to; 1: the pipeline's Study
+    from a coordinate parse alone; 2: every other version, i.e. the automated imports
+    (Neurosynth, NeuroQuery, NeuroVault, ACE), clones and versions made through the API.
+    """
+    is_pipeline = Study.source == STUDY_SOURCE
+    return sa.case(
+        (sa.and_(is_pipeline, has_extraction_record_clause()), 0),
+        (is_pipeline, 1),
+        else_=2,
+    )
+
+
+def release_version_order(freshness):
+    """The order that picks a paper's version for the release; the first eligible wins.
+
+    The paper's own versions before those merged in from a duplicate base study
+    (``merged_from`` set), then by ``release_tier``, then the freshest, then the highest
+    id. A pipeline Study that loses stays reachable by id.
+    """
+    return (Study.merged_from.is_not(None), release_tier(), freshness.desc(), Study.id.desc())
+
+
+def select_coordinate_studies(include_retracted=False):
+    """One Study per base study, chosen by ``release_version_order``.
+
+    A study qualifies with a result coordinate, or with an analysis that found nothing (a
+    null analysis has no points and enters NiMARE as one); anchor points alone do not
+    qualify, since anchors never enter the studyset. Retracted papers are left out
+    unless ``include_retracted``.
+    """
     freshness = sa.func.greatest(
         sa.func.coalesce(Study.updated_at, Study.created_at),
         Study.created_at,
+    )
+    has_null_analysis = (
+        sa.select(Analysis.id)
+        .where(Analysis.study_id == Study.id)
+        .where(Analysis.outcome == AnalysisOutcome.no_significant_effect.value)
+        .where(IS_STUDYSET_ANALYSIS)
+        .exists()
+    )
+    has_result_point = (
+        sa.select(Point.id)
+        .join(Analysis, Point.analysis_id == Analysis.id)
+        .where(Analysis.study_id == Study.id)
+        .where(IS_STUDYSET_ANALYSIS)
+        .exists()
+    )
+    eligible = sa.or_(
+        sa.and_(
+            BaseStudy.has_coordinates.is_(True),
+            Study.has_coordinates.is_(True),
+            has_result_point,
+        ),
+        has_null_analysis,
     )
     ranked = (
         sa.select(
@@ -255,19 +316,20 @@ def select_coordinate_studies():
             sa.func.row_number()
             .over(
                 partition_by=Study.base_study_id,
-                order_by=(freshness.desc(), Study.id.desc()),
+                order_by=release_version_order(freshness),
             )
             .label("rank"),
         )
         .select_from(BaseStudy)
         .join(Study, Study.base_study_id == BaseStudy.id)
         .where(BaseStudy.is_active.is_(True))
-        .where(BaseStudy.has_coordinates.is_(True))
         .where(Study.public.is_(True))
-        .where(Study.has_coordinates.is_(True))
+        .where(eligible)
         .where(Study.level == "group")
-        .subquery()
     )
+    if not include_retracted:
+        ranked = ranked.where(BaseStudy.is_retracted.isnot(True))
+    ranked = ranked.subquery()
 
     rows = db.session.execute(
         sa.select(
@@ -338,13 +400,12 @@ def ensure_canonical_records(built_at):
     annotation.public = True
     annotation.studyset = studyset
     annotation.description = (
-        "Database-wide NeuroStore annotation generated from demographic and task "
-        "feature extraction results."
+        "Database-wide NeuroStore annotation of each analysis's features, as its "
+        "extraction record states them and the normalizers mapped them."
     )
     annotation.metadata_ = {
         "release": ANNOTATION_SOURCE_ID,
         "built_at": serialize_dt(built_at),
-        "feature_pipelines": list(FEATURE_PIPELINES),
     }
     db.session.flush()
     return studyset, annotation
@@ -379,89 +440,78 @@ def sync_studyset_membership(studyset, selected):
         )
 
 
-def fetch_latest_feature_payloads(base_study_ids):
-    if not base_study_ids:
-        return {}
-
-    result_ts = sa.func.coalesce(
-        PipelineStudyResult.date_executed,
-        PipelineStudyResult.created_at,
-    )
-    ranked = (
-        sa.select(
-            PipelineStudyResult.id.label("result_id"),
-            PipelineStudyResult.base_study_id,
-            PipelineStudyResult.result_data,
-            result_ts.label("result_timestamp"),
-            Pipeline.name.label("pipeline_name"),
-            PipelineConfig.version.label("pipeline_version"),
-            sa.func.row_number()
-            .over(
-                partition_by=(
-                    PipelineStudyResult.base_study_id,
-                    Pipeline.name,
-                ),
-                order_by=(result_ts.desc(), PipelineStudyResult.id.desc()),
-            )
-            .label("rank"),
-        )
-        .select_from(PipelineStudyResult)
-        .join(PipelineConfig, PipelineStudyResult.config_id == PipelineConfig.id)
-        .join(Pipeline, PipelineConfig.pipeline_id == Pipeline.id)
-        .where(PipelineStudyResult.base_study_id.in_(base_study_ids))
-        .where(Pipeline.name.in_(FEATURE_PIPELINES))
-        .where(PipelineStudyResult.status == "SUCCESS")
-        .subquery()
-    )
-
-    rows = db.session.execute(sa.select(ranked).where(ranked.c.rank == 1)).all()
-    by_base = {}
-    for row in rows:
-        result = row._mapping
-        base_id = result["base_study_id"]
-        pipeline_name = result["pipeline_name"]
-        result_data = result["result_data"] or {}
-        by_base.setdefault(base_id, {})[pipeline_name] = {
-            "result_id": result["result_id"],
-            "result_timestamp": serialize_dt(result["result_timestamp"]),
-            "pipeline_version": result["pipeline_version"],
-            "features": flatten_features(pipeline_name, result_data),
-            "checksum": checksum_payload(result_data),
-        }
-    return by_base
-
-
-def build_note_keys(features_by_base):
-    types_by_key = OrderedDict()
-    for base_id in sorted(features_by_base):
-        for pipeline_name in FEATURE_PIPELINES:
-            entry = features_by_base.get(base_id, {}).get(pipeline_name)
-            if not entry:
-                continue
-            for key, value in entry["features"].items():
-                detected = detect_note_type(value)
-                existing = types_by_key.get(key)
-                if existing is None:
-                    types_by_key[key] = detected
-                elif existing != detected:
-                    types_by_key[key] = "string"
-
-    return OrderedDict(
-        (
-            key,
-            {"type": types_by_key[key], "order": index},
-        )
-        for index, key in enumerate(types_by_key)
-    )
-
-
-def note_for_base(base_id, features_by_base, note_keys):
-    note = OrderedDict((key, None) for key in note_keys)
-    for pipeline_name in FEATURE_PIPELINES:
-        entry = features_by_base.get(base_id, {}).get(pipeline_name)
-        if entry:
-            note.update(entry["features"])
+def feature_note(rows):
+    """An analysis's note from its ``rows`` (each an AnalysisFeature row and its display):
+    each feature column some row states (a list as an array; rows that differ, their
+    distinct values), and a true `<prefix>:<id>` for each id of the one-hot columns."""
+    note = {}
+    for column, (note_type, read) in FEATURE_COLUMNS.items():
+        value = merged(note_type, [read(row, display) for row, display in rows])
+        if value is not None:
+            note[column] = value
+    for prefix, column in ONE_HOT_COLUMNS.items():
+        for row, _ in rows:
+            for term in getattr(row, column) or ():
+                note[f"{prefix}:{term}"] = True
     return note
+
+
+def fetch_feature_notes(study_ids):
+    """``({study_id: {analysis_id: note}}, counts)`` for the analyses of ``study_ids`` that
+    a record describes; the counts are how many of them each vocabulary release and each
+    normalizer stamped."""
+    features = AnalysisFeature.__table__
+    displays = AnalysisFeatureDisplay.__table__
+    rows_by_study = {}
+    for batch in chunked(sorted(study_ids), FEATURE_BATCH_SIZE):
+        rows = db.session.execute(
+            sa.select(features, displays.c.display)
+            .select_from(
+                features.outerjoin(
+                    displays,
+                    sa.and_(
+                        displays.c.analysis_id == features.c.analysis_id,
+                        displays.c.record_analysis_id == features.c.record_analysis_id,
+                    ),
+                )
+            )
+            .where(features.c.study_id.in_(batch))
+            .order_by(features.c.analysis_id, features.c.record_analysis_id)
+        )
+        for row in rows:
+            rows_by_study.setdefault(row.study_id, {}).setdefault(row.analysis_id, []).append(
+                (row, row.display or {})
+            )
+    by_study = {}
+    releases, tools = Counter(), Counter()
+    for study_id, analyses in rows_by_study.items():
+        for analysis_id, rows in analyses.items():
+            by_study.setdefault(study_id, {})[analysis_id] = feature_note(rows)
+            releases.update({r for row, _ in rows for r in row.vocabulary_releases or ()})
+            tools.update({t for row, _ in rows for t in row.mapping_tools or ()})
+    counts = {
+        "vocabulary_releases": dict(sorted(releases.items())),
+        "mapping_tools": dict(sorted(tools.items())),
+    }
+    return by_study, counts
+
+
+def build_note_keys(notes_by_study):
+    """Every feature column, then the one-hot columns some analysis has, in order."""
+    one_hot = sorted(
+        {
+            key
+            for notes in notes_by_study.values()
+            for note in notes.values()
+            for key in note
+            if key.partition(":")[0] in ONE_HOT_COLUMNS and ":" in key
+        }
+    )
+    types = [(column, note_type) for column, (note_type, _) in FEATURE_COLUMNS.items()]
+    types += [(key, "boolean") for key in one_hot]
+    return OrderedDict(
+        (key, {"type": note_type, "order": index}) for index, (key, note_type) in enumerate(types)
+    )
 
 
 def fetch_analysis_rows(study_ids):
@@ -475,6 +525,7 @@ def fetch_analysis_rows(study_ids):
         )
         .select_from(Analysis)
         .where(Analysis.study_id.in_(study_ids))
+        .where(IS_STUDYSET_ANALYSIS)
         .order_by(
             Analysis.study_id,
             Analysis.order.is_(None),
@@ -489,33 +540,17 @@ def fetch_analysis_rows(study_ids):
     return by_study
 
 
-def manifest_entry_changed(entry, features_by_base, previous_entries):
-    manifest_entry = build_manifest_entry(entry, features_by_base)
+def manifest_entry_changed(entry, notes_by_study, previous_entries):
+    manifest_entry = build_manifest_entry(entry, notes_by_study)
     previous_entry = previous_entries.get(entry["base_study_id"])
-    state_changed = previous_entry is None or {
-        key: previous_entry.get(key)
-        for key in (
-            "study_id",
-            "created_at",
-            "updated_at",
-            "study_freshness",
-            "features",
-        )
-    } != {
-        key: manifest_entry.get(key)
-        for key in (
-            "study_id",
-            "created_at",
-            "updated_at",
-            "study_freshness",
-            "features",
-        )
-    }
+    state_changed = previous_entry is None or any(
+        previous_entry.get(key) != manifest_entry.get(key) for key in MANIFEST_STATE_KEYS
+    )
     return manifest_entry, state_changed
 
 
-def sync_annotation(annotation, selected, features_by_base, previous_manifest):
-    note_keys = build_note_keys(features_by_base)
+def sync_annotation(annotation, selected, notes_by_study, previous_manifest):
+    note_keys = build_note_keys(notes_by_study)
     annotation.note_keys = note_keys
 
     study_to_base = {entry["study_id"]: entry["base_study_id"] for entry in selected}
@@ -548,7 +583,7 @@ def sync_annotation(annotation, selected, features_by_base, previous_manifest):
     for entry in selected:
         _manifest_entry, state_changed = manifest_entry_changed(
             entry,
-            features_by_base,
+            notes_by_study,
             previous_entries,
         )
         if note_keys_changed or state_changed:
@@ -558,12 +593,14 @@ def sync_annotation(annotation, selected, features_by_base, previous_manifest):
     mappings_to_update = []
     for study_id, rows in analysis_rows_by_study.items():
         base_id = study_to_base[study_id]
-        note = note_for_base(base_id, features_by_base, note_keys)
+        notes = notes_by_study.get(study_id, {})
         for row in rows:
             analysis_id = row["analysis_id"]
             row_exists = analysis_id in existing
             if row_exists and base_id not in affected_base_ids:
                 continue
+            note = OrderedDict((key, None) for key in note_keys)
+            note.update(notes.get(analysis_id, {}))
             mapping = {
                 "annotation_id": annotation.id,
                 "analysis_id": analysis_id,
@@ -643,6 +680,17 @@ def serialize_image_for_nimads(image):
     )
 
 
+def analysis_metadata_for_nimads(analysis):
+    """The analysis's metadata, with ``outcome`` where it is known.
+
+    NiMARE reads a null analysis as one with no points and ``metadata.outcome`` set to
+    ``no_significant_effect``; zero points alone is not a null.
+    """
+    if analysis.outcome is None:
+        return analysis.metadata_
+    return {**(analysis.metadata_ or {}), "outcome": analysis.outcome}
+
+
 def serialize_analysis_for_nimads(analysis):
     analysis_conditions = sorted(
         analysis.analysis_conditions,
@@ -690,7 +738,7 @@ def serialize_analysis_for_nimads(analysis):
                 ],
             ),
             ("table_id", analysis.table_id),
-            ("metadata", analysis.metadata_),
+            ("metadata", analysis_metadata_for_nimads(analysis)),
         )
     )
 
@@ -718,7 +766,7 @@ def serialize_study_for_nimads(study):
                 [
                     serialize_analysis_for_nimads(analysis)
                     for analysis in sorted(
-                        study.analyses,
+                        (a for a in study.analyses if is_result_analysis(a, study)),
                         key=lambda analysis: order_sort_key(
                             analysis.order,
                             analysis.id,
@@ -750,6 +798,7 @@ def study_shard_loader_options():
             Study.authors,
             Study.year,
             Study.metadata_,
+            Study.source,
         ),
         selectinload(Study.analyses).options(
             load_only(
@@ -760,6 +809,8 @@ def study_shard_loader_options():
                 Analysis.description,
                 Analysis.metadata_,
                 Analysis.order,
+                Analysis.outcome,
+                Analysis.role,
             ),
             selectinload(Analysis.images).options(
                 load_only(
@@ -838,37 +889,24 @@ def serialize_study_shards(study_ids, batch_size=STUDY_SHARD_BATCH_SIZE):
     return payloads
 
 
-def build_note_shard(
-    annotation_id, study_id, base_id, rows, features_by_base, note_keys
-):
-    note = note_for_base(base_id, features_by_base, ())
-    notes = []
-    for row in rows:
-        notes.append(
-            {
-                "id": f"{annotation_id}_{row['analysis_id']}",
-                "analysis": row["analysis_id"],
-                "note": note,
-            }
-        )
-    return notes
+def build_note_shard(annotation_id, rows, notes):
+    """The notes of a study's analyses, each holding only its own values."""
+    return [
+        {
+            "id": f"{annotation_id}_{row['analysis_id']}",
+            "analysis": row["analysis_id"],
+            "note": notes.get(row["analysis_id"], {}),
+        }
+        for row in rows
+    ]
 
 
-def build_note_shards(
-    annotation_id,
-    entries,
-    analysis_rows_by_study,
-    features_by_base,
-    note_keys,
-):
+def build_note_shards(annotation_id, entries, analysis_rows_by_study, notes_by_study):
     return {
         entry["base_study_id"]: build_note_shard(
             annotation_id,
-            entry["study_id"],
-            entry["base_study_id"],
             analysis_rows_by_study.get(entry["study_id"], []),
-            features_by_base,
-            note_keys,
+            notes_by_study.get(entry["study_id"], {}),
         )
         for entry in entries
     }
@@ -878,34 +916,23 @@ def previous_nightly_manifest(root):
     return read_json(root / NIGHTLY_VERSION / "manifest.json", default={}) or {}
 
 
-def build_manifest_entry(entry, features_by_base):
-    base_id = entry["base_study_id"]
-    feature_entries = {}
-    for pipeline_name in FEATURE_PIPELINES:
-        feature = features_by_base.get(base_id, {}).get(pipeline_name)
-        if not feature:
-            continue
-        feature_entries[pipeline_name] = {
-            "result_id": feature["result_id"],
-            "result_timestamp": feature["result_timestamp"],
-            "pipeline_version": feature["pipeline_version"],
-            "checksum": feature["checksum"],
-        }
+def build_manifest_entry(entry, notes_by_study):
+    notes = notes_by_study.get(entry["study_id"])
     return {
         "id": entry["study_id"],
-        "base_study_id": base_id,
+        "base_study_id": entry["base_study_id"],
         "study_id": entry["study_id"],
         "created_at": entry["created_at"],
         "updated_at": entry["updated_at"],
         "study_freshness": entry["freshness"],
-        "features": feature_entries,
+        "features_checksum": checksum_payload(notes) if notes else None,
     }
 
 
 def refresh_shards(
     root,
     selected,
-    features_by_base,
+    notes_by_study,
     annotation,
     note_keys,
     analysis_rows_by_study,
@@ -940,7 +967,7 @@ def refresh_shards(
         study_id = entry["study_id"]
         manifest_entry, state_changed = manifest_entry_changed(
             entry,
-            features_by_base,
+            notes_by_study,
             previous_entries,
         )
         previous_entry = previous_entries.get(base_id)
@@ -988,8 +1015,7 @@ def refresh_shards(
             annotation.id,
             note_entries_to_refresh,
             analysis_rows_by_study,
-            features_by_base,
-            note_keys,
+            notes_by_study,
         )
         for entry in note_entries_to_refresh:
             base_id = entry["base_study_id"]
@@ -1182,6 +1208,7 @@ def base_manifest(
     removed,
     note_keys,
     note_keys_checksum,
+    feature_stamps,
 ):
     return {
         "built_at": serialize_dt(built_at),
@@ -1199,7 +1226,7 @@ def base_manifest(
             "name": annotation.name,
             "source_id": annotation.source_id,
         },
-        "feature_pipelines": list(FEATURE_PIPELINES),
+        "analysis_features": feature_stamps,
         "study_count": len(manifest_studies),
         "note_count": sum(
             len(
@@ -1235,6 +1262,7 @@ def build_neurostore_studyset_release(
     force_monthly=False,
     version=None,
     clear_cache=False,
+    include_retracted=False,
 ):
     if not nightly and not monthly_if_due and not force_monthly and not version:
         nightly = True
@@ -1249,18 +1277,22 @@ def build_neurostore_studyset_release(
         if clear_cache:
             clear_shard_cache(root)
         built_at = utcnow()
-        selected = select_coordinate_studies()
+        selected = select_coordinate_studies(include_retracted=include_retracted)
         studyset, annotation = ensure_canonical_records(built_at)
         sync_studyset_membership(studyset, selected)
         db.session.flush()
 
         previous_manifest = previous_nightly_manifest(root)
-        base_ids = [entry["base_study_id"] for entry in selected]
-        features_by_base = fetch_latest_feature_payloads(base_ids)
+        notes_by_study, counts = fetch_feature_notes([entry["study_id"] for entry in selected])
+        feature_stamps = {
+            "pinned_releases": {v.name: v.release for v in vocabularies()},
+            **counts,
+        }
+        annotation.metadata_ = {**annotation.metadata_, "analysis_features": feature_stamps}
         note_keys, analysis_rows_by_study = sync_annotation(
             annotation,
             selected,
-            features_by_base,
+            notes_by_study,
             previous_manifest,
         )
         db.session.flush()
@@ -1268,7 +1300,7 @@ def build_neurostore_studyset_release(
         manifest_studies, changed, removed, note_keys_checksum = refresh_shards(
             root,
             selected,
-            features_by_base,
+            notes_by_study,
             annotation,
             note_keys,
             analysis_rows_by_study,
@@ -1284,7 +1316,9 @@ def build_neurostore_studyset_release(
             removed,
             note_keys,
             note_keys_checksum,
+            feature_stamps,
         )
+        manifest["include_retracted"] = include_retracted
 
         written = []
         if nightly:

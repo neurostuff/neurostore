@@ -142,11 +142,7 @@ class ObjectView(BaseView):
         ):
             raise_http_error(
                 403,
-                (
-                    f"user {current_user.external_id} cannot change "
-                    f"record owned by {record.user_id}. Only the owner or "
-                    f"an admin can delete records."
-                ),
+                "Only the owner or an admin can delete records.",
             )
 
         db.session.delete(record)
@@ -155,6 +151,25 @@ class ObjectView(BaseView):
 
     def insert_data(self, id, data):
         return data
+
+
+def listed_clauses(model):
+    """What a list of `model` shows the current user: public records and their own.
+
+    Unlisted records stay readable by id; they are only left out of lists. An admin
+    sees everything.
+    """
+    if not (hasattr(model, "public") or hasattr(model, "draft")):
+        return []
+    current_user = get_current_user()
+    if is_user_admin(current_user):
+        return []
+    clauses = []
+    if hasattr(model, "public"):
+        clauses.append(sae.or_(model.public.is_(True), model.user == current_user))
+    if hasattr(model, "draft"):
+        clauses.append(sae.or_(model.draft.is_(False), model.user == current_user))
+    return clauses
 
 
 class ListView(BaseView):
@@ -177,19 +192,8 @@ class ListView(BaseView):
         if args.get("user_id"):
             query = query.where(model.user_id == args.get("user_id"))
 
-        if hasattr(model, "public") or hasattr(model, "draft"):
-            current_user = get_current_user()
-            user_is_admin = is_user_admin(current_user)
-
-            if hasattr(model, "public") and not user_is_admin:
-                query = query.where(
-                    sae.or_(model.public.is_(True), model.user == current_user)
-                )
-
-            if hasattr(model, "draft") and not user_is_admin:
-                query = query.where(
-                    sae.or_(model.draft.is_(False), model.user == current_user)
-                )
+        for clause in listed_clauses(model):
+            query = query.where(clause)
 
         if args.get("dataset_id") and hasattr(model, "dataset_id"):
             query = query.where(model.dataset_id == args.get("dataset_id"))

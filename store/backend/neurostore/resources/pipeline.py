@@ -96,6 +96,7 @@ class PipelineStudyResultsView(ObjectView, ListView):
         "feature_filter": fields.List(fields.String(), load_default=[]),
         "pipeline_config": fields.List(fields.String(), load_default=[]),
         "study_id": fields.List(fields.String(), load_default=[]),
+        "parse_id": fields.List(fields.String(), load_default=[]),
         "feature_flatten": fields.Bool(load_default=False),
         "feature_display": fields.List(
             fields.String(),
@@ -128,6 +129,13 @@ class PipelineStudyResultsView(ObjectView, ListView):
         # Filter by study IDs if provided
         if study_ids:
             q = q.filter(self.model.base_study_id.in_(study_ids))
+
+        # A parse_id names a stored parse and every record read from it.
+        parse_ids = args.get("parse_id", [])
+        if isinstance(parse_ids, str):
+            parse_ids = [parse_ids]
+        if parse_ids:
+            q = q.filter(self.model.parse_id.in_(parse_ids))
 
         # Create aliases for joining - only create once for both filters
         ConfigAlias = aliased(PipelineConfig)

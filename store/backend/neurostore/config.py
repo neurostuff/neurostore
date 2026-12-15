@@ -17,12 +17,17 @@ ENV_TO_CONFIG = {
     "docker_test": "DockerTestConfig",
     "docker-test": "DockerTestConfig",
 }
-DEVLIKE_ENVS = {"dev", "development", "test", "testing", "docker_test", "docker-test"}
+DEV_ENVS = {"dev", "development"}
+TEST_ENVS = {"test", "testing", "docker_test", "docker-test"}
 PRODLIKE_ENVS = {"stage", "staging", "prod", "production"}
 
 
+def resolve_dev_database_name():
+    return os.environ.get("DEV_DB_NAME") or "store_dev_db"
+
+
 def resolve_test_database_name():
-    return "store_test_db"
+    return os.environ.get("TEST_DB_NAME") or "store_test_db"
 
 
 def _normalize_app_env(value):
@@ -41,7 +46,9 @@ def resolve_config_object():
 
 def resolve_database_name(default_db_name, config_env):
     app_env = _normalize_app_env(os.environ.get("APP_ENV", config_env))
-    if app_env in DEVLIKE_ENVS:
+    if app_env in DEV_ENVS:
+        return resolve_dev_database_name()
+    if app_env in TEST_ENVS:
         return resolve_test_database_name()
     if app_env in PRODLIKE_ENVS:
         return default_db_name
@@ -106,6 +113,10 @@ class Config(object):
     PUBMED_TOOL = "neurostore"
     ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME")
     ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD")
+    # A Fernet key (`Fernet.generate_key()`); corresponding author emails are kept under it.
+    CONTACT_EMAIL_KEY = os.environ.get("CONTACT_EMAIL_KEY")
+    # Tokens for this second Auth0 API are agents acting for a user; empty disables them.
+    AUTH0_AGENT_AUDIENCE = os.environ.get("AUTH0_AGENT_AUDIENCE")
     BEARERINFO_FUNC = os.environ.get(
         "BEARERINFO_FUNC", "neurostore.resources.auth.decode_token"
     )
@@ -156,6 +167,9 @@ class ProductionConfig(Config):
     AUTH0_ACCESS_TOKEN_URL = "https://neurosynth.us.auth0.com/oauth/token"
     AUTH0_AUTH_URL = "https://neurosynth.us.auth0.com/authorize"
     AUTH0_API_AUDIENCE = "https://neurostore.org/api/"
+    AUTH0_AGENT_AUDIENCE = os.environ.get(
+        "AUTH0_AGENT_AUDIENCE", "https://neurostore.org/agents/"
+    )
     COMPOSE_AUTH0_CLIENT_ID = os.environ.get("COMPOSE_AUTH0_CLIENT_ID")
 
 
@@ -173,6 +187,9 @@ class StagingConfig(Config):
     AUTH0_ACCESS_TOKEN_URL = "https://neurosynth-staging.us.auth0.com/oauth/token"
     AUTH0_AUTH_URL = "https://neurosynth-staging.us.auth0.com/authorize"
     AUTH0_API_AUDIENCE = "https://staging.synth.neurostore.xyz/api/"
+    AUTH0_AGENT_AUDIENCE = os.environ.get(
+        "AUTH0_AGENT_AUDIENCE", "https://staging.neurostore.xyz/agents/"
+    )
     COMPOSE_AUTH0_CLIENT_ID = os.environ.get("COMPOSE_AUTH0_CLIENT_ID")
 
 
@@ -207,6 +224,7 @@ class TestingConfig(Config):
     AUTH0_ACCESS_TOKEN_URL = "https://dev-mui7zm42.us.auth0.com/oauth/token"
     AUTH0_AUTH_URL = "https://dev-mui7zm42.us.auth0.com/authorize"
     AUTH0_API_AUDIENCE = "localhost"
+    AUTH0_AGENT_AUDIENCE = "localhost-agents"
     COMPOSE_AUTH0_CLIENT_ID = os.environ.get("COMPOSE_AUTH0_CLIENT_ID")
     DB_NAME = resolve_database_name("neurostore", "testing")
     POSTGRES_HOST = os.environ.get("POSTGRES_HOST")
@@ -217,6 +235,8 @@ class TestingConfig(Config):
     )
     BASE_STUDY_FLAGS_ASYNC = False
     BASE_STUDY_METADATA_ASYNC = False
+    # A fixed key, so tests need no secret; never this one anywhere else.
+    CONTACT_EMAIL_KEY = "dGVzdC1rZXktZm9yLWNvbnRhY3QtZW1haWxzLW9ubHk="
 
 
 class DockerTestConfig(TestingConfig):

@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Lead a process group of our own, so a newer deploy can stop this one and everything it
+# started (see supersede_running_deploy).
+if [ "$(ps -o pgid= -p $$ | tr -d ' ')" != "$$" ]; then
+  exec setsid -w /bin/bash "$0" "$@"
+fi
+
 usage() {
   cat <<'EOF'
 Usage:
@@ -14,11 +20,17 @@ Options:
   --build-source <local|ghcr>  Image source to deploy (default: local).
   --ghcr-owner <owner>         GitHub Container Registry owner/namespace for ghcr builds.
   --image-tag <tag>            Image tag to pull in ghcr mode (default: same as track).
+  --templates-only             Staging only: restore a new backup into the database templates
+                               the next deploy clones, and change nothing else. Skips when a
+                               deploy is running; a deploy that starts stops it.
 
 Notes:
   Existing repo env files on the deployment host are copied into the deploy worktree.
   Backend env files are expected at store/.env.<track> and compose/.env.<track>.
   Compose frontend assets remain host-built during deploy via npm install + npm run build:<mode>.
+  Databases come from the dumps production pushes to this host every night
+  (NEUROSTORE_BACKUPS, default /srv/neurostore-backups): staging restores the full
+  dumps, dev the reduced ones.
 EOF
 }
 
@@ -29,6 +41,7 @@ SYNC_WORKING_TREE="0"
 BUILD_SOURCE="local"
 GHCR_OWNER=""
 IMAGE_TAG=""
+TEMPLATES_ONLY="0"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -46,6 +59,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --sync-working-tree)
       SYNC_WORKING_TREE="1"
+      shift
+      ;;
+    --templates-only)
+      TEMPLATES_ONLY="1"
       shift
       ;;
     --build-source)
@@ -81,6 +98,11 @@ case "${TRACK}" in
     ;;
 esac
 
+if [ "${TEMPLATES_ONLY}" = "1" ] && [ "${TRACK}" != "staging" ]; then
+  echo "--templates-only is for the staging track." >&2
+  exit 1
+fi
+
 case "${BUILD_SOURCE}" in
   local|ghcr)
     ;;
@@ -109,10 +131,12 @@ TRACK_PROXY_NETWORK="neurostore-${TRACK}-proxy"
 FRONTEND_MODE="staging"
 STORE_DB="neurostore"
 COMPOSE_DB="compose"
+# pg_restore jobs per database; staging restores both databases at once on a 20-core host.
+RESTORE_JOBS="${RESTORE_JOBS:-8}"
 
 if [ "${TRACK}" = "dev" ]; then
   FRONTEND_MODE="dev"
-  STORE_DB="store_test_db"
+  STORE_DB="${DEV_DB_NAME:-store_dev_db}"
   COMPOSE_DB="compose_test_db"
 fi
 
@@ -435,7 +459,7 @@ build_store_images() {
     store_metadata_outbox_worker \
     store_release_worker \
     store_nginx \
-    store-pgsql \
+    neurostore-mcp \
     store-pgsql17
 }
 
@@ -481,11 +505,87 @@ stop_services_quietly() {
   compose_for "${service_root}" "${project}" rm -f -s "$@" >/dev/null 2>&1 || true
 }
 
+build_review_frontend() {
+  local frontend_dir="${WORKTREE_DIR}/store/review-frontend"
+  local main_env="${WORKTREE_DIR}/compose/neurosynth-frontend/.env.${FRONTEND_MODE}"
+
+  # The review app (served by store_nginx at /review/) signs in with the main site's
+  # Auth0 client and calls the same API, so its build settings come from the main
+  # front end's env file. Vite's production build reads .env.production.local.
+  grep -E '^VITE_APP_(AUTH0_DOMAIN|AUTH0_CLIENT_ID|AUTH0_AUDIENCE|NEUROSTORE_API_DOMAIN)=' \
+    "${main_env}" >"${frontend_dir}/.env.production.local"
+  # Node 22 in a throwaway container, as the worktree's owner, with the repo root
+  # mounted for the app's packages/ dependencies.
+  docker run --rm \
+    -u "$(stat -c '%u:%g' "${WORKTREE_DIR}")" \
+    -e HOME=/tmp \
+    -v "${WORKTREE_DIR}:/repo" \
+    -w /repo/store/review-frontend \
+    node:22 \
+    sh -c "npm ci --no-audit --no-fund && npm run build"
+}
+
+# Load the vocabulary releases study_schema's manifest pins, and rewrite the analysis
+# features when one was loaded; a release already loaded is skipped, so this is a no-op
+# until the pin moves. It runs last, with the services up, so a failed download fails
+# the deploy without taking the site down.
+sync_vocabulary_releases() {
+  local service_root="$1"
+  local project="$2"
+  compose_for "${service_root}" "${project}" exec -T neurostore manage sync-vocabulary-releases --backfill
+}
+
+# Restore the newest backup production pushed to this host, through a pristine template
+# per backup (see restore_latest_backup.py --template): restored the first
+# time a deploy sees that backup, then copied into the database the services use.
+restore_staging_database() {
+  local service_root="$1"
+  local project="$2"
+  local container="$3"
+  local database="$4"
+  local cache_name="$5"
+  shift 5
+
+  python3 "${REPO_ROOT}/scripts/deploy/restore_latest_backup.py" \
+    --compose-dir "${service_root}" \
+    --project-name "${project}" \
+    --container "${container}" \
+    --database "${database}" \
+    --cache-dir "${STATE_ROOT}/${cache_name}" \
+    --jobs "${RESTORE_JOBS}" \
+    --template \
+    --prune-cache \
+    "$@"
+}
+
+STORE_RESTORE=(
+  "${WORKTREE_DIR}/store" "neurostore-${TRACK}-store" "store-pgsql17" "${STORE_DB}" "store-dumps"
+  --backups store --with-vector-extension
+)
+COMPOSE_RESTORE=(
+  "${WORKTREE_DIR}/compose" "neurostore-${TRACK}-compose" "compose-pgsql17" "${COMPOSE_DB}" "compose-dumps"
+  --backups compose
+)
+
+# Restore a new backup into its template; a no-op when the template exists.
+prepare_store_template() {
+  restore_staging_database "${STORE_RESTORE[@]}" --refresh-latest --template-only
+}
+
+prepare_compose_template() {
+  restore_staging_database "${COMPOSE_RESTORE[@]}" --refresh-latest --template-only
+}
+
 deploy_store_staging() {
   local service_root="${WORKTREE_DIR}/store"
   local project="neurostore-${TRACK}-store"
 
   build_store_images "${service_root}" "${project}"
+  compose_for "${service_root}" "${project}" up -d --no-build store-pgsql17 store_redis
+  wait_for_pg "${service_root}" "${project}" "store-pgsql17"
+  # A new backup's template restores while the site still serves the last deploy.
+  prepare_store_template
+
   stop_services_quietly \
     "${service_root}" \
     "${project}" \
@@ -496,18 +596,8 @@ deploy_store_staging() {
     store-pghero \
     store-grafana \
     store_nginx
-  compose_for "${service_root}" "${project}" up -d --no-build store-pgsql17 store_redis
-  wait_for_pg "${service_root}" "${project}" "store-pgsql17"
-
-  python3 "${REPO_ROOT}/scripts/deploy/restore_latest_backup.py" \
-    --compose-dir "${service_root}" \
-    --bucket "neurostore-backup" \
-    --project-name "${project}" \
-    --container "store-pgsql17" \
-    --database "${STORE_DB}" \
-    --cache-dir "${STATE_ROOT}/store-dumps" \
-    --refresh-latest \
-    --with-vector-extension
+  # Without --refresh-latest this reuses the backup the template step just chose.
+  restore_staging_database "${STORE_RESTORE[@]}"
 
   recreate_services_cleanly \
     "${service_root}" \
@@ -519,8 +609,13 @@ deploy_store_staging() {
     store-pghero \
     store-grafana
   compose_for "${service_root}" "${project}" exec -T neurostore manage db upgrade --revision heads
+  # The restore replaced staging's users with production's: give the upload clients in
+  # store/.env's ADMIN_CLIENT_IDS their admin user back.
+  compose_for "${service_root}" "${project}" exec -T neurostore manage grant-admin-clients
   compose_for "${service_root}" "${project}" exec -T store_redis redis-cli FLUSHDB >/dev/null
-  recreate_services_cleanly "${service_root}" "${project}" store_nginx
+  build_review_frontend
+  recreate_services_cleanly "${service_root}" "${project}" neurostore-mcp store_nginx
+  sync_vocabulary_releases "${service_root}" "${project}"
 }
 
 deploy_compose_staging() {
@@ -528,6 +623,10 @@ deploy_compose_staging() {
   local project="neurostore-${TRACK}-compose"
 
   build_compose_images "${service_root}" "${project}"
+  compose_for "${service_root}" "${project}" up -d --no-build compose-pgsql17 compose_redis
+  wait_for_pg "${service_root}" "${project}" "compose-pgsql17"
+  prepare_compose_template
+
   stop_services_quietly \
     "${service_root}" \
     "${project}" \
@@ -536,17 +635,7 @@ deploy_compose_staging() {
     compose-pghero \
     compose-grafana \
     compose_nginx
-  compose_for "${service_root}" "${project}" up -d --no-build compose-pgsql17 compose_redis
-  wait_for_pg "${service_root}" "${project}" "compose-pgsql17"
-
-  python3 "${REPO_ROOT}/scripts/deploy/restore_latest_backup.py" \
-    --compose-dir "${service_root}" \
-    --bucket "neurosynth-backup" \
-    --project-name "${project}" \
-    --container "compose-pgsql17" \
-    --database "${COMPOSE_DB}" \
-    --cache-dir "${STATE_ROOT}/compose-dumps" \
-    --refresh-latest
+  restore_staging_database "${COMPOSE_RESTORE[@]}"
 
   recreate_services_cleanly \
     "${service_root}" \
@@ -572,7 +661,7 @@ deploy_store_dev() {
   wait_for_pg "${service_root}" "${project}" "store-pgsql17"
   "${REPO_ROOT}/scripts/deploy/bootstrap_reduced_backup_seed.sh" \
     --compose-dir "${service_root}" \
-    --bucket "neurostore-backup" \
+    --backups store/dev-reduced \
     --project-name "${project}" \
     --container "store-pgsql17" \
     --target-database "${STORE_DB}" \
@@ -582,6 +671,10 @@ deploy_store_dev() {
   compose_for "${service_root}" "${project}" up -d --no-build --scale store_release_worker=0
   compose_for "${service_root}" "${project}" exec -T neurostore manage db upgrade --revision heads
   compose_for "${service_root}" "${project}" up -d --no-build --scale store_release_worker=1 store_release_worker
+  # In the `mcp` profile, so the bare `up` above leaves it out.
+  compose_for "${service_root}" "${project}" up -d --no-build neurostore-mcp
+  build_review_frontend
+  sync_vocabulary_releases "${service_root}" "${project}"
 }
 
 deploy_compose_dev() {
@@ -594,7 +687,7 @@ deploy_compose_dev() {
   wait_for_pg "${service_root}" "${project}" "compose-pgsql17"
   "${REPO_ROOT}/scripts/deploy/bootstrap_reduced_backup_seed.sh" \
     --compose-dir "${service_root}" \
-    --bucket "neurosynth-backup" \
+    --backups compose/dev-reduced \
     --project-name "${project}" \
     --container "compose-pgsql17" \
     --target-database "${COMPOSE_DB}" \
@@ -625,6 +718,9 @@ for _ in range(15):
     resp.raise_for_status()
     payload = resp.json()
     assert "results" in payload or isinstance(payload, list)
+    review = requests.get("http://store_nginx/review/")
+    review.raise_for_status()
+    assert "<title>neurostore review" in review.text
     break
   except Exception as exc:
     last_error = exc
@@ -663,14 +759,91 @@ else:
 PY
 }
 
+supersede_running_deploy() {
+  # The newest deploy of a track wins. Cancelling the earlier GitHub run only drops its ssh
+  # session, so stop that deploy here, before touching the worktree or the databases: its
+  # process group first, then any pg_restore or restore_latest_backup.py statement it left
+  # running inside postgres, which would otherwise restore a cut-off dump or race this
+  # deploy's clone of the template.
+  mkdir -p "${STATE_ROOT}"
+  local pid_file="${STATE_ROOT}/deploy.pid"
+  exec 9>"${STATE_ROOT}/deploy.lock"
+  flock 9
+
+  local old
+  old="$(cat "${pid_file}" 2>/dev/null || true)"
+  if [ -n "${old}" ] && [ "${old}" != "$$" ] && kill -0 "${old}" 2>/dev/null \
+    && tr '\0' ' ' <"/proc/${old}/cmdline" 2>/dev/null | grep -q "deploy_environment.sh.*--track ${TRACK}"; then
+    if [ "${TEMPLATES_ONLY}" = "1" ]; then
+      echo "A ${TRACK} deploy is running (process group ${old}) and prepares the templates itself." >&2
+      exit 0
+    fi
+    echo "Stopping the earlier ${TRACK} deploy (process group ${old}) for this one." >&2
+    kill -TERM -- "-${old}" 2>/dev/null || true
+    for _ in $(seq 1 30); do
+      kill -0 "${old}" 2>/dev/null || break
+      sleep 1
+    done
+    kill -KILL -- "-${old}" 2>/dev/null || true
+
+    local container count running
+    for _ in $(seq 1 10); do
+      running=0
+      for container in \
+        $(docker ps -q --filter "label=com.docker.compose.project=neurostore-${TRACK}-store" \
+          --filter "label=com.docker.compose.service=store-pgsql17") \
+        $(docker ps -q --filter "label=com.docker.compose.project=neurostore-${TRACK}-compose" \
+          --filter "label=com.docker.compose.service=compose-pgsql17"); do
+        count="$(docker exec "${container}" psql -U postgres -tAc \
+          "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE application_name IN ('pg_restore', 'restore_latest_backup')" \
+          2>/dev/null || echo 0)"
+        running=$((running + ${count:-0}))
+      done
+      [ "${running}" -eq 0 ] && break
+      sleep 2
+    done
+  fi
+
+  echo "$$" >"${pid_file}"
+  flock -u 9
+  exec 9>&-
+}
+
+# Run each function in the background with its output prefixed by its name, wait for all
+# of them, and fail if any failed. Call it as a plain command: under if, || or &&, bash
+# ignores set -e inside the functions, so a failed step would not stop them.
+run_in_parallel() {
+  local fn
+  local pid
+  local status=0
+  local pids=()
+
+  for fn in "$@"; do
+    { "${fn}" 2>&1 | sed -u "s/^/[${fn}] /"; } &
+    pids+=("$!")
+  done
+  for pid in "${pids[@]}"; do
+    wait "${pid}" || status=1
+  done
+  return "${status}"
+}
+
 main() {
+  supersede_running_deploy
+
+  if [ "${TEMPLATES_ONLY}" = "1" ]; then
+    # Only the templates: the services keep running from the last deploy's worktree.
+    run_in_parallel prepare_store_template prepare_compose_template
+    return
+  fi
+
   docker network inspect "${TRACK_PROXY_NETWORK}" >/dev/null 2>&1 || docker network create "${TRACK_PROXY_NETWORK}" >/dev/null
   docker_login_if_configured
   prepare_worktree
 
   if [ "${TRACK}" = "staging" ]; then
-    deploy_store_staging
-    deploy_compose_staging
+    # The two stacks share nothing until the smoke checks, so they deploy side by side.
+    run_in_parallel deploy_store_staging deploy_compose_staging
   else
     deploy_store_dev
     deploy_compose_dev

@@ -7,10 +7,12 @@ import sqlalchemy as sa
 import sqlalchemy.sql.expression as sae
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import func, select, text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import aliased
 
 from neurostore import embeddings
 from neurostore.database import db
+from neurostore.exceptions.base import BadGatewayError, ServiceUnavailableError
 from neurostore.exceptions.factories import make_field_error
 from neurostore.exceptions.utils.error_helpers import abort_validation
 from neurostore.models import (
@@ -23,6 +25,7 @@ from neurostore.models import (
     Point,
     Study,
 )
+from neurostore.models.data import MODALITY, MODALITY_CHILDREN
 from neurostore.utils import build_jsonpath, parse_json_filter
 
 
@@ -38,16 +41,39 @@ class BaseStudySearchService:
         self.apply_map_type_filter = apply_map_type_filter
 
     def apply(self, query, args):
-        query = query.filter(BaseStudy.is_active.is_(True))
+        query = query.filter(*self.column_filters(BaseStudy, args))
         query = self._apply_semantic_search(query, args)
         query = self._apply_spatial_filter(query, args)
         query = self._apply_neurovault_filter(query, args)
-        query = self._apply_data_type_filter(query, args.get("data_type"))
+        query = self._apply_modality_filter(query, args.get("modality"))
         query = self.apply_map_type_filter(query, BaseStudy, args.get("map_type"))
-        query = self._apply_open_access_filter(query, args.get("is_oa"))
-        query = self._apply_year_range_filter(query, args)
-        query = self._apply_level_filter(query, args.get("level"))
         return self._apply_pipeline_filters(query, args)
+
+    def column_filters(self, entity, args):
+        """The filters on a base study's own columns, written against ``entity``:
+        BaseStudy, or the copy of those columns on its preferred full text."""
+        return [
+            entity.is_active.is_(True),
+            *self._data_type_filters(entity, args.get("data_type")),
+            *self._open_access_filters(entity, args.get("is_oa")),
+            *self._year_range_filters(entity, args),
+            *self._level_filters(entity, args.get("level")),
+        ]
+
+    def has_other_filters(self, args):
+        """Whether the request filters on anything but ``column_filters``: each
+        test is the one its filter below applies."""
+        return any(
+            (
+                bool(args.get("semantic_search")),
+                # Applied when all four are given, refused when only some are.
+                any(args.get(name) is not None for name in ("x", "y", "z", "radius")),
+                bool(args.get("neurovault_id")),
+                bool(args.get("modality")),
+                bool(args.get("map_type")),
+                bool(self._collect_pipeline_filters(args)[0]),
+            )
+        )
 
     def _apply_semantic_search(self, query, args):
         semantic_search = args.get("semantic_search")
@@ -57,7 +83,18 @@ class BaseStudySearchService:
         pipeline_config_id, dimensions = self._resolve_embedding_config(
             args.get("pipeline_config_id")
         )
-        user_vector = embeddings.get_embedding(semantic_search, dimensions=dimensions)
+        try:
+            user_vector = embeddings.get_embedding(
+                semantic_search, dimensions=dimensions
+            )
+        except embeddings.EmbeddingNotConfigured as exc:
+            raise ServiceUnavailableError(
+                "Semantic search is not configured on this server."
+            ) from exc
+        except embeddings.EmbeddingServiceError as exc:
+            raise BadGatewayError(
+                "The embedding service needed for semantic search is unavailable."
+            ) from exc
         return self._apply_ann_query(
             query,
             user_vector,
@@ -202,40 +239,48 @@ class BaseStudySearchService:
         )
         return query.filter(neurovault_filter)
 
-    def _apply_data_type_filter(self, query, data_type):
-        if data_type == "coordinate":
-            return query.filter_by(has_coordinates=True)
-        if data_type == "image":
-            return query.filter_by(has_images=True)
-        if data_type == "both":
-            return query.filter(
-                sae.or_(
-                    BaseStudy.has_coordinates.is_(True),
-                    BaseStudy.has_images.is_(True),
-                )
-            )
-        return query
-
-    def _apply_open_access_filter(self, query, is_oa):
-        if is_oa is None:
+    def _apply_modality_filter(self, query, modalities):
+        """Papers acquired by any of ``modalities`` (Modality values; the view refuses
+        others) or the values that refine them."""
+        if not modalities:
             return query
+        wanted = set(modalities)
+        for modality in modalities:
+            wanted.update(MODALITY_CHILDREN.get(modality, ()))
+        values = sa.cast(
+            sa.bindparam("modalities", sorted(wanted), type_=ARRAY(sa.Text)),
+            ARRAY(MODALITY),
+        )
+        return query.filter(BaseStudy.modalities.overlap(values))
+
+    def _data_type_filters(self, entity, data_type):
+        if data_type == "coordinate":
+            return [entity.has_coordinates.is_(True)]
+        if data_type == "image":
+            return [entity.has_images.is_(True)]
+        if data_type == "both":
+            return [
+                sae.or_(entity.has_coordinates.is_(True), entity.has_images.is_(True))
+            ]
+        return []
+
+    def _open_access_filters(self, entity, is_oa):
+        if is_oa is None:
+            return []
         if not isinstance(is_oa, bool):
             abort_validation("is_oa must be a boolean.")
-        return query.filter(BaseStudy.is_oa.is_(is_oa))
+        return [entity.is_oa.is_(is_oa)]
 
-    def _apply_year_range_filter(self, query, args):
-        year_min = args.get("year_min")
-        year_max = args.get("year_max")
-        if year_min is not None:
-            query = query.filter(BaseStudy.year >= int(year_min))
-        if year_max is not None:
-            query = query.filter(BaseStudy.year <= int(year_max))
-        return query
+    def _year_range_filters(self, entity, args):
+        filters = []
+        if args.get("year_min") is not None:
+            filters.append(entity.year >= int(args["year_min"]))
+        if args.get("year_max") is not None:
+            filters.append(entity.year <= int(args["year_max"]))
+        return filters
 
-    def _apply_level_filter(self, query, level):
-        if level:
-            return query.filter(BaseStudy.level == level)
-        return query
+    def _level_filters(self, entity, level):
+        return [entity.level == level] if level else []
 
     def _apply_pipeline_filters(self, query, args):
         pipeline_filters, invalid_filters = self._collect_pipeline_filters(args)

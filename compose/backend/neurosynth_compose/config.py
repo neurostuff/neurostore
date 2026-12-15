@@ -93,6 +93,15 @@ class Config:
     SECURITY_PASSWORD_HASH = "pbkdf2_sha512"
     SECURITY_PASSWORD_SALT = get_env_var("SECURITY_PASSWORD_SALT", "A_SECRET")
     NEUROVAULT_ACCESS_TOKEN = get_env_var("NEUROVAULT_ACCESS_TOKEN")
+    # A Neurostore API key (nsk_...) owned by Compose's client user; when set, Compose
+    # writes to Neurostore with it instead of an Auth0 client-credentials token.
+    NEUROSTORE_API_KEY = get_env_var("NEUROSTORE_API_KEY")
+    # Give an unlisted meta-analysis an unlisted NeuroVault collection. Off until NeuroVault
+    # returns a private token its own lookup accepts for a collection made through its API
+    # (docs/neurovault-unlisted-collections.md).
+    NEUROVAULT_UNLISTED_COLLECTIONS = str(
+        get_env_var("NEUROVAULT_UNLISTED_COLLECTIONS", "")
+    ).strip().lower() in {"1", "true", "yes", "on"}
     NEUROVAULT_COLLECTION_NAME_MAX_LEN = 200
     NEUROVAULT_COLLECTION_CREATE_MAX_SUFFIX = 25
     # Keep NeuroVault calls well below the nginx proxy_read_timeout (300s).
@@ -104,6 +113,8 @@ class Config:
     COMPOSE_RUNNER_ARTIFACTS_URL = get_env_var("COMPOSE_RUNNER_ARTIFACTS_URL")
     ADMIN_USERNAME = get_env_var("ADMIN_USERNAME")
     ADMIN_PASSWORD = get_env_var("ADMIN_PASSWORD")
+    # Tokens for this second Auth0 API are agents acting for a user; empty disables them.
+    AUTH0_AGENT_AUDIENCE = get_env_var("AUTH0_AGENT_AUDIENCE")
     BEARERINFO_FUNC = get_env_var(
         "BEARERINFO_FUNC", "neurosynth_compose.resources.auth.decode_token"
     )
@@ -148,6 +159,9 @@ class ProductionConfig(Config):
     AUTH0_ACCESS_TOKEN_URL = f"{AUTH0_BASE_URL}/oauth/token"
     AUTH0_AUTH_URL = f"{AUTH0_BASE_URL}/authorize"
     AUTH0_API_AUDIENCE = "https://neurostore.org/api/"
+    AUTH0_AGENT_AUDIENCE = get_env_var(
+        "AUTH0_AGENT_AUDIENCE", "https://neurostore.org/agents/"
+    )
     NEUROSTORE_API_URL = get_env_var("NEUROSTORE_API_URL", "https://neurostore.org/api")
 
 
@@ -166,6 +180,9 @@ class StagingConfig(Config):
     AUTH0_AUTH_URL = f"{AUTH0_BASE_URL}/authorize"
     AUTH0_API_AUDIENCE = get_env_var(
         "AUTH0_API_AUDIENCE", "https://staging.synth.neurostore.xyz/api/"
+    )
+    AUTH0_AGENT_AUDIENCE = get_env_var(
+        "AUTH0_AGENT_AUDIENCE", "https://staging.neurostore.xyz/agents/"
     )
     NEUROSTORE_API_URL = get_env_var(
         "NEUROSTORE_API_URL", "https://staging.neurostore.xyz/api"
@@ -214,6 +231,7 @@ class TestingConfig(Config):
     AUTH0_ACCESS_TOKEN_URL = f"{AUTH0_BASE_URL}/oauth/token"
     AUTH0_AUTH_URL = f"{AUTH0_BASE_URL}/authorize"
     AUTH0_API_AUDIENCE = "localhost"
+    AUTH0_AGENT_AUDIENCE = "localhost-agents"
     NEUROSTORE_API_URL = get_env_var("NEUROSTORE_API_URL", "http://172.17.0.1/api")
 
 

@@ -10,6 +10,7 @@ from marshmallow import (
 )
 
 from neurosynth_compose.map_types import canonicalize_map_type, map_type_label
+from neurosynth_compose.owners import OwnerId
 
 # neurovault api base URL
 NV_BASE = "https://neurovault.org/api"
@@ -182,7 +183,7 @@ class BaseSchema(ContextSchema):
     id = PGSQLString(metadata={"info_field": True})
     created_at = fields.DateTime()
     updated_at = fields.DateTime(allow_none=True)
-    user_id = fields.String(data_key="user")
+    user_id = OwnerId(data_key="user")
     username = fields.String(
         attribute="user.name", dump_only=True, metadata={"info_field": True}
     )
@@ -553,14 +554,25 @@ class MetaAnalysisJobResponseSchema(Schema):
 
 class NeurovaultCollectionSchema(BaseSchema):
     collection_id = fields.String()
+    private = fields.Boolean(dump_only=True)
     url = fields.String(dump_only=True)
     files = fields.Nested(
         NeurovaultFileSchema, exclude=("collection_id", "id"), many=True
     )
 
-    @post_dump
-    def create_neurovault_url(self, data, **kwargs):
-        if data.get("collection_id", None):
+    @post_dump(pass_original=True)
+    def create_neurovault_url(self, data, original, **kwargs):
+        # NeuroVault serves an unlisted collection, and its images, only at its private
+        # token: /collections/<token> and /images/<token>-<image id>.
+        token = getattr(original, "private_token", None)
+        if token:
+            data["url"] = "/".join([NV_BASE, "collections", token])
+            for file in data.get("files") or []:
+                if file.get("image_id"):
+                    file["url"] = "/".join(
+                        [NV_BASE, "images", f"{token}-{file['image_id']}"]
+                    )
+        elif data.get("collection_id", None):
             data["url"] = "/".join([NV_BASE, "collections", data["collection_id"]])
         return data
 
