@@ -1,80 +1,89 @@
 import { useAuth0 } from '@auth0/auth0-react';
 import { Box, Button, Checkbox, FormControlLabel, Link, Typography } from '@mui/material';
 import { useState } from 'react';
+import { Link as RouterLink, useParams } from 'react-router-dom';
+import { useProjectSynthesizerReview } from 'stores/projects/ProjectStore';
 import BaseDialog from './Dialogs/BaseDialog';
 
-// We are saving this as a global variable so that the state is reset every time the page is reloaded
-let userHasSeenPopupThisSession = false;
-
+/**
+ * Shown when a curation board opens. A project made in Compose gets a short note on the
+ * information NeuroStore extracts from each paper; a project Synthesizer pushed gets a note on
+ * checking its decisions. Each has its own "don't show again", so someone who hid the first still
+ * sees the second the first time they open a pushed project. Closing it hides it for the rest of
+ * the browser session.
+ */
 const InfoPopup = () => {
     const { user } = useAuth0();
-    const localStorageKey = `${user?.sub || ''}-hide-info-popup`;
-    const shouldHide = !!localStorage.getItem(localStorageKey) || userHasSeenPopupThisSession;
-    const [hide, setShouldHide] = useState(shouldHide);
+    const { projectId } = useParams<{ projectId: string }>();
+    const kind = useProjectSynthesizerReview() ? 'synthesizer' : 'compose';
+    const localStorageKey =
+        kind === 'synthesizer'
+            ? `${user?.sub || ''}-hide-synthesizer-curation-popup`
+            : `${user?.sub || ''}-hide-info-popup`;
 
+    const [closed, setClosed] = useState(false);
     const [checked, setIsChecked] = useState(false);
+    const hide = closed || !!sessionStorage.getItem(localStorageKey) || !!localStorage.getItem(localStorageKey);
 
     const handleCloseDialog = () => {
-        userHasSeenPopupThisSession = true;
-        setShouldHide(true);
+        sessionStorage.setItem(localStorageKey, 'true');
+        setClosed(true);
     };
 
     const handleClose = () => {
-        if (checked) {
-            window.localStorage.setItem(localStorageKey, 'true');
-        }
+        if (checked) localStorage.setItem(localStorageKey, 'true');
         handleCloseDialog();
     };
 
     return (
         <BaseDialog
-            dialogTitle="Welcome to the new Curation interface!"
+            dialogTitle={kind === 'synthesizer' ? "Checking Synthesizer's decisions" : 'Screening your studies'}
             isOpen={!hide}
             onCloseDialog={handleCloseDialog}
         >
             <Box>
-                <Typography mb={3}>
-                    We've made some significant changes to make the UI more useful and intuitive.
-                </Typography>
-                <Typography mb={3}>
-                    We're also introducing <b>AI Assisted Curation</b>. This feature uses LLMs to extract key study
-                    information (e.g. demographics, design & task details) from the full text of papers, making it
-                    easier to screen studies for inclusion.
-                </Typography>
-                <Typography>To get started, import studies into curation.</Typography>
-                <Typography>
-                    In the <i>simple workflow</i>, AI-extracted information will be shown in the table, as well as in
-                    the individual study view.
-                </Typography>
-                <Typography mb={3}>
-                    For <i>PRISMA</i>, this feature is available after the Identification step (also in the table and
-                    individual study view).
-                </Typography>
-                <Typography mb={3}>
-                    If needed, you can switch back to the old interface using the toggle on the top right.
-                </Typography>
-                <Typography>
-                    To learn more, you can{' '}
-                    <Link
-                        underline="hover"
-                        fontWeight="bold"
-                        target="_blank"
-                        href="https://neurostuff.github.io/compose-docs/blog/2025/6/20/ai-review"
-                    >
-                        checkout our recent blog post
-                    </Link>
-                </Typography>
+                {kind === 'synthesizer' ? (
+                    <>
+                        <Typography mb={2}>
+                            Synthesizer screened these studies. Each one sits in the column where its screening stopped,
+                            and an excluded study is tagged with the criterion that excluded it.
+                        </Typography>
+                        <Typography mb={2}>
+                            Open a study to read its abstract and what NeuroStore extracted from its full text. The{' '}
+                            <Link component={RouterLink} to={`/projects/${projectId}/review`} onClick={handleClose}>
+                                Review tab
+                            </Link>{' '}
+                            lists every decision with Synthesizer's reason.
+                        </Typography>
+                        <Typography>
+                            To change a decision, change the criteria in Synthesizer and push again.
+                        </Typography>
+                    </>
+                ) : (
+                    <>
+                        <Typography mb={2}>
+                            For each study, NeuroStore shows information extracted from its full text, such as the
+                            participants, design and tasks, to help you decide what to include. In a PRISMA project it
+                            appears from the Screening step on.
+                        </Typography>
+                        <Typography>
+                            Want an agent to screen the studies for you?{' '}
+                            <Link component={RouterLink} to="/synthesizer" onClick={handleClose}>
+                                Try Synthesizer
+                            </Link>
+                            .
+                        </Typography>
+                    </>
+                )}
                 <Box sx={{ marginTop: '1rem', marginBottom: '0.5rem' }}>
                     <FormControlLabel
                         control={<Checkbox checked={checked} onChange={(e) => setIsChecked(e.target.checked)} />}
                         label="Don't show this again"
                     />
                 </Box>
-                <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <Button fullWidth onClick={handleClose} variant="contained" color="primary" disableElevation>
-                        Continue
-                    </Button>
-                </Box>
+                <Button fullWidth onClick={handleClose} variant="contained" color="primary" disableElevation>
+                    Continue
+                </Button>
             </Box>
         </BaseDialog>
     );
