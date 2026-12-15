@@ -6,17 +6,23 @@ edits (``provenance.managed.keeps``). The tool reads them before its next push: 
 the edits and can learn from them. Only the project's owner and admins can read or record
 them. Records are never changed or deleted; withdrawing an edit is a later edit back to the
 tool's value.
+
+Each record carries the verified channel of the request that made it (``browser`` for the
+website), so a tool learns only from a person's edits while an agent reviewer can still
+record its own decisions, and the editor's username, never another user's Auth0 id.
 """
 
 from datetime import datetime
 
+import connexion
 import orjson
 from connexion import request
 from sqlalchemy import func, select
 
+from neurosynth_compose.agent_activity import channel_for
 from neurosynth_compose.asgi_requests import raise_http_error, read_json
 from neurosynth_compose.database import commit_session, db
-from neurosynth_compose.models import DecisionEdit, Project
+from neurosynth_compose.models import DecisionEdit, Project, User
 from neurosynth_compose.owners import owner_id
 from neurosynth_compose.resources.common import get_current_user, is_user_admin
 
@@ -44,11 +50,32 @@ def _owned_project(project_id):
     return project, user
 
 
-def _dump(row):
+def _request_channel():
+    """The verified channel of this request (``browser`` for the website), or None."""
+    try:
+        token_info = connexion.context.request.context.get("token_info") or {}
+    except Exception:
+        return None
+    return channel_for(token_info)["channel"] if token_info.get("sub") else None
+
+
+def _usernames(rows):
+    ids = {row.user_id for row in rows if row.user_id}
+    if not ids:
+        return {}
+    found = db.session.execute(
+        select(User.external_id, User.name).where(User.external_id.in_(ids))
+    ).all()
+    return {external_id: name for external_id, name in found}
+
+
+def _dump(row, names):
     return {
         "id": row.id,
         "project_id": row.project_id,
         "user_id": owner_id(row.user_id),
+        "username": names.get(row.user_id),
+        "channel": row.channel,
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "kind": row.kind,
         "item": row.item,
@@ -116,7 +143,7 @@ def _text(edit, key, number, limit):
     return value or None
 
 
-def _row(edit, number, project, user):
+def _row(edit, number, project, user, channel):
     if not isinstance(edit, dict):
         raise_http_error(422, f"edit {number} must be an object")
     if edit.get("kind") not in KINDS:
@@ -124,6 +151,7 @@ def _row(edit, number, project, user):
     return DecisionEdit(
         project_id=project.id,
         user_id=user.external_id,
+        channel=channel,
         kind=edit["kind"],
         item=_object(edit, "item", number, True),
         before=_object(edit, "before", number, False),
@@ -158,7 +186,11 @@ class DecisionEditsView:
             .scalars()
             .all()
         )
-        return {"results": [_dump(r) for r in rows], "metadata": {"total_count": total}}
+        names = _usernames(rows)
+        return {
+            "results": [_dump(r, names) for r in rows],
+            "metadata": {"total_count": total},
+        }
 
     def post(self, id):
         project, user = _owned_project(id)
@@ -168,7 +200,14 @@ class DecisionEditsView:
             raise_http_error(422, "Send {\"edits\": [...]} with at least one edit.")
         if len(edits) > MAX_EDITS:
             raise_http_error(413, f"At most {MAX_EDITS} edits at once.")
-        rows = [_row(edit, n, project, user) for n, edit in enumerate(edits, 1)]
+        channel = _request_channel()
+        rows = [
+            _row(edit, n, project, user, channel) for n, edit in enumerate(edits, 1)
+        ]
         db.session.add_all(rows)
         commit_session()
-        return {"results": [_dump(r) for r in rows], "metadata": {"total_count": len(rows)}}
+        names = {user.external_id: user.name}
+        return {
+            "results": [_dump(r, names) for r in rows],
+            "metadata": {"total_count": len(rows)},
+        }

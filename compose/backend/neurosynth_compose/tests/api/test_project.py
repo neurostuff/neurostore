@@ -445,6 +445,46 @@ def test_clone_public_project_without_annotations(
     )
 
 
+def test_a_clone_of_a_tool_managed_project_is_neither_locked_nor_kept(
+    session, auth_client, user_data, reset_ns_session, mock_ns
+):
+    """No push reaches a copy, so it drops the tool's provenance.managed (the edit lock, or
+    the promise that edits are kept, ADR 0026) and keeps where it came from."""
+    source_project = (
+        session.execute(
+            select(Project)
+            .join(Project.user)
+            .where(User.external_id != auth_client.username)
+            .where(Project.public == True)  # noqa: E712
+        )
+        .scalars()
+        .first()
+    )
+    origin = {"schema": 2, "source": "synthesizer"}
+    source_project.provenance = dict(
+        source_project.provenance or {},
+        origin=origin,
+        managed={"by": "synthesizer", "parts": ["curation"], "keeps": "edits"},
+    )
+    session.commit()
+
+    response = auth_client.post(
+        f"/api/projects?source_id={source_project.id}&copy_annotations=false",
+        data={},
+    )
+
+    assert response.status_code == 200
+    cloned = (
+        session.execute(select(Project).where(Project.id == response.json["id"]))
+        .scalars()
+        .one()
+    )
+    assert "managed" not in cloned.provenance
+    assert cloned.provenance["origin"] == origin
+    session.refresh(source_project)
+    assert source_project.provenance["managed"]["keeps"] == "edits"
+
+
 def test_update_project_public_without_meta_cascade(
     session, auth_client, user_data, reset_ns_session, mock_ns
 ):

@@ -26,30 +26,34 @@ Meanwhile, Compose's curation board is being rebuilt:
 ## Decision
 
 1. **Compose records each edit a person makes to a decision a tool made,** as an append-only row in `decision_edits`. A row holds:
-   - the project, user and time, all set by the server;
+   - the project, user, time and channel, all set by the server. The channel is the verified one of the request: `browser` for the website, which is a person's edit, or an agent's;
    - the kind: `study` (a record's place on the curation board) or `analysis` (an analysis's inclusion in an annotation column, which is a meta-analysis);
    - the item, its value before and after, the tool whose decision it was, and an optional note.
 
-   `POST` and `GET /projects/{id}/decision-edits`; only the owner and admins.
-2. **The website records them only when the tool declares that it keeps edits,** with `provenance.managed.keeps: "edits"`. It compares the state before and after each change in its stores, not at each control. So the record doesn't depend on how the board saves.
+   `POST` and `GET /projects/{id}/decision-edits`; only the owner and admins. A row is served with its editor's username, never another user's Auth0 id.
+
+   An analysis edit names the analysis by its NeuroStore id, its name and its study's PMID. Editing a study someone else owns clones it, which gives its analyses new ids; the name and PMID find them again.
+2. **The website records them only when the tool declares that it keeps edits,** with `provenance.managed.keeps: "edits"`. It records a change once the save that holds it succeeds, comparing what was saved with what was saved before, rather than watching each control. So a refused save records nothing, and the record doesn't depend on how the board saves.
 3. **The tool keeps them.** Before a push it reads the project's state and the edits.
    - A decision a person changed since the last push keeps the person's value, on this push and on later ones, until the person sets it back to the tool's decision.
    - What the tool didn't make is left alone: a record the person imported, a column or meta-analysis they added, a spec they changed.
    - Compose's state is the truth for values. The records say which changes a person made, who made them and when.
-4. **No lock for a tool that keeps edits.** The website shows a notice instead. A tool that doesn't declare it, and any project pushed before this, keeps the lock.
+   - "The tool's decision at the last push" is read from the project, from what that push wrote, not only from the tool's local files. Otherwise a moved folder or a second machine would mistake the review's own changes for a person's edits.
+   - A tool learns only from a person's edits (channel `browser`).
+4. **No lock for a tool that keeps edits.** The website shows a notice instead. A tool that doesn't declare it, and any project pushed before this, keeps the lock. A clone of a project drops `managed`: no push reaches a copy, so it has neither the lock nor the notice.
 5. **The server stays generic.** It stores edits and doesn't interpret them, and it never merges a push with edits. Keeping edits is the tool's job, because only the tool knows its decisions.
 
 ## Consequences
 
 - **A person's fix survives later pushes, and the tool can learn from it.** In Synthesizer, an edit becomes a disagreement with the judge's screening or selection decision. Those are grouped by criterion to propose criteria changes, as the review page's verdicts are.
 - **Versions:** a project is the latest push with the person's edits laid over it. Results and their snapshots are kept as before ([ADR 0025](0025-every-write-is-recorded-per-request.md)).
-- **The record and the state can disagree.** A save can fail after its edit was recorded, or a script can change a decision with no record. The tool trusts the state and reports a change without a record as "not recorded".
-- **Only the website records edits.** Changes made through the API by scripts or other agents have no edit record; the activity table still holds their writes.
+- **The record and the state can disagree.** A record can be lost if the page closes before it is sent, a push can overwrite an edit made while it ran, and a script can change a decision with no record. The tool trusts the state, reports a change without a record as "not recorded", and reports a record whose value Compose doesn't hold as "not in effect".
+- **People's edits come from the website.** An agent may record edits too, for instance a reviewing agent later, and its rows say so by their channel. Changes made through the API by scripts have no edit record; the activity table still holds their writes.
 - **For the curation work in progress:**
   - When stubs move to changesets, the before-and-after comparison moves to where the changeset ops are built.
   - A browser save must keep the provenance keys the website doesn't model (`managed`, `origin`, the tool's review document).
   - A redesigned board would write the same records from its own review controls.
-- **Collaborators:** each row names its user. A membership model will decide who may record and read edits.
+- **Roles and collaborators:** the first pass and the review can each be done by an agent or a person (a curator and a reviewer). A row says whose decision it was (`decided_by`), who changed it and through which channel, which is what such roles need. A membership model will decide who may record and read edits. Manual first passes are unchanged.
 
 ## Rejected
 

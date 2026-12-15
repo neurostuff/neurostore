@@ -34,6 +34,7 @@ def upgrade():
             nullable=False,
         ),
         sa.Column("user_id", sa.Text(), nullable=False),
+        sa.Column("channel", sa.Text(), nullable=True),
         sa.Column("kind", sa.Text(), nullable=False),
         sa.Column("item", postgresql.JSONB(), nullable=False),
         sa.Column("before", postgresql.JSONB(), nullable=True),

@@ -151,7 +151,41 @@ def test_the_website_records_and_the_pushing_agent_reads(
     )
     read = agent_client("user1-id").get(_url(project_id))
     assert read.status_code == 200
-    assert [e["item"] for e in read.json()["results"]] == [STUDY_EDIT["item"]]
+    [edit] = read.json()["results"]
+    assert edit["item"] == STUDY_EDIT["item"]
+    # A person's edit, which the tool may learn from; named by username, not Auth0 id.
+    assert (edit["channel"], edit["username"]) == ("browser", "user1")
+
+
+def test_an_agents_edits_say_so(agent_client, signer, mock_add_users, session):  # noqa: F811
+    """An agent can record decisions too (a reviewer, later); the channel tells a tool
+    that they are not a person's, so it does not learn from them."""
+    agent = agent_client("user1-id")
+    project_id = _project(agent)
+
+    posted = agent.post(_url(project_id), data={"edits": [ANALYSIS_EDIT]})
+
+    assert posted.status_code == 200, posted.json()
+    assert posted.json()["results"][0]["channel"] == "agent-app"
+    assert session.query(DecisionEdit).filter_by(project_id=project_id).one().channel == (
+        "agent-app"
+    )
+
+
+def test_another_users_id_is_never_served_only_their_username(
+    auth_client, mock_add_users, session
+):
+    """An edit someone else made (an admin, say) is served with their username, never their
+    Auth0 id."""
+    project_id = _project(auth_client)
+    auth_client.post(_url(project_id), data={"edits": [STUDY_EDIT]})
+    session.query(DecisionEdit).filter_by(project_id=project_id).update(
+        {"user_id": "user2-id"}
+    )
+    session.commit()
+
+    [edit] = auth_client.get(_url(project_id)).json()["results"]
+    assert (edit["user_id"], edit["username"]) == (None, "user2")
 
 
 def test_a_projects_edits_go_with_it(auth_client, session):
