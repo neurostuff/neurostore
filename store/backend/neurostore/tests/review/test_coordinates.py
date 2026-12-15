@@ -9,7 +9,7 @@ from study_schema import keys
 from study_schema.models.paper_parse import CoordinateParse, ParsedPoint
 
 from neurostore.ingest.study_schema import _check_verdicts
-from neurostore.review.core import coordinates
+from neurostore.review.core import coordinates, record_follow
 from neurostore.review.core.bundle import hidden
 from neurostore.review.core.ops import ReviewState, apply_batch, inverse
 from neurostore.review.errors import ReviewError
@@ -1033,3 +1033,16 @@ def test_the_collapsed_chain_names_the_pipelines_last_revision_as_the_parse_it_w
             {"artifact_kind": "coordinate_parse", "fingerprint": PARSE["parse_id"]},
             read,
         ]
+
+
+def test_the_removed_entities_are_marked_in_the_record_order():
+    """Provenance keys follow the marks' order, so it must not hang on string hashing."""
+    removed = [f"an_{name}" for name in "hgfedcba"]
+    before = {
+        "analyses": [{"local_id": local_id} for local_id in ["an_kept", *removed]],
+        "coordinate_sets": [],
+    }
+    after = {"analyses": [{"local_id": "an_kept"}], "coordinate_sets": []}
+    assert record_follow.marks(before, after) == [
+        (f"entity:{local_id}", "removed") for local_id in removed
+    ]
