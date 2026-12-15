@@ -37,6 +37,21 @@ const boardSaved = (variables: unknown, projectId: string): Partial<ICurationMet
     return Array.isArray(curation?.columns) ? curation : undefined;
 };
 
+/**
+ * The curation board of a project save's response, written into the project's query by hand
+ * (`setQueryData`), as every save does: useUpdateProject's, and the save queue that replaces it
+ * (#2010). A fetch is never manual, so a board read from the server (another tab's save, a tool's
+ * push) is never taken for this person's edit.
+ */
+const boardInResponse = (data: unknown): Partial<ICurationMetadata> | undefined => {
+    const response = data as { data?: unknown } | undefined;
+    const project = (response && typeof response === 'object' && 'data' in response ? response.data : data) as
+        | { provenance?: { curationMetadata?: ICurationMetadata } }
+        | undefined;
+    const curation = project?.provenance?.curationMetadata;
+    return Array.isArray(curation?.columns) ? curation : undefined;
+};
+
 /** Study PMIDs from the studies and studysets this page has already read. */
 const pmidsInCache = (queryClient: QueryClient) => {
     const pmids = new Map<string, string>();
@@ -102,18 +117,32 @@ const DecisionEditRecorder = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [columns, projectId]);
 
-    // The board: each successful save against the board saved before it.
+    // The board: each successful save against the board saved before it, seen as the mutation
+    // that sent it or as its response written into the project's query. A save seen both ways
+    // records once: the second finds nothing new against the first.
     useEffect(() => {
         if (!watchesCuration || !projectId) return;
-        return queryClient.getMutationCache().subscribe((event) => {
-            if (event.type !== 'updated' || event.action.type !== 'success') return;
-            const curation = boardSaved(event.mutation.state.variables, projectId);
+        const projectKey = JSON.stringify(['projects', projectId]);
+        const boardSavedNow = (curation: Partial<ICurationMetadata> | undefined) => {
             if (!curation || saved.current.projectId !== projectId || !saved.current.placements) return;
             const now = placements(curation.columns, exclusionLabels(curation.prismaConfig, curation.exclusionTags));
             const before = saved.current.placements;
             saved.current = { projectId, placements: now };
             record.current(projectId, studyEdits(before, now, decidedBy));
+        };
+        const unsubscribeMutations = queryClient.getMutationCache().subscribe((event) => {
+            if (event.type !== 'updated' || event.action.type !== 'success') return;
+            boardSavedNow(boardSaved(event.mutation.state.variables, projectId));
         });
+        const unsubscribeResponses = queryClient.getQueryCache().subscribe((event) => {
+            if (event.type !== 'updated' || event.action.type !== 'success' || !event.action.manual) return;
+            if (JSON.stringify(event.query.queryKey) !== projectKey) return;
+            boardSavedNow(boardInResponse(event.query.state.data));
+        });
+        return () => {
+            unsubscribeMutations();
+            unsubscribeResponses();
+        };
     }, [watchesCuration, projectId, decidedBy, queryClient]);
 
     // The annotation: each save's notes against the notes before it started.

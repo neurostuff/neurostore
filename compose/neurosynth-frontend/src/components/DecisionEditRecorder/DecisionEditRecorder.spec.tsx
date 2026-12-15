@@ -127,6 +127,29 @@ describe('DecisionEditRecorder', () => {
             expect(recordDecisionEdits).not.toHaveBeenCalled();
         });
 
+        it('records a save sent without a mutation, from its response in the project query (#2010), and never a fetch', async () => {
+            render(ui());
+            const response = (columns: ICurationColumn[]) => ({
+                data: { id: 'project-id', provenance: { curationMetadata: { columns, exclusionTags: [] } } },
+            });
+
+            // A fetch (another tab's save, a tool's push) is not this person's edit.
+            await act(async () => {
+                await queryClient.fetchQuery({ queryKey: ['projects', 'project-id'], queryFn: async () => response(MOVED) });
+            });
+            expect(recordDecisionEdits).not.toHaveBeenCalled();
+
+            // The save queue writes its response by hand, as useUpdateProject's onSuccess does.
+            act(() => {
+                queryClient.setQueryData(['projects', 'project-id'], response(MOVED));
+            });
+            expect(recorded()).toEqual([expect.objectContaining({ item: { stub_id: 's1', pmid: '111' } })]);
+
+            // The same save seen again as its mutation records nothing more.
+            await saveProject(MOVED);
+            expect(recorded()).toHaveLength(1);
+        });
+
         it('sends queued edits when the page is hidden', () => {
             render(ui());
             window.dispatchEvent(new Event('pagehide'));
