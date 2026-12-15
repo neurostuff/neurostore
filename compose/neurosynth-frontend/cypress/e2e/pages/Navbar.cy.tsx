@@ -31,7 +31,7 @@ describe('Navbar', () => {
                 cy.contains('neurosynth compose').should('not.exist');
                 cy.contains('button', 'explore').should('be.disabled');
                 cy.contains('button', 'compose').should('be.enabled');
-                cy.contains('button', 'data stories').should('be.disabled');
+                cy.contains('button', 'data stories').should('not.exist');
                 cy.contains('button', 'team').should('be.disabled');
                 cy.contains('button', 'help').should('be.enabled');
                 cy.contains('button', 'Sign In/Sign Up').should('be.visible');
@@ -82,7 +82,7 @@ describe('Navbar', () => {
                 cy.contains('EXPLORE').click();
                 cy.contains('[role="button"]', 'DECODE').should('have.attr', 'aria-disabled', 'true');
                 cy.contains('[role="button"]', 'LOCATION SEARCH').should('have.attr', 'aria-disabled', 'true');
-                cy.contains('[role="button"]', 'DATA STORIES').should('have.attr', 'aria-disabled', 'true');
+                cy.contains('[role="button"]', 'DATA STORIES').should('not.exist');
                 cy.contains('[role="button"]', 'TEAM').should('have.attr', 'aria-disabled', 'true');
                 cy.contains('COMPOSE').click();
                 cy.contains('[role="button"]', 'MY META-ANALYSES').should('have.attr', 'aria-disabled', 'true');
