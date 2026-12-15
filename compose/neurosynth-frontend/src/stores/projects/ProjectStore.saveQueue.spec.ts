@@ -1,6 +1,18 @@
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { classifyProjectSaveError, ProjectChangedError, ProjectOutOfSyncError } from 'stores/projects/ProjectStore.saveQueue';
-import { useProjectStore } from 'stores/projects/ProjectStore';
+import { hasUnsavedChanges } from 'helpers/BeforeUnload.helpers';
+import { ICurationColumn } from 'pages/Curation/Curation.types';
+import {
+    classifyProjectSaveError,
+    ProjectChangedError,
+    ProjectOutOfSyncError,
+} from 'stores/projects/ProjectStore.saveQueue';
+import {
+    useProjectIsError,
+    useProjectMetadataHasUnsavedchanges,
+    useProjectStore,
+    useUpdateProjectIsLoading,
+} from 'stores/projects/ProjectStore';
 import { disposeAllProjectSaveQueues, peekProjectSaveQueue } from 'stores/projects/ProjectStore.saveQueue';
 
 const { projectsIdGet, projectsIdPut } = vi.hoisted(() => ({
@@ -138,6 +150,213 @@ describe('project save queue', () => {
 
         useProjectStore.getState().clearProjectStore();
         expect(peekProjectSaveQueue('p1')).toBeDefined();
+    });
+});
+
+describe('project save queue: what is sent and to which project', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        disposeAllProjectSaveQueues();
+        projectsIdGet.mockReset().mockResolvedValue({ data: { updated_at: T0 } });
+        projectsIdPut.mockReset().mockResolvedValue({ data: { id: 'p1', updated_at: T1 } });
+        useProjectStore.getState().clearProjectStore();
+        useProjectStore.getState().initProjectStore({ id: 'p1', name: 'start', updated_at: T0 } as never);
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('sends the curation columns in the provenance', async () => {
+        const columns = [{ id: 'col1', name: 'Included', stubStudies: [{ id: 'stub1' }] }] as ICurationColumn[];
+        useProjectStore.getState().updateCurationColumns(columns);
+        await vi.advanceTimersByTimeAsync(2500);
+
+        expect(projectsIdPut).toHaveBeenCalledTimes(1);
+        expect(projectsIdPut.mock.calls[0][2].provenance).toEqual(useProjectStore.getState().provenance);
+        expect(projectsIdPut.mock.calls[0][2].provenance.curationMetadata.columns).toEqual(columns);
+    });
+
+    it('does not save when another project is loaded before the save starts', async () => {
+        useProjectStore.getState().updateProjectName('edit to p1');
+        useProjectStore.getState().clearProjectStore();
+        useProjectStore.getState().initProjectStore({ id: 'p2', name: 'other', updated_at: T0 } as never);
+        await vi.advanceTimersByTimeAsync(2500);
+
+        expect(projectsIdGet).not.toHaveBeenCalled();
+        expect(projectsIdPut).not.toHaveBeenCalled();
+        expect(peekProjectSaveQueue('p1')?.getSnapshot().status).toBe('failed');
+    });
+
+    it('does not save when another project is loaded during the pre-save check', async () => {
+        let resolveGet!: (v: unknown) => void;
+        projectsIdGet.mockReturnValueOnce(new Promise((r) => (resolveGet = r)));
+
+        useProjectStore.getState().updateProjectName('edit to p1');
+        await vi.advanceTimersByTimeAsync(2500);
+        useProjectStore.getState().clearProjectStore();
+        useProjectStore.getState().initProjectStore({ id: 'p2', name: 'other', updated_at: T0 } as never);
+        resolveGet({ data: { updated_at: T0 } });
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(projectsIdPut).not.toHaveBeenCalled();
+        expect(peekProjectSaveQueue('p1')?.getSnapshot().status).toBe('failed');
+    });
+});
+
+describe('project save queue: error messages', () => {
+    const enqueueSnackbar = vi.fn();
+    const logout = vi.fn();
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        disposeAllProjectSaveQueues();
+        projectsIdGet.mockReset().mockResolvedValue({ data: { updated_at: T0 } });
+        projectsIdPut.mockReset();
+        enqueueSnackbar.mockReset();
+        logout.mockReset();
+        useProjectStore.getState().clearProjectStore();
+        useProjectStore.getState().initProjectStore({ id: 'p1', name: 'start', updated_at: T0 } as never);
+        useProjectStore.getState().updateProjectMetadata({ enqueueSnackbar, logout });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('logs the user out 2 s after telling them their session expired', async () => {
+        projectsIdPut.mockRejectedValue(axiosError(401, { code: 'token_expired' }));
+        useProjectStore.getState().updateProjectName('a');
+        await vi.advanceTimersByTimeAsync(2500);
+
+        expect(enqueueSnackbar).toHaveBeenCalledWith('Your login session has expired. We will now log you out.', {
+            variant: 'error',
+        });
+        expect(logout).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(logout).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks the user to log in when the save is unauthorized', async () => {
+        projectsIdPut.mockRejectedValue(axiosError(401));
+        useProjectStore.getState().updateProjectName('a');
+        await vi.advanceTimersByTimeAsync(2500);
+
+        expect(enqueueSnackbar).toHaveBeenCalledWith('You must log in to make changes. Please log in and try again', {
+            variant: 'error',
+        });
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(logout).not.toHaveBeenCalled();
+    });
+
+    it('shows the server message for other failures, not the out-of-sync message', async () => {
+        projectsIdPut.mockRejectedValue(axiosError(422, { message: 'invalid' }));
+        useProjectStore.getState().updateProjectName('a');
+        await vi.advanceTimersByTimeAsync(2500);
+
+        expect(enqueueSnackbar).toHaveBeenCalledTimes(1);
+        expect(enqueueSnackbar).toHaveBeenCalledWith(
+            'There was an error updating the project: invalid. Your changes have not been lost: we will try again on your next edit.',
+            { variant: 'error' }
+        );
+    });
+});
+
+describe('project save queue: tab close warning', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        disposeAllProjectSaveQueues();
+        projectsIdGet.mockReset().mockResolvedValue({ data: { updated_at: T0 } });
+        projectsIdPut.mockReset().mockResolvedValue({ data: { id: 'p1', updated_at: T1 } });
+        useProjectStore.getState().clearProjectStore();
+        useProjectStore.getState().initProjectStore({ id: 'p1', name: 'start', updated_at: T0 } as never);
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('warns while an edit is unsent and stops once it is saved', async () => {
+        expect(hasUnsavedChanges()).toBe(false);
+        useProjectStore.getState().updateProjectName('a');
+        expect(hasUnsavedChanges()).toBe(true);
+
+        await vi.advanceTimersByTimeAsync(2500);
+        expect(hasUnsavedChanges()).toBe(false);
+    });
+
+    it('keeps warning after a save fails', async () => {
+        projectsIdPut.mockRejectedValue(axiosError(422));
+        useProjectStore.getState().updateProjectName('a');
+        await vi.advanceTimersByTimeAsync(2500);
+
+        expect(peekProjectSaveQueue('p1')?.getSnapshot().status).toBe('failed');
+        expect(hasUnsavedChanges()).toBe(true);
+    });
+});
+
+describe('project save status hooks', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        disposeAllProjectSaveQueues();
+        projectsIdGet.mockReset().mockResolvedValue({ data: { updated_at: T0 } });
+        projectsIdPut.mockReset();
+        useProjectStore.getState().clearProjectStore();
+        useProjectStore.getState().initProjectStore({ id: 'p1', name: 'start', updated_at: T0 } as never);
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    const renderStatusHooks = () =>
+        renderHook(() => ({
+            hasUnsavedChanges: useProjectMetadataHasUnsavedchanges(),
+            isSaving: useUpdateProjectIsLoading(),
+            isError: useProjectIsError(),
+        }));
+
+    it('report unsaved, then saving, then saved', async () => {
+        let resolvePut!: (v: unknown) => void;
+        projectsIdPut.mockReturnValueOnce(new Promise((r) => (resolvePut = r)));
+        const { result } = renderStatusHooks();
+        expect(result.current).toEqual({ hasUnsavedChanges: false, isSaving: false, isError: false });
+
+        act(() => useProjectStore.getState().updateProjectName('a'));
+        expect(result.current).toEqual({ hasUnsavedChanges: true, isSaving: false, isError: false });
+
+        await act(() => vi.advanceTimersByTimeAsync(2500));
+        expect(result.current).toEqual({ hasUnsavedChanges: true, isSaving: true, isError: false });
+
+        await act(async () => resolvePut({ data: { id: 'p1', updated_at: T1 } }));
+        expect(result.current).toEqual({ hasUnsavedChanges: false, isSaving: false, isError: false });
+    });
+
+    it('report saving while a failed save waits to retry', async () => {
+        projectsIdPut.mockRejectedValueOnce(axiosError(500));
+        const { result } = renderStatusHooks();
+
+        act(() => useProjectStore.getState().updateProjectName('a'));
+        await act(() => vi.advanceTimersByTimeAsync(2500));
+        expect(result.current).toEqual({ hasUnsavedChanges: true, isSaving: true, isError: false });
+    });
+
+    it('report an error when the save fails', async () => {
+        projectsIdPut.mockRejectedValue(axiosError(422));
+        const { result } = renderStatusHooks();
+
+        act(() => useProjectStore.getState().updateProjectName('a'));
+        await act(() => vi.advanceTimersByTimeAsync(2500));
+        expect(result.current).toEqual({ hasUnsavedChanges: true, isSaving: false, isError: true });
+    });
+
+    it('report an error when the project is out of sync', async () => {
+        projectsIdGet.mockResolvedValue({ data: { updated_at: T1 } });
+        const { result } = renderStatusHooks();
+
+        act(() => useProjectStore.getState().updateProjectName('a'));
+        await act(() => vi.advanceTimersByTimeAsync(2500));
+        expect(result.current.isError).toBe(true);
     });
 });
 

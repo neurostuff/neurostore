@@ -80,6 +80,8 @@ describe('ProjectNavigationGuard', () => {
         await userEvent.click(screen.getByText('leave'));
 
         expect(await screen.findByText('Your changes could not be saved')).toBeTruthy();
+        expect(screen.getByText(/We tried several times but could not save them/)).toBeTruthy();
+        expect(screen.queryByText(/changed somewhere else/)).toBeNull();
         expect(router.state.location.pathname).toBe('/projects/p1/curation');
         expect(peekProjectSaveQueue('p1')?.getSnapshot().pendingCount).toBe(1);
 
@@ -107,7 +109,39 @@ describe('ProjectNavigationGuard', () => {
         await userEvent.click(screen.getByText('leave'));
 
         expect(await screen.findByText(/changed somewhere else/)).toBeTruthy();
+        expect(screen.getByText('Your changes could not be saved')).toBeTruthy();
+        expect(screen.queryByText(/We tried several times/)).toBeNull();
         expect(screen.queryByText('Try again')).toBeNull();
         expect(screen.getByText('Stay on this page')).toBeTruthy();
+    });
+
+    it('shows a saving message, with no buttons, while the save is sent', async () => {
+        let resolvePut!: (v: unknown) => void;
+        projectsIdPut.mockReturnValueOnce(new Promise((r) => (resolvePut = r)));
+        const router = renderGuard();
+        act(() => useProjectStore.getState().updateProjectName('edited'));
+        await userEvent.click(screen.getByText('leave'));
+
+        expect(await screen.findByText('Saving your changes')).toBeTruthy();
+        expect(screen.getByText('Please wait, we will take you there as soon as they are saved.')).toBeTruthy();
+        expect(screen.queryByText('Stay on this page')).toBeNull();
+        expect(screen.queryByText('Try again')).toBeNull();
+        expect(router.state.location.pathname).toBe('/projects/p1/curation');
+
+        await act(async () => resolvePut({ data: { id: 'p1', updated_at: T1 } }));
+        await waitFor(() => expect(router.state.location.pathname).toBe('/projects'));
+    });
+
+    it('says it is trying again while a failed save waits to retry', async () => {
+        projectsIdPut
+            .mockRejectedValueOnce(Object.assign(new Error('x'), { response: { status: 500, data: {} } }))
+            .mockReturnValueOnce(new Promise(() => undefined));
+        renderGuard();
+        act(() => useProjectStore.getState().updateProjectName('edited'));
+        await userEvent.click(screen.getByText('leave'));
+
+        expect(await screen.findByText('There was a problem saving. Trying again…')).toBeTruthy();
+        expect(screen.getByText('Saving your changes')).toBeTruthy();
+        expect(screen.queryByText('Stay on this page')).toBeNull();
     });
 });
