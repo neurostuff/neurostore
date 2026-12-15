@@ -119,6 +119,8 @@ def wait_until_up(seconds=90, settle=0):
             if requests.get(f"{BASE_URL}/admin/login", timeout=3).status_code == 200:
                 return
         except requests.RequestException:
+            # Not listening yet, or mid-restart after a settings change: retry
+            # until the deadline.
             pass
         time.sleep(1)
     raise SystemExit(f"listmonk did not come up at {BASE_URL}")
