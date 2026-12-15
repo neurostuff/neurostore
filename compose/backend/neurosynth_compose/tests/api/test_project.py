@@ -461,11 +461,18 @@ def test_a_clone_of_a_tool_managed_project_is_neither_locked_nor_kept(
         .first()
     )
     origin = {"schema": 2, "source": "synthesizer"}
-    source_project.provenance = dict(
-        source_project.provenance or {},
-        origin=origin,
-        managed={"by": "synthesizer", "parts": ["curation"], "keeps": "edits"},
-    )
+    added = {
+        "origin": origin,
+        "managed": {"by": "synthesizer", "parts": ["curation"], "keeps": "edits"},
+    }
+    try:  # with curation in tables (#1977), a project's provenance is assembled by its store
+        from neurosynth_compose.curation import store as curation_store
+    except ImportError:
+        source_project.provenance = dict(source_project.provenance or {}, **added)
+    else:
+        curation_store.save(
+            source_project, dict(curation_store.document(source_project) or {}, **added)
+        )
     session.commit()
 
     response = auth_client.post(
@@ -474,15 +481,11 @@ def test_a_clone_of_a_tool_managed_project_is_neither_locked_nor_kept(
     )
 
     assert response.status_code == 200
-    cloned = (
-        session.execute(select(Project).where(Project.id == response.json["id"]))
-        .scalars()
-        .one()
-    )
-    assert "managed" not in cloned.provenance
-    assert cloned.provenance["origin"] == origin
-    session.refresh(source_project)
-    assert source_project.provenance["managed"]["keeps"] == "edits"
+    cloned = auth_client.get(f"/api/projects/{response.json['id']}").json["provenance"]
+    assert "managed" not in cloned
+    assert cloned["origin"] == origin
+    source = auth_client.get(f"/api/projects/{source_project.id}").json["provenance"]
+    assert source["managed"]["keeps"] == "edits"
 
 
 def test_update_project_public_without_meta_cascade(
