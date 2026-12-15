@@ -348,6 +348,21 @@ def _filter_project_list_provenance(raw_provenance_json):
             )
         filtered["metaAnalysisMetadata"] = filtered_meta_analysis_metadata
 
+    # A project a tool pushed: the card's chip shows the tool's own account of
+    # the push, and a project pushed with its review opens on its Review tab.
+    # Only a marker of the review document comes along; it can be 100 KB.
+    origin = provenance.get("origin")
+    if isinstance(origin, dict):
+        filtered["origin"] = {
+            key: origin[key]
+            for key in ("schema", "source", "agent", "pushed_at", "judges")
+            if key in origin
+        }
+
+    review = provenance.get("synthesizerReview")
+    if isinstance(review, dict):
+        filtered["synthesizerReview"] = {"schema": review.get("schema")}
+
     return filtered
 
 

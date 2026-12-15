@@ -116,6 +116,8 @@ def test_get_all_projects_filters_provenance_for_project_cards(
         "curationMetadata",
         "extractionMetadata",
         "metaAnalysisMetadata",
+        "origin",
+        "synthesizerReview",
     }
 
     for project in response.json["results"]:
@@ -141,6 +143,48 @@ def test_get_all_projects_filters_provenance_for_project_cards(
 
         meta_analysis_metadata = provenance.get("metaAnalysisMetadata") or {}
         assert set(meta_analysis_metadata).issubset({"canEditMetaAnalyses"})
+
+
+def test_a_pushed_projects_card_carries_its_origin_and_a_review_marker(
+    session, app, auth_client, user_data
+):
+    """The card's chip reads origin, and a project pushed with its review opens
+    on the Review tab: the list keeps both, but not the review document."""
+    card_origin = {
+        "schema": 2,
+        "source": "synthesizer",
+        "agent": "claude-code",
+        "pushed_at": "2026-12-15T12:00:00+00:00",
+        "judges": {"harness": "claude-code", "model": "claude-sonnet-5-5"},
+    }
+    origin = {
+        **card_origin,
+        "protocol": {"version": 2, "versions": [{"version": 1}, {"version": 2}]},
+        "counts": {"records": 120, "included": 15},
+    }
+    review = {"schema": 1, "stages": [{"stage": "abstract", "studies": ["x"] * 50}]}
+    created = auth_client.post(
+        "/api/projects",
+        data={
+            "name": "a pushed review's project",
+            "provenance": {
+                "origin": origin,
+                "synthesizerReview": review,
+                "metaAnalysisMetadata": {"canEditMetaAnalyses": True},
+            },
+        },
+    )
+    assert created.status_code == 200
+
+    listed = auth_client.get("/api/projects?name=a pushed review's project")
+    assert listed.status_code == 200
+    card = next(p for p in listed.json["results"] if p["id"] == created.json["id"])
+    assert card["provenance"]["origin"] == card_origin
+    assert card["provenance"]["synthesizerReview"] == {"schema": 1}
+
+    detail = auth_client.get(f"/api/projects/{created.json['id']}")
+    assert detail.json["provenance"]["origin"] == origin
+    assert detail.json["provenance"]["synthesizerReview"] == review
 
 
 def test_get_all_projects_can_exclude_provenance(session, app, auth_client, user_data):
