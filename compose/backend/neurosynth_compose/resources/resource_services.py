@@ -468,6 +468,12 @@ def parse_upload_files(
     return records, stat_map_fnames, cluster_table_fnames, diagnostic_table_fnames
 
 
+def _ensure_reference(session, model, neurostore_id):
+    if neurostore_id and session.get(model, neurostore_id) is None:
+        session.add(model(id=neurostore_id))
+        session.flush()
+
+
 def ensure_canonical_studyset(
     session, snapshot, user_id=None, neurostore_id=None, version=None
 ):
@@ -485,9 +491,7 @@ def ensure_canonical_studyset(
         select(SnapshotStudyset).where(SnapshotStudyset.md5 == ss_md5)
     ).scalar_one_or_none()
 
-    if neurostore_id and session.get(NeurostoreStudyset, neurostore_id) is None:
-        session.add(NeurostoreStudyset(id=neurostore_id))
-        session.flush()
+    _ensure_reference(session, NeurostoreStudyset, neurostore_id)
 
     if canonical is None:
         stmt = (
@@ -510,6 +514,14 @@ def ensure_canonical_studyset(
             select(SnapshotStudyset).where(SnapshotStudyset.md5 == ss_md5)
         ).scalar_one()
 
+    return link_snapshot_studyset(
+        session, canonical, neurostore_id=neurostore_id, version=version
+    )
+
+
+def link_snapshot_studyset(session, canonical, *, neurostore_id=None, version=None):
+    """Fill the unset Neurostore reference and version of a stored Studyset."""
+    _ensure_reference(session, NeurostoreStudyset, neurostore_id)
     changed = False
     if neurostore_id and getattr(canonical, "neurostore_id", None) is None:
         canonical.neurostore_id = neurostore_id
@@ -541,9 +553,7 @@ def ensure_canonical_annotation(
         select(SnapshotAnnotation).where(SnapshotAnnotation.md5 == ann_md5)
     ).scalar_one_or_none()
 
-    if neurostore_id and session.get(NeurostoreAnnotation, neurostore_id) is None:
-        session.add(NeurostoreAnnotation(id=neurostore_id))
-        session.flush()
+    _ensure_reference(session, NeurostoreAnnotation, neurostore_id)
 
     if canonical is None:
         stmt = (
@@ -566,6 +576,19 @@ def ensure_canonical_annotation(
             select(SnapshotAnnotation).where(SnapshotAnnotation.md5 == ann_md5)
         ).scalar_one()
 
+    return link_snapshot_annotation(
+        session,
+        canonical,
+        neurostore_id=neurostore_id,
+        snapshot_studyset_id=snapshot_studyset_id,
+    )
+
+
+def link_snapshot_annotation(
+    session, canonical, *, neurostore_id=None, snapshot_studyset_id=None
+):
+    """Fill the unset Neurostore reference and studyset of a stored Annotation."""
+    _ensure_reference(session, NeurostoreAnnotation, neurostore_id)
     changed = False
     if neurostore_id and getattr(canonical, "neurostore_id", None) is None:
         canonical.neurostore_id = neurostore_id

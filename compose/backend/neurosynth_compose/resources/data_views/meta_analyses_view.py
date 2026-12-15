@@ -49,6 +49,8 @@ from neurosynth_compose.resources.data_views.tags_view import (
 from neurosynth_compose.resources.resource_services import (
     ensure_canonical_annotation,
     ensure_canonical_studyset,
+    link_snapshot_annotation,
+    link_snapshot_studyset,
     parse_upload_files,
     select_cluster_table_for_specification,
 )
@@ -674,17 +676,11 @@ class MetaAnalysisResultsView(ObjectView, ListView):
                 # canonical row rather than creating a new one.
                 if ss_id_input is not None:
                     canonical_ss = db.session.get(SnapshotStudyset, ss_id_input)
-                    if (
-                        canonical_ss is not None
-                        and getattr(canonical_ss, "neurostore_id", None) is None
-                        and meta_neurostore_studyset_id is not None
-                    ):
-                        canonical_ss = ensure_canonical_studyset(
+                    if canonical_ss is not None:
+                        link_snapshot_studyset(
                             db.session,
-                            canonical_ss.snapshot,
-                            user_id=meta.user_id,
+                            canonical_ss,
                             neurostore_id=meta_neurostore_studyset_id,
-                            version=getattr(canonical_ss, "version", None),
                         )
 
                 # Unwrap possible Pluck-wrapped payloads produced by
@@ -707,20 +703,10 @@ class MetaAnalysisResultsView(ObjectView, ListView):
 
                 if ann_id_input is not None:
                     canonical_ann = db.session.get(SnapshotAnnotation, ann_id_input)
-                    if canonical_ann is not None and (
-                        (
-                            getattr(canonical_ann, "neurostore_id", None) is None
-                            and meta_neurostore_annotation_id is not None
-                        )
-                        or (
-                            getattr(canonical_ann, "snapshot_studyset_id", None) is None
-                            and canonical_ss is not None
-                        )
-                    ):
-                        canonical_ann = ensure_canonical_annotation(
+                    if canonical_ann is not None:
+                        link_snapshot_annotation(
                             db.session,
-                            canonical_ann.snapshot,
-                            user_id=meta.user_id,
+                            canonical_ann,
                             neurostore_id=meta_neurostore_annotation_id,
                             snapshot_studyset_id=(
                                 canonical_ss.id if canonical_ss is not None else None
@@ -989,17 +975,11 @@ class MetaAnalysisResultsView(ObjectView, ListView):
             if ss_id_input is not None:
                 canonical_ss = db.session.get(SnapshotStudyset, ss_id_input)
                 if canonical_ss is not None:
-                    if (
-                        getattr(canonical_ss, "neurostore_id", None) is None
-                        and meta_neurostore_studyset_id is not None
-                    ):
-                        canonical_ss = ensure_canonical_studyset(
-                            db.session,
-                            canonical_ss.snapshot,
-                            user_id=meta.user_id,
-                            neurostore_id=meta_neurostore_studyset_id,
-                            version=getattr(canonical_ss, "version", None),
-                        )
+                    link_snapshot_studyset(
+                        db.session,
+                        canonical_ss,
+                        neurostore_id=meta_neurostore_studyset_id,
+                    )
                     result.studyset_snapshot_id = canonical_ss.id
 
             # JSON-payload path: create/deduplicate a new snapshot.
@@ -1022,22 +1002,14 @@ class MetaAnalysisResultsView(ObjectView, ListView):
             if ann_id_input is not None:
                 canonical_ann = db.session.get(SnapshotAnnotation, ann_id_input)
                 if canonical_ann is not None:
-                    if (
-                        getattr(canonical_ann, "neurostore_id", None) is None
-                        and meta_neurostore_annotation_id is not None
-                    ) or (
-                        getattr(canonical_ann, "snapshot_studyset_id", None) is None
-                        and canonical_ss is not None
-                    ):
-                        canonical_ann = ensure_canonical_annotation(
-                            db.session,
-                            canonical_ann.snapshot,
-                            user_id=meta.user_id,
-                            neurostore_id=meta_neurostore_annotation_id,
-                            snapshot_studyset_id=(
-                                canonical_ss.id if canonical_ss is not None else None
-                            ),
-                        )
+                    link_snapshot_annotation(
+                        db.session,
+                        canonical_ann,
+                        neurostore_id=meta_neurostore_annotation_id,
+                        snapshot_studyset_id=(
+                            canonical_ss.id if canonical_ss is not None else None
+                        ),
+                    )
                     result.annotation_snapshot_id = canonical_ann.id
 
             if ann_payload is not None and canonical_ann is None:
