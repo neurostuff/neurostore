@@ -35,21 +35,13 @@ describe('NavToolbar Component', () => {
         signIn(false);
     });
 
-    it('lays out explore, compose, data stories, team, help and sign in from left to right', () => {
+    it('lays out explore, compose, team, help and sign in from left to right', () => {
         render(<NavToolbar onLogin={mockLogin} onLogout={mockLogout} />);
 
         const labels = screen
             .getAllByRole('button')
             .map((button) => button.getAttribute('aria-label') || button.textContent);
-        expect(labels).toEqual([
-            'explore',
-            'Open explore menu',
-            'compose',
-            'data stories',
-            'team',
-            'help',
-            'Sign In/Sign Up',
-        ]);
+        expect(labels).toEqual(['explore', 'Open explore menu', 'compose', 'team', 'help', 'Sign In/Sign Up']);
     });
 
     it('shows the avatar instead of sign in when signed in', () => {
@@ -105,12 +97,6 @@ describe('NavToolbar Component', () => {
 
         expect(mockLogin).toHaveBeenCalled();
         expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    });
-
-    it('dims data stories until it exists', async () => {
-        render(<NavToolbar onLogin={mockLogin} onLogout={mockLogout} />);
-
-        await expectComingSoonTooltip('data stories');
     });
 
     it('dims team until it exists', async () => {

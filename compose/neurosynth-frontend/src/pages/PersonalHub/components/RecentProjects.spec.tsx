@@ -21,6 +21,7 @@ vi.mock('components/Buttons/CreateProjectButton', () => ({
 }));
 
 const ACTIVE_STEPS: Record<string, number> = { p1: 1, p2: 3, p3: -1, p4: 0 };
+const META_ANALYSES: Record<string, { id: string }[]> = { p2: [{ id: 'm1' }, { id: 'm2' }] };
 
 const project = (id: string, name: string, updatedAt: string, canEditMetaAnalyses = false) =>
     ({
@@ -51,9 +52,10 @@ describe('RecentProjects', () => {
         returnProjects(PROJECTS);
         vi.mocked(useProjectActiveStep).mockImplementation(
             (p) =>
-                ({ activeStep: ACTIVE_STEPS[(p as INeurosynthProjectReturn).id || ''] }) as ReturnType<
-                    typeof useProjectActiveStep
-                >
+                ({
+                    activeStep: ACTIVE_STEPS[(p as INeurosynthProjectReturn).id || ''],
+                    metaAnalyses: META_ANALYSES[(p as INeurosynthProjectReturn).id || ''] || [],
+                }) as unknown as ReturnType<typeof useProjectActiveStep>
         );
     });
 
@@ -108,7 +110,14 @@ describe('RecentProjects', () => {
         const card = screen.getByRole('button', { name: /amygdala and fear/i });
         expect(card).toHaveTextContent('Curation, done');
         expect(card).toHaveTextContent('Extraction, done');
-        expect(card).toHaveTextContent('Meta Analyses, done');
+        expect(card).toHaveTextContent('Meta Analyses (2), done');
+    });
+
+    it("counts a project's meta-analyses on its card, in place of a row of their own", () => {
+        render(<RecentProjects />);
+
+        expect(screen.getByRole('button', { name: /amygdala and fear/i })).toHaveTextContent('Meta Analyses (2)');
+        expect(screen.getByRole('button', { name: /working memory review/i })).not.toHaveTextContent('(');
     });
 
     it('marks no step current before curation starts', () => {

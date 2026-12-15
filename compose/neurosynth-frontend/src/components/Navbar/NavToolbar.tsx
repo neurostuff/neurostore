@@ -66,7 +66,6 @@ const NavToolbar = (props: INav) => {
                         </Button>
                     )}
 
-                    <ComingSoonButton label="data stories" />
                     <ComingSoonButton label="team" />
 
                     <NavToolbarPopupSubMenu

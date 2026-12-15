@@ -1,7 +1,6 @@
 import {
     AutoAwesome as AutoAwesomeIcon,
     BuildCircle as BuildCircleIcon,
-    CollectionsBookmark as CollectionsBookmarkIcon,
     Search as SearchIcon,
 } from '@mui/icons-material';
 import { HubDestination, HubSection } from 'components/Hub/Hub.types';
@@ -37,22 +36,13 @@ const COMPOSE_WITH_AGENT_DESTINATION: HubDestination = {
     status: 'coming-soon',
 };
 
-const DATA_STORIES_DESTINATION: HubDestination = {
-    id: 'data-stories',
-    label: 'Data stories',
-    description: 'Browse data stories',
-    Icon: CollectionsBookmarkIcon,
-    tint: '#d0b8ff',
-    status: 'coming-soon',
-};
-
 export const HUB_SECTIONS: HubSection[] = [
-    { id: 'explore', title: 'Explore meta-analyses', tint: '#8ed6ff', destinations: [EXPLORE_DESTINATION] },
+    // Broader than its one destination: decoding and location search will join it.
+    { id: 'explore', title: 'Explore the literature', tint: '#8ed6ff', destinations: [EXPLORE_DESTINATION] },
     {
         id: 'create',
         title: 'Create a meta-analysis',
         tint: '#ffc27a',
         destinations: [COMPOSE_MANUAL_DESTINATION, COMPOSE_WITH_AGENT_DESTINATION],
     },
-    { id: 'data-stories', title: 'Data stories', tint: '#d0b8ff', destinations: [DATA_STORIES_DESTINATION] },
 ];

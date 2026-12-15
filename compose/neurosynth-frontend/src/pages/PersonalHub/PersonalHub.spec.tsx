@@ -27,9 +27,6 @@ vi.mock('hooks/studies/useGetDebouncedBaseStudiesFlat', () => ({
 vi.mock('./components/RecentProjects', () => ({
     default: () => <div data-testid="recent-projects" />,
 }));
-vi.mock('./components/RecentMetaAnalyses', () => ({
-    default: () => <div data-testid="recent-meta-analyses" />,
-}));
 
 describe('PersonalHub', () => {
     beforeEach(() => {
@@ -38,16 +35,13 @@ describe('PersonalHub', () => {
         vi.mocked(useAuth0).mockReturnValue({ ...vi.mocked(useAuth0)(), isAuthenticated: true });
     });
 
-    it('puts the recent projects, then the meta-analyses, above the destinations', () => {
+    it('puts the recent projects, which carry their meta-analyses, above the destinations', () => {
         render(<PersonalHub />);
 
         const recentProjects = screen.getByTestId('recent-projects');
-        const recentMetaAnalyses = screen.getByTestId('recent-meta-analyses');
         const compose = screen.getByRole('button', { name: /compose it yourself/i });
-        expect(
-            recentProjects.compareDocumentPosition(recentMetaAnalyses) & Node.DOCUMENT_POSITION_FOLLOWING
-        ).toBeTruthy();
-        expect(recentMetaAnalyses.compareDocumentPosition(compose) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(recentProjects.compareDocumentPosition(compose) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.queryByRole('heading', { name: /your meta-analyses/i })).not.toBeInTheDocument();
     });
 
     it('neither fetches nor shows the study and coordinate counts', () => {
@@ -62,7 +56,7 @@ describe('PersonalHub', () => {
     it('offers composing as the only live destination and takes the user to their projects', async () => {
         render(<PersonalHub />);
 
-        ['Explore meta-analyses', 'Data stories', 'Build one with Synthesizer'].forEach((label) => {
+        ['Explore meta-analyses', 'Build one with Synthesizer'].forEach((label) => {
             const destination = screen.getByRole('button', { name: new RegExp(label, 'i') });
             expect(destination).toBeDisabled();
             expect(destination).toHaveTextContent(/coming soon/i);
