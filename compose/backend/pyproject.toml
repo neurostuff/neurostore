@@ -14,7 +14,7 @@ dependencies = [
     "auth0-python>=5.3,<7.0",
     "alembic~=1.18",
     "celery~=5.0",
-    "connexion[swagger-ui,uvicorn]==3.3.0",
+    "connexion[swagger-ui,uvicorn]==3.4.0",
     "gunicorn>=25,<28",
     "httpx2~=2.7",
     "uvicorn-worker~=0.4",
