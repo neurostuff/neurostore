@@ -4,7 +4,7 @@ import { SYNTHESIZER_TINT } from 'components/Hub/Hub.consts';
 
 /**
  * The agents and tools Compose knows by name. NeuroStore and Compose record what a client
- * declares in its Neurostore-Agent and Neurostore-Tool headers (ADR 0024); a name missing here
+ * declares in its Neurostore-Agent and Neurostore-Tool headers (ADR 0025); a name missing here
  * is still shown, as the client sent it, with the generic icon.
  *
  * Only our own tools get an icon and a tint. Agents are labels only, without their makers' logos.

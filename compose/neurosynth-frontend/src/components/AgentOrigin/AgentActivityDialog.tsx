@@ -2,7 +2,7 @@ import { Dialog, DialogContent, DialogTitle, List, ListItem, ListItemText, Typog
 import { agentLabel, toolOf } from 'components/AgentOrigin/agentRegistry';
 import { useProjectAgentPushes } from 'hooks/agentActivity/useAgentActivity';
 
-/** The owner's agent pushes to a project, newest first (from GET /agent-activity, ADR 0024). */
+/** The owner's agent pushes to a project, newest first (from GET /agent-activity, ADR 0025). */
 const AgentActivityDialog = ({
     projectId,
     open,
