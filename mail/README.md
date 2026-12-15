@@ -122,9 +122,18 @@ gets "Hi,".
 
 ## Before real sends
 
-- [ ] Sending domain `mail.neurosynth.org`: delegate it (one NS record from
-      whoever controls neurosynth.org) to a zone we control, then add the
-      SES DKIM, SPF (custom MAIL FROM) and DMARC records.
+- [ ] Sending domain `news.neurosynth.org`. neurosynth.org's DNS is hosted at
+      DreamHost, and `mail.neurosynth.org` is already DreamHost's mail host for
+      the domain, so leave that name alone. Whoever has the DreamHost account
+      adds six records: SES's three DKIM CNAMEs, an MX and an SPF TXT for a
+      custom MAIL FROM such as `bounce.news.neurosynth.org`, and a DMARC TXT at
+      `_dmarc.news.neurosynth.org` (start with `p=none`). Alternatively, if
+      DreamHost allows NS records, delegate `news.neurosynth.org` to a Route 53
+      zone and add them there. Until then, test the same setup on a subdomain
+      of `neurostore.xyz` (Namecheap), but don't send the real newsletter from
+      `.xyz`.
+- [ ] Replies: `news.neurosynth.org` receives no mail, so set a `Reply-To` to a
+      real inbox (the SMTP entry's custom headers, or per campaign).
 - [ ] Amazon SES: verify the domain, request production access, and set up an
       SNS topic for bounces and complaints pointed at `/webhooks/service/ses`
       (listmonk Settings → Bounces, with the topic ARN allowed).

@@ -73,9 +73,10 @@ def campaign_payload(lm: Listmonk, path: Path, meta, body):
         "messenger": "email",
         "tags": meta.get("tags") or ["newsletter"],
         "attribs": {"preheader": meta.get("preheader", "")},
+        # Set it every time: a draft keeps its sender otherwise, even after the
+        # default in Settings changes.
+        "from_email": meta.get("from_email") or lm.get("/api/settings")["app.from_email"],
     }
-    if meta.get("from_email"):
-        payload["from_email"] = meta["from_email"]
     return payload
 
 

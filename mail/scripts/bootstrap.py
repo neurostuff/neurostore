@@ -30,7 +30,7 @@ from lm import (
     wait_until_up,
 )
 
-FROM_EMAIL = os.environ.get("FROM_EMAIL", "Neurosynth <news@mail.neurosynth.org>")
+FROM_EMAIL = os.environ.get("FROM_EMAIL", "Neurosynth <hello@news.neurosynth.org>")
 SMTP_HOST = os.environ.get("SMTP_HOST", "mailpit")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "1025"))
 ROOT_URL = os.environ.get("LISTMONK_PUBLIC_URL", BASE_URL)
