@@ -20,12 +20,14 @@ import {
     setGivenStudyStatusesAsCompleteHelper,
     updateExclusionTagHelper,
     updateStubFieldHelper,
+    withDefaultProvenance,
 } from 'stores/projects/ProjectStore.helpers';
 import { useEffect, useSyncExternalStore } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import API from 'api/api.config';
 import { create } from 'zustand';
+import { ProjectReturnTypeEnum } from 'neurosynth-compose-typescript-sdk';
 import { TProjectStore } from 'stores/projects/ProjectStore.types';
 import { autosave } from 'stores/middleware/autosave';
 import {
@@ -183,6 +185,14 @@ export const useProjectStore = create<TProjectStore>()(
             set((state) => ({
                 ...state,
                 ...project,
+                ...('provenance' in project
+                    ? {
+                          provenance: withDefaultProvenance(
+                              project.provenance,
+                              project.type === ProjectReturnTypeEnum.Ibma ? EAnalysisType.IBMA : EAnalysisType.CBMA
+                          ),
+                      }
+                    : {}),
             }));
         },
         updateProjectMetadata: (metadataUpdate) => {

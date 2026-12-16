@@ -433,6 +433,64 @@ export const getNextUntitledProjectName = (analysisType: EAnalysisType, existing
     return max === 0 ? `Untitled ${analysisType}` : `Untitled ${analysisType} ${max + 1}`;
 };
 
+/** The provenance of a project that has not been curated yet. */
+export const defaultProvenance = (analysisType: EAnalysisType = EAnalysisType.CBMA): IProvenance => ({
+    type: analysisType,
+    curationMetadata: {
+        columns: [],
+        prismaConfig: {
+            isPrisma: false,
+            identification: {
+                exclusionTags: [],
+            },
+            screening: {
+                exclusionTags: [],
+            },
+            eligibility: {
+                exclusionTags: [],
+            },
+        },
+        infoTags: [],
+        exclusionTags: [],
+        identificationSources: [],
+        imports: [],
+    },
+    extractionMetadata: {
+        studysetId: undefined,
+        annotationId: undefined,
+        studyStatusList: [],
+    },
+    metaAnalysisMetadata: {
+        canEditMetaAnalyses: false,
+    },
+});
+
+/**
+ * The provenance with a default for each part it lacks. A project created through the API can
+ * have a null or partial provenance, and the project store reads every part without checking.
+ */
+export const withDefaultProvenance = (
+    provenance: Partial<IProvenance> | null | undefined,
+    analysisType?: EAnalysisType
+): IProvenance => {
+    const defaults = defaultProvenance(analysisType);
+    if (!provenance) return defaults;
+    return {
+        ...defaults,
+        ...provenance,
+        curationMetadata: {
+            ...defaults.curationMetadata,
+            ...provenance.curationMetadata,
+            prismaConfig: {
+                ...defaults.curationMetadata.prismaConfig,
+                ...provenance.curationMetadata?.prismaConfig,
+            },
+        },
+        extractionMetadata: { ...defaults.extractionMetadata, ...provenance.extractionMetadata },
+        metaAnalysisMetadata: { ...defaults.metaAnalysisMetadata, ...provenance.metaAnalysisMetadata },
+    };
+};
+
 export const generateNewProjectData = (
     analysisType: EAnalysisType,
     name?: string,
@@ -442,36 +500,7 @@ export const generateNewProjectData = (
         name: name || '',
         type: analysisType === EAnalysisType.IBMA ? ProjectReturnTypeEnum.Ibma : ProjectReturnTypeEnum.Cbma,
         description: description || '',
-        provenance: {
-            type: analysisType,
-            curationMetadata: {
-                columns: [],
-                prismaConfig: {
-                    isPrisma: false,
-                    identification: {
-                        exclusionTags: [],
-                    },
-                    screening: {
-                        exclusionTags: [],
-                    },
-                    eligibility: {
-                        exclusionTags: [],
-                    },
-                },
-                infoTags: [],
-                exclusionTags: [],
-                identificationSources: [],
-                imports: [],
-            },
-            extractionMetadata: {
-                studysetId: undefined,
-                annotationId: undefined,
-                studyStatusList: [],
-            },
-            metaAnalysisMetadata: {
-                canEditMetaAnalyses: false,
-            },
-        },
+        provenance: defaultProvenance(analysisType),
     };
 };
 

@@ -22,6 +22,7 @@ import {
     setGivenStudyStatusesAsCompleteHelper,
     updateExclusionTagHelper,
     updateStubFieldHelper,
+    withDefaultProvenance,
 } from 'stores/projects/ProjectStore.helpers';
 import {
     defaultExclusionTags,
@@ -674,5 +675,50 @@ describe('generateNewProjectData', () => {
         expect(project.provenance?.type).toBe(IBMA);
         expect(project.name).toBe('');
         expect(project.description).toBe('');
+    });
+});
+
+describe('withDefaultProvenance', () => {
+    const newProjectProvenance = (type: EAnalysisType) => generateNewProjectData(type).provenance;
+
+    it('gives a new project\'s provenance in place of null', () => {
+        expect(withDefaultProvenance(null)).toEqual(newProjectProvenance(CBMA));
+        expect(withDefaultProvenance(undefined, IBMA)).toEqual(newProjectProvenance(IBMA));
+    });
+
+    it('fills the parts a partial provenance lacks and keeps the parts it has', () => {
+        const provenance = withDefaultProvenance({
+            extractionMetadata: { studysetId: 'ss1', annotationId: 'an1' },
+        } as unknown as Partial<IProvenance>);
+
+        expect(provenance.extractionMetadata).toEqual({
+            studysetId: 'ss1',
+            annotationId: 'an1',
+            studyStatusList: [],
+        });
+        expect(provenance.curationMetadata).toEqual(newProjectProvenance(CBMA).curationMetadata);
+        expect(provenance.metaAnalysisMetadata).toEqual({ canEditMetaAnalyses: false });
+    });
+
+    it('fills a curation metadata that lacks its PRISMA phases', () => {
+        const columns = [makeColumn('col1', [makeStub('s1')])];
+        const provenance = withDefaultProvenance({
+            curationMetadata: { columns, prismaConfig: { isPrisma: true } },
+        } as unknown as Partial<IProvenance>);
+
+        expect(provenance.curationMetadata.columns).toBe(columns);
+        expect(provenance.curationMetadata.prismaConfig).toEqual({
+            isPrisma: true,
+            identification: { exclusionTags: [] },
+            screening: { exclusionTags: [] },
+            eligibility: { exclusionTags: [] },
+        });
+        expect(provenance.curationMetadata.infoTags).toEqual([]);
+    });
+
+    it('returns a complete provenance unchanged', () => {
+        const complete = newProjectProvenance(CBMA);
+        complete.metaAnalysisMetadata.canEditMetaAnalyses = true;
+        expect(withDefaultProvenance(complete)).toEqual(complete);
     });
 });
