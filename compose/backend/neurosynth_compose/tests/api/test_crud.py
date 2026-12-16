@@ -74,6 +74,8 @@ def test_create(session, auth_client, user_data, db, app, endpoint, model, schem
             payload.pop("meta_analyses", None)
             payload.pop("snapshot_studyset", None)
             payload.pop("snapshot_annotation", None)
+            # A new project stores its provenance, which stamps updated_at.
+            payload.pop("updated_at", None)
 
         resp = auth_client.post(f"/api/{endpoint}", data=payload)
 
