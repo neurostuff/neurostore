@@ -608,13 +608,13 @@ export const useProjectStore = create<TProjectStore>()(
 
 // project metadata retrieval hooks
 const IDLE_SNAPSHOT: SaveQueueSnapshot = { status: 'idle', pendingCount: 0, error: undefined };
-const NO_UNSUBSCRIBE = () => undefined;
-const noSubscribe = () => NO_UNSUBSCRIBE;
+const noopUnsubscribe = () => undefined;
+const noopSubscribe = () => noopUnsubscribe;
 
 export const useProjectSaveQueueSnapshot = (): SaveQueueSnapshot => {
     const projectId = useProjectStore((state) => state.id);
     const queue = peekProjectSaveQueue(projectId);
-    return useSyncExternalStore(queue ? queue.subscribe : noSubscribe, queue ? queue.getSnapshot : () => IDLE_SNAPSHOT);
+    return useSyncExternalStore(queue ? queue.subscribe : noopSubscribe, queue ? queue.getSnapshot : () => IDLE_SNAPSHOT);
 };
 
 export const useProjectMetadataHasUnsavedchanges = () => useProjectSaveQueueSnapshot().status !== 'idle';
