@@ -15,6 +15,7 @@ import {
     getExclusionsHelper,
     handleDragEndHelper,
     initCurationHelper,
+    normalizeProvenance,
     promoteAllUncategorizedHelper,
     promoteStubHelper,
     removeTagFromStubHelper,
@@ -296,9 +297,17 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
         initProjectStore: async (project: INeurosynthProjectReturn | undefined) => {
             if (!project) return;
 
+            if (!project.provenance) {
+                Sentry.captureMessage('Project loaded with missing provenance', {
+                    level: 'warning',
+                    extra: { projectId: project.id, provenance: project.provenance },
+                });
+            }
+
             set((state) => ({
                 ...state,
                 ...project,
+                provenance: normalizeProvenance(project.provenance),
             }));
         },
         updateProjectMetadata: (metadataUpdate) => {
