@@ -6,8 +6,6 @@ import { setUnloadHandler, unsetUnloadHandler } from 'helpers/BeforeUnload.helpe
 import { INeurosynthProject } from 'hooks/projects/Project.types';
 import { TProjectStore } from 'stores/projects/ProjectStore.types';
 
-// The queue has one kind of op: "save the current project document". It is built from the store when it is sent,
-// so a save always carries the latest edits, and any number of queued ops collapse into one.
 export type TProjectSaveOp = 'save';
 
 export type TProjectStoreAccess = {
@@ -34,10 +32,10 @@ export const classifyProjectSaveError = (error: unknown): SaveQueueErrorClass =>
     if (error instanceof ProjectChangedError) return 'fail';
 
     const status = (error as { response?: { status?: number } })?.response?.status;
-    if (status === undefined) return 'retry'; // network error or timeout: no response
+    if (status === undefined) return 'retry';
     if (status === 409) return 'conflict';
     if (status === 408 || status === 429 || status >= 500) return 'retry';
-    return 'fail'; // 400, 401, 403, 404, 422 ...: sending the same document again will not help
+    return 'fail';
 };
 
 const sameInstant = (a: string, b: string) => new Date(a).getTime() === new Date(b).getTime();
@@ -45,14 +43,12 @@ const sameInstant = (a: string, b: string) => new Date(a).getTime() === new Date
 const sendProjectSave = async (projectId: string, { get, set }: TProjectStoreAccess) => {
     if (get().id !== projectId) throw new ProjectChangedError();
 
-    // Is the server copy the one we last saw? include_provenance=false keeps this request small.
     const { data: server } = await API.NeurosynthServices.ProjectsService.projectsIdGet(projectId, undefined, false);
     const heldUpdatedAt = get().updated_at;
     if (server.updated_at && heldUpdatedAt && !sameInstant(server.updated_at, heldUpdatedAt)) {
         throw new ProjectOutOfSyncError();
     }
 
-    // Read the store only now, after the awaits above, so edits made while we were checking are included
     const latest = get();
     if (latest.id !== projectId) throw new ProjectChangedError();
     const update: INeurosynthProject = {
@@ -66,10 +62,8 @@ const sendProjectSave = async (projectId: string, { get, set }: TProjectStoreAcc
 
     const res = await API.NeurosynthServices.ProjectsService.projectsIdPut(projectId, true, update);
 
-    // an edit made during the PUT is untouched by this: it only moves updated_at
     set({ updated_at: res.data.updated_at });
 
-    // For now, updating the project public status will also update the public status of all meta-analyses in the project
     const queryClient = get().metadata.queryClient;
     if (queryClient) {
         queryClient.setQueryData(['projects', res.data.id], res);
@@ -112,7 +106,6 @@ const reportProjectSaveError = (projectId: string, { get }: TProjectStoreAccess,
 
 const queues = new Map<string, SaveQueue<TProjectSaveOp>>();
 
-/** One queue per project. Lives outside React and the store, so it survives re-renders and remounts. */
 export const getProjectSaveQueue = (projectId: string, access: TProjectStoreAccess) => {
     let queue = queues.get(projectId);
     if (!queue) {
@@ -122,7 +115,6 @@ export const getProjectSaveQueue = (projectId: string, access: TProjectStoreAcce
             classifyError: classifyProjectSaveError,
             onError: (error) => reportProjectSaveError(projectId, access, error),
         });
-        // Warn before the tab closes whenever there is anything unsent, including while retrying or after a failure
         const created = queue;
         queue.subscribe(() => {
             if (created.getSnapshot().status === 'idle') unsetUnloadHandler('project');
@@ -135,7 +127,6 @@ export const getProjectSaveQueue = (projectId: string, access: TProjectStoreAcce
 
 export const peekProjectSaveQueue = (projectId: string | undefined) => (projectId ? queues.get(projectId) : undefined);
 
-/** Drops the queue, but only when it holds nothing: a queue with unsent edits must stay. */
 export const disposeProjectSaveQueueIfIdle = (projectId: string | undefined) => {
     if (!projectId) return;
     const queue = queues.get(projectId);
@@ -145,7 +136,6 @@ export const disposeProjectSaveQueueIfIdle = (projectId: string | undefined) => 
     }
 };
 
-/** Drops every queue, unsent edits included. For tests and logout only. */
 export const disposeAllProjectSaveQueues = () => {
     queues.forEach((queue) => queue.dispose());
     queues.clear();

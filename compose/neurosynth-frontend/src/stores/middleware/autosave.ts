@@ -9,10 +9,6 @@ export type AutosaveOptions<TState, TActionName extends keyof TState> = {
     onSave: (api: { get: () => TState; set: (partial: Partial<TState>) => void }) => void;
 };
 
-/**
- * zustand middleware: wraps the listed actions so that a save is requested after each one, instead of every
- * action calling the save function itself. Actions not in the list (loading, clearing, metadata) never save.
- */
 export const autosave =
     <TState extends object, TActionName extends keyof TState>(
         config: StateCreator<TState, [], []>,

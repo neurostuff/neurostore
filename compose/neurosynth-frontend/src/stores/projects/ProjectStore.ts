@@ -35,8 +35,6 @@ import {
 } from 'stores/projects/ProjectStore.saveQueue';
 import { SaveQueueSnapshot } from 'helpers/SaveQueue';
 
-// Actions that change saved project data. The autosave middleware queues a save after each of them.
-// Anything not listed here (loading, clearing, metadata) never saves.
 const SAVING_ACTIONS = [
     'initCuration',
     'updateProjectName',
@@ -180,7 +178,6 @@ export const useProjectStore = create<TProjectStore>()(
         initProjectStore: async (project: INeurosynthProjectReturn | undefined) => {
             if (!project) return;
 
-            // create the queue before the id lands in the store, so components that read its state can subscribe
             if (project.id) getProjectSaveQueue(project.id, { get, set });
 
             set((state) => ({
@@ -198,7 +195,6 @@ export const useProjectStore = create<TProjectStore>()(
             }));
         },
         clearProjectStore: () => {
-            // a queue that still holds unsent edits is kept
             disposeProjectSaveQueueIfIdle(get().id);
             set(() => ({
                 name: '',
@@ -615,7 +611,6 @@ const IDLE_SNAPSHOT: SaveQueueSnapshot = { status: 'idle', pendingCount: 0, erro
 const NO_UNSUBSCRIBE = () => undefined;
 const noSubscribe = () => NO_UNSUBSCRIBE;
 
-/** The save queue state of the project in the store. Idle when no project is loaded. */
 export const useProjectSaveQueueSnapshot = (): SaveQueueSnapshot => {
     const projectId = useProjectStore((state) => state.id);
     const queue = peekProjectSaveQueue(projectId);

@@ -46,7 +46,7 @@ describe('autosave middleware', () => {
 
     it('wraps actions that other actions call through get()', () => {
         const { useStore, onSave } = makeStore();
-        useStore.getState().bump(); // bump and the setValue it calls are both listed
+        useStore.getState().bump();
         expect(useStore.getState().value).toBe(1);
         expect(onSave).toHaveBeenCalledTimes(2);
     });

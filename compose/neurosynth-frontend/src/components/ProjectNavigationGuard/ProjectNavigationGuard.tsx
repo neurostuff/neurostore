@@ -1,4 +1,13 @@
-import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
+import {
+    Box,
+    Button,
+    CircularProgress,
+    Dialog,
+    DialogActions,
+    DialogContent,
+    DialogTitle,
+    Typography,
+} from '@mui/material';
 import { useCallback, useEffect, useState } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { SaveQueueError } from 'helpers/SaveQueue';
@@ -8,11 +17,6 @@ import { useProjectSaveQueueSnapshot, useProjectStore } from 'stores/projects/Pr
 
 type TPhase = 'saving' | 'failed' | 'conflict';
 
-/**
- * Mount once, inside the router. When the user leaves a project's pages with unsent edits, the navigation is held,
- * the edits are sent, and the user leaves only if that works. If it cannot, they stay.
- * Closing the tab is covered separately by the beforeunload warning.
- */
 const ProjectNavigationGuard = () => {
     const blocker = useBlocker(({ currentLocation, nextLocation }) => {
         const projectId = useProjectStore.getState().id;
@@ -29,19 +33,18 @@ const ProjectNavigationGuard = () => {
     const [attempt, setAttempt] = useState(0);
 
     const isBlocked = blocker.state === 'blocked';
+    const { proceed } = blocker;
 
     useEffect(() => {
         if (!isBlocked) return;
 
-        // StrictMode runs this effect twice: only the latest run may let the navigation go.
-        // Both runs share one flush promise, so the duplicate costs nothing.
         let cancelled = false;
         setPhase('saving');
         const queue = peekProjectSaveQueue(useProjectStore.getState().id);
 
         (queue ? queue.flush() : Promise.resolve())
             .then(() => {
-                if (!cancelled) blocker.proceed?.();
+                if (!cancelled) proceed?.();
             })
             .catch((e: unknown) => {
                 if (cancelled) return;
@@ -51,9 +54,7 @@ const ProjectNavigationGuard = () => {
         return () => {
             cancelled = true;
         };
-        // blocker is a new object each render; its state is what matters
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isBlocked, attempt]);
+    }, [isBlocked, attempt, proceed]);
 
     const handleStay = useCallback(() => blocker.reset?.(), [blocker]);
     const handleTryAgain = useCallback(() => setAttempt((a) => a + 1), []);

@@ -2,9 +2,6 @@
 
 import type { CyHttpMessages } from 'cypress/types/net-stubbing';
 
-// How the project page saves: edits are debounced into one PUT, a failed PUT is retried, and leaving the project
-// waits for unsent edits. Everything is stubbed, so no backend is needed.
-
 const PATH = '/projects/abc123';
 
 describe('Project save queue', () => {
@@ -20,13 +17,11 @@ describe('Project save queue', () => {
         cy.intercept('POST', `https://www.google-analytics.com/*/**`, {}).as('googleAnalyticsFixture');
         cy.intercept('GET', `**/api/studysets/*`, { fixture: 'studyset' }).as('studysetFixture');
         cy.intercept('GET', `**/api/projects/*`, (req) => {
-            // the pre-save "is the server copy newer?" check must not download the whole provenance
             if (req.url.includes('include_provenance=false')) getWithoutProvenanceCount += 1;
             req.reply({ fixture: 'ProjectPage/projectAtExtraction' });
         }).as('projectFixture');
     });
 
-    // `respond` may reply itself and return true; otherwise the PUT gets the success fixture
     const stubPut = (respond?: (count: number, req: CyHttpMessages.IncomingHttpRequest) => boolean | void) =>
         cy
             .intercept('PUT', `**/api/projects/*`, (req) => {
@@ -40,18 +35,22 @@ describe('Project save queue', () => {
         stubPut();
         cy.login('mocked');
         cy.visit(PATH).wait('@projectFixture');
+        cy.contains('button', 'Public').should('be.visible');
+        cy.clock(null, ['setTimeout', 'clearTimeout']);
 
         cy.contains('button', 'Public').click();
         cy.contains('button', 'Private').click();
+        cy.tick(2500);
 
         cy.wait('@updateProject').then((res) => {
             assert.isFalse(res.request.body.public);
         });
-        // an absence cannot be awaited: wait past the 2.5 s debounce window to prove no second PUT follows
-        // eslint-disable-next-line cypress/no-unnecessary-waiting
-        cy.wait(3500).then(() => {
-            expect(putCount).to.equal(1);
-        });
+        cy.tick(5000);
+        cy.get('[data-testid="CloudDoneIcon"]')
+            .should('exist')
+            .then(() => {
+                expect(putCount).to.equal(1);
+            });
     });
 
     it('checks the server copy with a small request before it saves', () => {

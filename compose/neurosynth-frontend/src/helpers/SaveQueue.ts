@@ -94,13 +94,11 @@ export class SaveQueue<TOp> {
         this.pending = this.coalesce(this.pending, op);
 
         if (this.status === 'conflict') {
-            // the server copy is newer than ours: do not send until the page is reloaded
             this.publish();
             return;
         }
 
         if (this.flushPromise) {
-            // a flush is running: it will pick this op up when the current batch is done
             this.publish();
             return;
         }
@@ -141,7 +139,6 @@ export class SaveQueue<TOp> {
         this.clearDebounce();
         this.debounceTimer = setTimeout(() => {
             this.debounceTimer = undefined;
-            // the error is reported through `status` and `onError`; nobody awaits a timer-started flush
             this.flush().catch(() => undefined);
         }, this.debounceMs);
     }
@@ -191,7 +188,6 @@ export class SaveQueue<TOp> {
         this.setStatus('idle');
     }
 
-    // The failed batch goes back in front of whatever was enqueued while it was in flight
     private restoreInFlight() {
         const failed = this.inFlight;
         const newer = this.pending;

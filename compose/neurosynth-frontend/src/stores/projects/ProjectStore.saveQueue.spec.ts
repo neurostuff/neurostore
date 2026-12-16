@@ -79,7 +79,7 @@ describe('project save queue', () => {
 
         useProjectStore.getState().updateProjectName('first');
         await vi.advanceTimersByTimeAsync(2500);
-        useProjectStore.getState().updateProjectName('second'); // made during the GET
+        useProjectStore.getState().updateProjectName('second');
         resolveGet({ data: { updated_at: T0 } });
         await vi.advanceTimersByTimeAsync(0);
 
@@ -93,7 +93,7 @@ describe('project save queue', () => {
         useProjectStore.getState().updateProjectName('first');
         await vi.advanceTimersByTimeAsync(2500);
         useProjectStore.getState().updateProjectName('second');
-        projectsIdGet.mockResolvedValue({ data: { updated_at: T1 } }); // the server now holds our first save
+        projectsIdGet.mockResolvedValue({ data: { updated_at: T1 } });
         resolvePut({ data: { id: 'p1', updated_at: T1 } });
         await vi.advanceTimersByTimeAsync(0);
         await vi.advanceTimersByTimeAsync(0);
@@ -127,7 +127,6 @@ describe('project save queue', () => {
         expect(peekProjectSaveQueue('p1')?.getSnapshot()).toMatchObject({ status: 'failed', pendingCount: 1 });
         expect(enqueueSnackbar).toHaveBeenCalledTimes(1);
 
-        // the next edit tries again, and this time it works
         projectsIdPut.mockResolvedValue({ data: { id: 'p1', updated_at: T1 } });
         useProjectStore.getState().updateProjectName('b');
         await vi.advanceTimersByTimeAsync(2500);
@@ -362,7 +361,7 @@ describe('project save status hooks', () => {
 
 describe('classifyProjectSaveError', () => {
     it.each([
-        [undefined, 'retry'], // network error
+        [undefined, 'retry'],
         [500, 'retry'],
         [503, 'retry'],
         [429, 'retry'],

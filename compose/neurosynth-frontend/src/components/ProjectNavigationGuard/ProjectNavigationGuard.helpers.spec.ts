@@ -7,7 +7,7 @@ describe('isInsideProject', () => {
         ['/projects/p1/curation', true],
         ['/projects/p1/extraction/studies/s1/edit', true],
         ['/projects', false],
-        ['/projects/p10', false], // a different project whose id starts the same
+        ['/projects/p10', false],
         ['/', false],
     ])('%s -> %s', (path, expected) => {
         expect(isInsideProject(path, 'p1')).toBe(expected);

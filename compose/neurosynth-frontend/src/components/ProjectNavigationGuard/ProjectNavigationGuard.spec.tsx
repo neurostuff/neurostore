@@ -85,7 +85,6 @@ describe('ProjectNavigationGuard', () => {
         expect(router.state.location.pathname).toBe('/projects/p1/curation');
         expect(peekProjectSaveQueue('p1')?.getSnapshot().pendingCount).toBe(1);
 
-        // the server recovers, and the user tries again
         projectsIdPut.mockResolvedValue({ data: { id: 'p1', updated_at: T1 } });
         await userEvent.click(screen.getByText('Try again'));
         await waitFor(() => expect(router.state.location.pathname).toBe('/projects'));

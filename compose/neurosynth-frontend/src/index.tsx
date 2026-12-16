@@ -132,7 +132,6 @@ if (!rootElement) {
 }
 
 // A data router (not <BrowserRouter>) so that useBlocker can hold a navigation until pending saves are sent.
-// A single splat route hosts the existing <Routes> tree in BaseNavigation unchanged.
 const router = createBrowserRouter([
     {
         path: '*',
