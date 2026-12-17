@@ -38,7 +38,6 @@ interface IOriginView {
     reported: boolean;
 }
 
-/** The server's record first; for a project pushed before it existed, what Synthesizer wrote. */
 const view = (
     summary: { first: IAgentActivityEntry; last: IAgentActivityEntry; pushes: number } | null | undefined,
     origin: IProjectOrigin | undefined
@@ -80,11 +79,6 @@ const describeOrigin = (v: IOriginView): string => {
     return parts.join(' ');
 };
 
-/**
- * Marks a project or meta-analysis an agent made or changed: the tool it declared ("Synthesizer"), else the agent
- * ("Claude Code"), else "Agent". The owner can open the history of its pushes. Renders nothing for
- * a project no agent wrote.
- */
 const ProjectOriginChip = ({
     recordId,
     recordType = 'projects',
@@ -93,11 +87,9 @@ const ProjectOriginChip = ({
     showActivity = false,
     ...chipProps
 }: {
-    /** The Compose record: a project (the default) or a meta-analysis (recordType "meta-analyses"). */
     recordId?: string;
     recordType?: 'projects' | 'meta-analyses';
     origin?: IProjectOrigin;
-    /** A list fetches every card's summary at once and passes it in; null means no agent wrote it. */
     summary?: IAgentActivitySummary | null;
     showActivity?: boolean;
 } & ChipProps) => {
@@ -106,7 +98,6 @@ const ProjectOriginChip = ({
     const [open, setOpen] = useState(false);
     const v = view(summary, origin);
     if (!v) return null;
-    // The push history is the owner's, and is kept per project.
     const canOpen = showActivity && recordType === 'projects' && !!recordId;
 
     const tool = toolOf(v.toolKey);
@@ -124,7 +115,6 @@ const ProjectOriginChip = ({
                     onClick={canOpen ? () => setOpen(true) : undefined}
                     {...chipProps}
                     sx={{
-                        // As the Hub draws its tiles: a light wash of the tint, text in the usual colour.
                         backgroundColor: `${tint}1f`,
                         borderColor: `${tint}70`,
                         '.MuiChip-icon': { color: tint },

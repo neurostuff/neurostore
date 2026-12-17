@@ -4,7 +4,6 @@ import { useMemo } from 'react';
 
 const useUserCanEdit = (user: string | undefined) => {
     const { user: currentAuthenticatedUser, isAuthenticated } = useAuth0();
-    // Inside a part of a project a tool manages, nobody edits until the owner unlocks it.
     const { locked } = useEditLock();
     return useMemo(() => {
         if (!isAuthenticated || locked) return false;

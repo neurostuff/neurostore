@@ -208,11 +208,9 @@ describe('ProjectReview.model', () => {
             currentUserSub: 'me',
         });
 
-        // Borderline study sorts first!
         expect(rows[0].pmid).toBe('2');
         expect(rows[0].needsLook).toBe(true);
 
-        // Overridden study leads with current Excluded decision + reason, and muted Agent original
         expect(rows[1].pmid).toBe('1');
         expect(rows[1].currentStatus).toBe('exclude');
         expect(rows[1].currentReason).toBe('Irrelevant');

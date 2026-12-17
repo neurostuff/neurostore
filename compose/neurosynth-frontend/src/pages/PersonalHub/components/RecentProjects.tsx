@@ -27,7 +27,6 @@ const RecentProjects = () => {
         isError,
         refetch,
     } = useGetProjects(RECENT_PROJECTS_CRITERIA, user?.sub, !!user?.sub);
-    // One request for the agent chips of every card, as on the projects page.
     const projectIds = (projects || []).map((project) => project.id).filter(Boolean) as string[];
     const { data: agentSummaries, isSuccess: agentSummariesLoaded } = useAgentActivitySummaries('projects', projectIds);
 

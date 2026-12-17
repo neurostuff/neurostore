@@ -20,12 +20,6 @@ export const formatActor = (record: IDecisionEdit, currentUserSub?: string): str
     return record.channel && record.channel !== 'browser' ? `an agent for ${person}` : person;
 };
 
-/**
- * Marks a decision that was overridden from its original value (neurostore ADR 0026):
- * - "Overridden by you · Dec 17" for the owner
- * - "Overridden by <name> · Dec 17" for collaborators/admins
- * - "Overridden" to viewers who cannot read edit records (or when no record was captured)
- */
 const ChangedInCompose = ({
     kind,
     from,
@@ -36,15 +30,10 @@ const ChangedInCompose = ({
     sx,
 }: {
     kind: TDecisionEditKind;
-    /** The original decision, as a value or in words. */
     from?: Record<string, unknown> | string | null;
-    /** The decision Compose holds now, as a value or in words. */
     to?: Record<string, unknown> | string | null;
-    /** The record behind the value Compose holds, if there is one (recordFor). */
     record?: IDecisionEdit;
-    /** Whether the viewer can read the records at all; when not, who and when go unsaid. */
     recordsReadable?: boolean;
-    /** Optional: append the "from -> to" summary when displayed outside a row that already shows both. */
     showTransition?: boolean;
     sx?: object;
 }) => {

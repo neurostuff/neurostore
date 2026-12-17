@@ -2,13 +2,6 @@ import { AutoAwesome, SmartToy } from '@mui/icons-material';
 import { SvgIconComponent } from '@mui/icons-material';
 import { SYNTHESIZER_TINT } from 'components/Hub/Hub.consts';
 
-/**
- * The agents and tools Compose knows by name. NeuroStore and Compose record what a client
- * declares in its Neurostore-Agent and Neurostore-Tool headers (ADR 0025); a name missing here
- * is still shown, as the client sent it, with the generic icon.
- *
- * Only our own tools get an icon and a tint. Agents are labels only, without their makers' logos.
- */
 export interface IAgentTool {
     label: string;
     Icon: SvgIconComponent;
@@ -31,7 +24,6 @@ export const AGENT_LABELS: Record<string, string> = {
 
 export const GENERIC_AGENT: IAgentTool = { label: 'Agent', Icon: SmartToy, tint: '#9e9e9e' };
 
-/** `claude-code/2.1.4` or a bare name: the part before the slash. */
 export const productName = (product?: string | null) => (product || '').split('/')[0].trim().toLowerCase();
 
 export const toolOf = (name?: string | null): IAgentTool | undefined => {

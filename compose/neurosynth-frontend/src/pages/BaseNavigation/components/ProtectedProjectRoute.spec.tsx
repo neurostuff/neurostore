@@ -107,7 +107,6 @@ describe('ProtectedProjectRoute Component', () => {
         );
 
         expect(screen.getByText('allowed')).toBeInTheDocument();
-        // The owner's changes to a tool's decisions are recorded.
         expect(screen.getByTestId('decision-edit-recorder')).toBeInTheDocument();
     });
 

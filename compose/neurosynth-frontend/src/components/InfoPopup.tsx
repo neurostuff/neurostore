@@ -5,13 +5,6 @@ import { Link as RouterLink, useParams } from 'react-router-dom';
 import { useProjectSynthesizerReview } from 'stores/projects/ProjectStore';
 import BaseDialog from './Dialogs/BaseDialog';
 
-/**
- * Shown when a curation board opens. A project made in Compose gets a short note on the
- * information NeuroStore extracts from each paper; a project Synthesizer pushed gets a note on
- * checking its decisions. Each has its own "don't show again", so someone who hid the first still
- * sees the second the first time they open a pushed project. Closing it hides it for the rest of
- * the browser session.
- */
 const InfoPopup = () => {
     const { user } = useAuth0();
     const { projectId } = useParams<{ projectId: string }>();

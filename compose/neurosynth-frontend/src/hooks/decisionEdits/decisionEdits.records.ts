@@ -2,27 +2,13 @@ import { useMemo } from 'react';
 import { useDecisionEdits } from './decisionEdits.api';
 import { IDecisionEdit, TDecisionEditKind } from './decisionEdits.helpers';
 
-/**
- * Who changed a decision, and when (neurostore ADR 0026).
- *
- * Whether a decision was changed is not read from these records: it is the project's state
- * differing from the tool's decision, which is what the tool itself keeps on its next push.
- * A record may be missing (a script, a page closed before it was sent) or no longer in effect
- * (a push that overwrote it), so the records only say who made the value that stands, and when:
- * the newest record of the item whose "after" is the value Compose holds now.
- */
-
-/** A study's key, by PMID as the Review tab lists them (the stub id when there is none). */
 export const studyEditKey = (pmidOrStubId: string) => `study:${pmidOrStubId}`;
 
-/** An analysis's key: NeuroStore's analysis id and the annotation column (a meta-analysis). */
 export const analysisEditKey = (analysisId: string, column: string) => `analysis:${analysisId}:${column}`;
 
-/** An analysis's key by its study's PMID and its name, which survive a study clone. */
 export const analysisNameKey = (pmid: string, analysisName: string, column: string) =>
     `analysis-name:${pmid}:${analysisName}:${column}`;
 
-/** Every key a record can be found by. */
 export const editKeys = (edit: Pick<IDecisionEdit, 'kind' | 'item'>): string[] => {
     const { item } = edit;
     if (edit.kind === 'study') {
@@ -40,7 +26,6 @@ export const editKeys = (edit: Pick<IDecisionEdit, 'kind' | 'item'>): string[] =
     return keys;
 };
 
-/** A project's records by key, oldest first under each. */
 export const recordsByKey = (edits: IDecisionEdit[] | undefined): Map<string, IDecisionEdit[]> => {
     const out = new Map<string, IDecisionEdit[]>();
     for (const edit of edits ?? []) {
@@ -49,7 +34,6 @@ export const recordsByKey = (edits: IDecisionEdit[] | undefined): Map<string, ID
     return out;
 };
 
-/** Whether a recorded value is the one Compose holds: a board placement, or an inclusion. */
 export const sameDecision = (
     kind: TDecisionEditKind,
     a: Record<string, unknown> | null | undefined,
@@ -62,10 +46,6 @@ export const sameDecision = (
     return a.included === b.included;
 };
 
-/**
- * The record behind the value Compose holds for an item: the newest of its records (by any of
- * its keys) whose "after" is that value. Undefined when none is: the change was not recorded.
- */
 export const recordFor = (
     byKey: Map<string, IDecisionEdit[]>,
     keys: string[],
@@ -88,7 +68,6 @@ export const recordFor = (
     return found;
 };
 
-/** A decision in a few words: a study's column (and exclusion), an analysis's inclusion. */
 export const describeDecision = (
     kind: TDecisionEditKind,
     value: Record<string, unknown> | null | undefined
@@ -103,7 +82,6 @@ export const describeDecision = (
     return value.included ? 'used' : 'not used';
 };
 
-/** A project's decision-edit records by key; read only by those who can edit it (the API refuses others). */
 export const useDecisionEditRecords = (projectId: string | undefined, enabled = true) => {
     const query = useDecisionEdits(projectId, enabled);
     const byKey = useMemo(() => recordsByKey(query.data), [query.data]);

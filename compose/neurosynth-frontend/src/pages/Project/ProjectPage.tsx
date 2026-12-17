@@ -53,7 +53,6 @@ const ProjectPage = () => {
     const updateProjectIsPublic = useUpdateProjectIsPublic();
     const updateProjectIsLoading = useUpdateProjectIsLoading();
 
-    // Tabs are matched by value so Review, Project, and Meta-Analyses keep stable positions.
     const tab = useMemo(() => {
         if (location.pathname.endsWith('/review')) return 2;
         if (!metaAnalysesTabEnabled) return 0;

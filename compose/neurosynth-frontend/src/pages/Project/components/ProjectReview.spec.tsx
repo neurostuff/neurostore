@@ -194,11 +194,9 @@ describe('ProjectReview', () => {
         expect(screen.getByText('Results ready')).toBeInTheDocument();
         expect(screen.getByTestId('funnel-row-abstract')).toHaveTextContent('1 excluded at abstract screening');
 
-        // Disclosures start collapsed so the overview stays minimal
         expect(screen.getByTestId('included-studies-disclosure')).toBeInTheDocument();
         expect(screen.getByTestId('decisions-disclosure')).toBeInTheDocument();
 
-        // Expanding Method & protocol shows provenance and query
         await userEvent.click(screen.getByText('Method & protocol'));
         const method = within(screen.getByTestId('method-disclosure'));
         expect(method.getByText('claude-sonnet-5-5')).toBeVisible();
@@ -212,26 +210,21 @@ describe('ProjectReview', () => {
         (useDecisionEditRecords as Mock).mockReturnValue({ byKey: recordsByKey([movedIn]) });
         renderReview();
 
-        // Funnel reconciliation note reflects live override counts
         expect(screen.getByTestId('funnel-override-note')).toHaveTextContent(
             'Synthesizer included 2. After 1 override, 2 are included.'
         );
 
-        // Expand Screening & selection decisions
         await userEvent.click(screen.getByText('Screening & selection decisions'));
         const decisions = within(screen.getByTestId('decisions-disclosure'));
 
-        // Needs a look filter surfaces unclear criteria
         expect(decisions.getByRole('button', { name: 'Needs a look (1)' })).toBeInTheDocument();
 
-        // Overridden filter uses the new "Overridden (1)" label and leads with current decision
         await userEvent.click(decisions.getByRole('button', { name: 'Overridden (1)' }));
         expect(decisions.getByText(/Rats under stress/)).toBeInTheDocument();
         expect(decisions.queryByText(/Study one/)).not.toBeInTheDocument();
         expect(decisions.getByText('Synthesizer: Excluded · E1')).toBeInTheDocument();
         expect(decisions.getByTestId('changed-in-compose')).toHaveTextContent(/^Overridden by you · Dec 15$/);
 
-        // Expanding the overridden row shows user's reason first, with agent's rationale collapsed beneath
         await userEvent.click(decisions.getByText(/Rats under stress/));
         expect(decisions.getByText('Human cohort in experiment 2')).toBeVisible();
         expect(decisions.getByText(/Synthesizer's rationale/)).toBeVisible();
@@ -245,7 +238,7 @@ describe('ProjectReview', () => {
                 id: 'studyset-id',
                 studyset_studies: [
                     { id: 'st-1', curation_stub_uuid: 'stub-1' },
-                    { id: 'st-2', curation_stub_uuid: 'stub-2' }, // stub-2 is excluded on board!
+                    { id: 'st-2', curation_stub_uuid: 'stub-2' },
                 ],
             },
         });
@@ -266,12 +259,10 @@ describe('ProjectReview', () => {
 
         await userEvent.click(screen.getByText('Screening & selection decisions'));
 
-        // Agree records a positive signal
         const agreeButtons = screen.getAllByRole('button', { name: 'Agree' });
         await userEvent.click(agreeButtons[0]);
         expect(recordDecisionEdits).toHaveBeenCalledTimes(1);
 
-        // Override opens dialog and updates columns in one step
         const overrideButtons = screen.getAllByRole('button', { name: 'Override…' });
         await userEvent.click(overrideButtons[0]);
         await userEvent.click(screen.getByRole('button', { name: 'Save override' }));

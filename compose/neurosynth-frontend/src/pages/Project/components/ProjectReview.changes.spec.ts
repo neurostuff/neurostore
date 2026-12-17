@@ -39,7 +39,6 @@ describe('the Review tab’s changes', () => {
         expect(stageOutcome(at('Included'), 'fulltext')).toBe('include');
         expect(stageOutcome(at('Identification'), 'abstract')).toBe('pending');
         expect(stageOutcome(at('A column of mine'), 'abstract')).toBeNull();
-        // Where a tool's board leaves a study it included without coordinates, or one it had no text for.
         const noCoordinates = { column: 'Eligibility', exclusion_tag_id: 'synthesizer_no_coordinates' };
         expect(stageOutcome(noCoordinates, 'fulltext')).toBe('include');
         const noText = { column: 'Eligibility', exclusion_tag_id: 'neurosynth_reports_not_retrieved_exclusion' };

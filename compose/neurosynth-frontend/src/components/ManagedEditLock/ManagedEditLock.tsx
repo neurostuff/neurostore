@@ -6,20 +6,6 @@ import { useParams } from 'react-router-dom';
 import { useProjectManaged, useProjectOrigin } from 'stores/projects/ProjectStore';
 import { EditLockContext, editUnlockedStorageKey, managerOf, useEditLock } from './ManagedEditLock.context';
 
-/**
- * A tool that pushes a project (Synthesizer) may declare, in provenance.managed, the parts its next
- * push replaces: curation, the studyset, the annotation. Edits made here to those parts would be
- * undone without warning, so they are read-only until the owner chooses to edit anyway.
- *
- * A tool that keeps a person's edits on its next push says so (provenance.managed.keeps is "edits",
- * neurostore ADR 0026). Those parts stay editable, with a notice, and DecisionEditRecorder records
- * the changes to its decisions.
- *
- * The lock works through useUserCanEdit: inside a locked area it answers false, so every control
- * that already hides or disables itself for a visitor does the same for the owner. It is only a
- * guard in this app; the API takes the owner's writes as always.
- */
-
 export const ManagedEditLockProvider = ({
     children,
     part,
@@ -27,11 +13,8 @@ export const ManagedEditLockProvider = ({
     area,
 }: {
     children: ReactNode;
-    /** The part of the project this page edits. */
     part: ManagedPart;
-    /** For pages that only edit (search, the study editor): block them whole while locked. */
     inertWhenLocked?: boolean;
-    /** Shown above the page when set; leave unset to place ManagedEditNotice yourself. */
     area?: string;
 }) => {
     const { projectId } = useParams<{ projectId: string }>();

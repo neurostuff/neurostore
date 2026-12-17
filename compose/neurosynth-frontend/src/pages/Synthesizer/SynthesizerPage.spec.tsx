@@ -25,7 +25,6 @@ const renderPage = () =>
 describe('SynthesizerPage', () => {
     beforeEach(() => {
         navigate.mockReset();
-        // A returning visitor; the first-visit video has its own tests.
         window.localStorage.setItem(INTRO_SEEN_KEY, 'yes');
         (useAuth0 as Mock).mockReturnValue({ isAuthenticated: false, getAccessTokenWithPopup: vi.fn() });
     });

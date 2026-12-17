@@ -51,7 +51,6 @@ const fetchSummaries = async (recordType: string, ids: string[]) => {
     return res.data.results;
 };
 
-/** When agents wrote one Compose record; undefined while loading, null if no agent wrote it. */
 export const useAgentActivitySummary = (recordType: string, id: string | undefined, enabled = true) =>
     useQuery({
         queryKey: ['agent-activity-summary', recordType, id],
@@ -60,7 +59,6 @@ export const useAgentActivitySummary = (recordType: string, id: string | undefin
         staleTime: 60_000,
     });
 
-/** For a list: one request for every record on the page, by record id. */
 export const useAgentActivitySummaries = (recordType: string, ids: string[]) =>
     useQuery({
         queryKey: ['agent-activity-summaries', recordType, ids.join(',')],
@@ -89,10 +87,6 @@ const listActivity = async (service: Service, params: Record<string, string | st
     return res.data.results;
 };
 
-/**
- * The owner's agent pushes to a project, newest first: each write to the project, grouped by the
- * push it was part of, with how many writes that push made in Compose and in NeuroStore.
- */
 export const useProjectAgentPushes = (projectId: string | undefined, enabled: boolean) =>
     useQuery({
         queryKey: ['agent-activity-pushes', projectId],

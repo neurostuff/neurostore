@@ -22,30 +22,21 @@ import { useNavigate } from 'react-router-dom';
 import { usePageMetadata, usePrerenderReady } from '../../../seo/hooks';
 import { INTRO_SEEN_KEY } from './SynthesizerPage.consts';
 
-/**
- * Where the Hub's "Build one with Synthesizer" destination leads. Synthesizer is a plugin for
- * the user's coding agent, which runs the systematic review locally and uploads the finished
- * project to Neurosynth.
- */
-
 const DOCS_URL = 'https://neurostuff.github.io/synthesizer/';
 const QUICKSTART_URL = `${DOCS_URL}quickstart/`;
 const MODES_URL = `${DOCS_URL}modes/`;
 const PREPRINT_URL = 'https://www.biorxiv.org/content/10.64898/2026.11.24.769029v1';
 const CLAUDE_CLI_URL = 'https://code.claude.com/docs/en/quickstart';
 const REPO_URL = 'https://github.com/neurostuff/synthesizer';
-// The overview video lives with the documentation, so a new cut shows here too.
 const VIDEO_URL = `${DOCS_URL}assets/synthesizer-intro.mp4`;
 const VIDEO_POSTER_URL = `${DOCS_URL}assets/synthesizer-intro-poster.png`;
 
-// Aligns with the navbar width across desktop and mobile.
 const CONTENT_WIDTH = { width: { xs: '90%', md: '80%' }, marginX: 'auto' } as const;
 
-// Strict 3-size body scale below the hero H1 (never below 13px).
 const TYPE = {
-    heading: '1.125rem', // 18px step & section headings
-    body: '0.9375rem', // 15px primary prose
-    meta: '0.8125rem', // 13px notes, controls, helper links
+    heading: '1.125rem',
+    body: '0.9375rem',
+    meta: '0.8125rem',
 } as const;
 
 const TRANSITION_INTERACTIVE = {
@@ -228,7 +219,6 @@ const SynthesizerPage = () => {
     const { handleLogin } = useAuthenticate();
     const navigate = useNavigate();
 
-    // Shown once, on a first visit; the button and preview tile below open it again. Not for prerendering bots.
     const [videoOpen, setVideoOpen] = useState(() => !introSeen() && !navigator.webdriver);
     const closeVideo = () => {
         markIntroSeen();
@@ -237,7 +227,6 @@ const SynthesizerPage = () => {
 
     return (
         <Box sx={{ pb: 8 }}>
-            {/* Top Neurosynth-blue opening band with direct headline, primary action, and clickable overview video preview */}
             <Box
                 sx={{
                     background: 'linear-gradient(135deg, #023e8a 0%, #0077b6 62%, #0096c7 100%)',
@@ -325,7 +314,6 @@ const SynthesizerPage = () => {
                         </Box>
                     </Box>
 
-                    {/* Clickable overview video poster preview */}
                     <Box
                         component="button"
                         type="button"
@@ -396,10 +384,8 @@ const SynthesizerPage = () => {
                 </Box>
             </Box>
 
-            {/* Main progressive quickstart body */}
             <Box sx={{ ...CONTENT_WIDTH, pt: 3.5 }}>
                 <Stack spacing={3}>
-                    {/* Concise prerequisite strip */}
                     <Box
                         sx={{
                             borderLeft: '3px solid',
@@ -417,7 +403,6 @@ const SynthesizerPage = () => {
                         </Typography>
                     </Box>
 
-                    {/* Step 1: Install */}
                     <StepSection stepNumber={1} title="Install Synthesizer">
                         <Typography sx={{ fontSize: TYPE.body, color: 'text.secondary', mb: 2, maxWidth: '65ch' }}>
                             Choose your coding agent. We test Synthesizer most on Claude and Codex.
@@ -476,7 +461,6 @@ const SynthesizerPage = () => {
                         )}
                     </StepSection>
 
-                    {/* Step 2: Run the review */}
                     <StepSection stepNumber={2} title="Open a folder and describe your topic">
                         <Typography sx={{ fontSize: TYPE.body, color: 'text.primary', mb: 1.5, maxWidth: '65ch' }}>
                             {install.openFolderTip} Then describe the meta-analysis you want to run. Name the{' '}
@@ -490,7 +474,6 @@ const SynthesizerPage = () => {
                             each step there.
                         </Typography>
 
-                        {/* Clean 3-column workflow summary directly inside Step 2 (no nested cards) */}
                         <Box
                             sx={{
                                 display: 'grid',
@@ -522,7 +505,6 @@ const SynthesizerPage = () => {
                         </Box>
                     </StepSection>
 
-                    {/* Step 3: Upload to Neurosynth */}
                     <StepSection stepNumber={3} title="Push to Neurosynth">
                         <Typography
                             sx={{ fontSize: TYPE.body, color: 'text.primary', lineHeight: 1.6, maxWidth: '65ch' }}
@@ -555,7 +537,6 @@ const SynthesizerPage = () => {
                         </Box>
                     </StepSection>
 
-                    {/* Quiet reference links & validation note */}
                     <Box
                         sx={{
                             display: 'flex',

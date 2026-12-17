@@ -28,7 +28,6 @@ const COMPOSE_MANUAL_DESTINATION: HubDestination = {
     requiresLogin: true,
 };
 
-// Also marks the projects Synthesizer made (ProjectOriginChip) and its page.
 export const SYNTHESIZER_TINT = '#ff9fb8';
 
 const COMPOSE_WITH_AGENT_DESTINATION: HubDestination = {

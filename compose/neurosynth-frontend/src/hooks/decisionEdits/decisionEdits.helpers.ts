@@ -1,9 +1,5 @@
 import { ICurationColumn, IPRISMAConfig, ITag } from 'pages/Curation/Curation.types';
 
-/**
- * Decision edits (neurostore ADR 0026): a person's changes, made here, to decisions a tool made
- * on a project, recorded so the tool keeps them on its next push and can learn from them.
- */
 export type TDecisionEditKind = 'study' | 'analysis';
 
 export interface IDecisionEditInput {
@@ -21,12 +17,10 @@ export interface IDecisionEdit extends IDecisionEditInput {
     /** The editor's Auth0 id, served only to the editor themself. */
     user_id: string | null;
     username?: string | null;
-    /** The verified channel of the request: "browser" for this website, or an agent's. */
     channel?: string | null;
     created_at: string;
 }
 
-/** A record's place on the curation board: its column and exclusion. */
 export interface IStudyPlacement {
     column_id: string;
     column: string;
@@ -36,7 +30,6 @@ export interface IStudyPlacement {
 
 export type TPlacements = Map<string, { pmid: string; placement: IStudyPlacement }>;
 
-/** Every exclusion tag's label by id, PRISMA's phases and the plain list together. */
 export const exclusionLabels = (prisma?: Partial<IPRISMAConfig>, tags?: ITag[]): Map<string, string> => {
     const labels = new Map<string, string>();
     const all = [
@@ -49,7 +42,6 @@ export const exclusionLabels = (prisma?: Partial<IPRISMAConfig>, tags?: ITag[]):
     return labels;
 };
 
-/** Each record's place on the board, by stub id. */
 export const placements = (columns: ICurationColumn[] | undefined, labels: Map<string, string>): TPlacements => {
     const out: TPlacements = new Map();
     for (const column of columns ?? []) {
@@ -69,15 +61,7 @@ export const placements = (columns: ICurationColumn[] | undefined, labels: Map<s
     return out;
 };
 
-/**
- * The records that moved column or changed exclusion between two boards. A record on only one of
- * them was imported or deleted, which is not a change to a decision.
- */
-export const studyEdits = (
-    before: TPlacements,
-    after: TPlacements,
-    decidedBy: string | null
-): IDecisionEditInput[] => {
+export const studyEdits = (before: TPlacements, after: TPlacements, decidedBy: string | null): IDecisionEditInput[] => {
     const edits: IDecisionEditInput[] = [];
     after.forEach(({ pmid, placement }, stubId) => {
         const was = before.get(stubId);
@@ -98,7 +82,6 @@ export const studyEdits = (
     return edits;
 };
 
-/** An annotation note, as the annotation holds it (with names) and as its saves send it (without). */
 export interface IAnnotationNote {
     analysis?: string;
     analysis_name?: string | null;
@@ -108,7 +91,6 @@ export interface IAnnotationNote {
     note?: object | null;
 }
 
-/** A study version's PMID, when it is known here. */
 export type TPmidOf = (studyId: string | undefined | null) => string | null | undefined;
 
 const flips = (
@@ -133,11 +115,6 @@ const flips = (
     return edits;
 };
 
-/**
- * The analyses whose inclusion in a column (a meta-analysis) changed. Only true/false values
- * count, and only for analyses and columns that were there before. Each names the analysis by
- * its id, its name and its study's PMID, which find it again after its study is cloned.
- */
 export const analysisEdits = (
     before: IAnnotationNote[],
     after: IAnnotationNote[],
@@ -164,12 +141,6 @@ export const analysisEdits = (
     });
 };
 
-/**
- * Editing a study someone else owns clones it: the clone's analyses have new ids, so a save
- * that changes them has no "before" by id. Once the annotation is read again (with names),
- * each such analysis is matched to the one it replaced: same analysis name, same study name and
- * year, in a study that has left the annotation. Ambiguous or unmatched analyses are skipped.
- */
 export const cloneEdits = (
     before: IAnnotationNote[],
     fresh: IAnnotationNote[],
@@ -208,11 +179,6 @@ export const cloneEdits = (
     });
 };
 
-/**
- * The notes an annotation save sends, whichever way it saves: the whole annotation
- * ({argAnnotationId, annotation: {notes}}) or some notes ([{id: `${annotationId}_${analysisId}`, note}]).
- * Undefined for any other mutation.
- */
 export const notesSaved = (variables: unknown, annotationId: string): IAnnotationNote[] | undefined => {
     const whole = variables as { argAnnotationId?: string; annotation?: { notes?: IAnnotationNote[] } };
     if (whole?.argAnnotationId === annotationId && Array.isArray(whole.annotation?.notes)) {

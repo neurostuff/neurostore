@@ -115,22 +115,14 @@ import {
     stageExclusionTags,
 } from './ProjectReview.model';
 
-/**
- * Unified project overview and review report for both manual (PRISMA or single-stage) and
- * agent-pushed (Synthesizer) meta-analyses. Leads with meta-analysis status and a live study
- * selection funnel, while tucking included studies, screening/selection decisions, and protocol
- * details into collapsible disclosures.
- */
-
 const STUDIES_PAGE = 10;
 const DECISIONS_PAGE = 15;
 const MAX_VISIBLE_REASONS = 5;
 
-// Strict 3-size body scale aligned with Neurosynth Compose's MUI theme (never below 13px).
 const TYPE = {
-    heading: '1.0625rem', // 17px section headings
-    body: '0.9375rem', // 15px primary prose & study titles
-    meta: '0.8125rem', // 13px labels, metadata, table cells, status cells
+    heading: '1.0625rem',
+    body: '0.9375rem',
+    meta: '0.8125rem',
 } as const;
 
 const TRANSITION_BG = {
@@ -343,7 +335,6 @@ const AgreedMark = ({ record, currentUserSub }: { record: IDecisionEdit; current
     </Box>
 );
 
-/** Collapsed-by-default disclosure matching Synthesizer's report.html structure. */
 const SectionDisclosure = ({
     title,
     summaryMeta,
@@ -596,7 +587,6 @@ const CriteriaTable = ({
     );
 };
 
-/** 2-column PRISMA / Single-stage flow inspired by Synthesizer's report.html. */
 const FunnelRow = ({ stage, totalRecords, isLast }: { stage: IFunnelStage; totalRecords: number; isLast: boolean }) => {
     const [showAllReasons, setShowAllReasons] = useState(false);
     const pct = totalRecords > 0 ? Math.min(100, (stage.count / totalRecords) * 100) : 0;
@@ -621,7 +611,6 @@ const FunnelRow = ({ stage, totalRecords, isLast }: { stage: IFunnelStage; total
                 borderColor: 'divider',
             }}
         >
-            {/* Left stage node */}
             <Box
                 sx={{
                     position: 'relative',
@@ -702,7 +691,6 @@ const FunnelRow = ({ stage, totalRecords, isLast }: { stage: IFunnelStage; total
                 </Box>
             </Box>
 
-            {/* Horizontal branch connector (desktop) */}
             <Box
                 sx={{
                     display: { xs: 'none', md: 'flex' },
@@ -733,7 +721,6 @@ const FunnelRow = ({ stage, totalRecords, isLast }: { stage: IFunnelStage; total
                 )}
             </Box>
 
-            {/* Right branch breakdown */}
             <Box
                 sx={{
                     py: { xs: 1, md: 1.75 },
@@ -877,7 +864,6 @@ const FunnelRow = ({ stage, totalRecords, isLast }: { stage: IFunnelStage; total
     );
 };
 
-/** Modal dialog for one-step inline Study Override (Include or Exclude with tag + optional reason). */
 const StudyOverrideDialog = ({
     row,
     exclusionTags,
@@ -976,7 +962,6 @@ const StudyOverrideDialog = ({
     );
 };
 
-/** Modal dialog for one-step inline Analysis Override (Use or Don't use + optional reason). */
 const AnalysisOverrideDialog = ({
     row,
     onClose,
@@ -1221,7 +1206,6 @@ const UnifiedScreeningList = ({
                                             mb: 0.4,
                                         }}
                                     >
-                                        {/* Lead with the current decision */}
                                         <StatusCell status={row.currentStatus} reason={row.currentReason} />
                                         {row.originalLabel && (
                                             <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary' }}>
@@ -1268,7 +1252,6 @@ const UnifiedScreeningList = ({
                                     )}
                                 </Box>
 
-                                {/* Unclear / failed criteria tags + inline Agree / Override actions */}
                                 <Box
                                     sx={{
                                         display: 'flex',
@@ -1337,7 +1320,6 @@ const UnifiedScreeningList = ({
                                 py: 2,
                             }}
                         >
-                            {/* When overridden: show the user's override reason first, with agent's rationale collapsed beneath */}
                             {row.override ? (
                                 <Stack spacing={1.5}>
                                     <Box>
@@ -1682,7 +1664,6 @@ const SelectionDecisionsList = ({
                                                         flexWrap: 'wrap',
                                                     }}
                                                 >
-                                                    {/* Lead with current analysis state */}
                                                     <StatusCell status={a.currentUsed ? 'used' : 'not_used'} />
                                                     <Typography
                                                         sx={{
@@ -1883,7 +1864,6 @@ const ProjectReview = () => {
     const curationSummary = useGetCurationSummary();
     const extractionSummary = useGetExtractionSummary(projectId);
 
-    // Fetch project meta-analyses for compact summary cards
     const metaAnalysisIds = useMemo(() => {
         if (!projectMetaAnalyses.length) return [];
         if (typeof projectMetaAnalyses[0] === 'string') return projectMetaAnalyses as string[];
@@ -1891,7 +1871,6 @@ const ProjectReview = () => {
     }, [projectMetaAnalyses]);
     const { data: metaAnalyses = [] } = useGetMetaAnalysesByIds(metaAnalysisIds);
 
-    // Fetch studyset (for board-vs-studyset sync warning) & annotation (for analysis selection live state)
     const { data: studyset } = useGetStudysetNonNestedById(studysetId);
     const { data: annotation } = useGetAnnotationById(annotationId || undefined);
     const { mutateAsync: ingest } = useIngest();
@@ -1901,12 +1880,10 @@ const ProjectReview = () => {
     const canReadRecords = !!projectId && !!user?.sub && user.sub === projectOwner;
     const { byKey: recordsByKey } = useDecisionEditRecords(projectId, canReadRecords);
 
-    // Disclosure states (all collapsed by default so the overview stays crisp)
     const [includedOpen, setIncludedOpen] = useState(false);
     const [decisionsOpen, setDecisionsOpen] = useState(false);
     const [methodOpen, setMethodOpen] = useState(false);
 
-    // Stage & filter jump state inside Decisions disclosure
     const [stage, setStage] = useState<'abstract' | 'fulltext' | 'selection'>('abstract');
     const [jumpFilter, setJumpFilter] = useState<string>('all');
     const [includedQuery, setIncludedQuery] = useState('');
@@ -1914,13 +1891,11 @@ const ProjectReview = () => {
     const [copiedQuery, setCopiedQuery] = useState(false);
     const [syncingStudyset, setSyncingStudyset] = useState(false);
 
-    // Active override dialogs
     const [studyOverrideTarget, setStudyOverrideTarget] = useState<IUnifiedScreeningRow | null>(null);
     const [analysisOverrideTarget, setAnalysisOverrideTarget] = useState<IUnifiedSelectionRow | null>(null);
 
     const labels = useMemo(() => exclusionLabels(prismaConfig, exclusionTags), [prismaConfig, exclusionTags]);
 
-    // Compute Synthesizer changes against live Compose board & annotation
     const reviewChanges = useMemo(() => {
         if (!review) {
             return {
@@ -1941,7 +1916,6 @@ const ProjectReview = () => {
         };
     }, [review, columns, labels, annotation, recordsByKey]);
 
-    // Live study selection funnel
     const funnel = useMemo(
         () =>
             buildStudySelectionFunnel({
@@ -1956,7 +1930,6 @@ const ProjectReview = () => {
         [review, columns, isPrisma, prismaConfig, exclusionTags, reviewChanges.abstract, reviewChanges.fulltext]
     );
 
-    // Included studies list (live board last column first, fallback to review.studies)
     const includedStubs: ICurationStubStudy[] = useMemo(() => {
         if (columns && columns.length > 0) {
             return columns[columns.length - 1]?.stubStudies ?? [];
@@ -1996,7 +1969,6 @@ const ProjectReview = () => {
         [includedStudyItems, includedQuery]
     );
 
-    // Board vs studyset sync check
     const studysetSync = useMemo(
         () =>
             computeStudysetSync({
@@ -2006,7 +1978,6 @@ const ProjectReview = () => {
         [includedStubs, studyset?.studyset_studies]
     );
 
-    // Unified screening rows per stage (agent OR manual PRISMA OR manual Simple)
     const abstractRows = useMemo(() => {
         if (review) {
             return buildAgentScreeningRows({
@@ -2081,7 +2052,6 @@ const ProjectReview = () => {
         fulltextRows.filter((r) => !!r.override).length +
         selectionRows.filter((r) => !!r.override).length;
 
-    // One-click studyset sync (reusing ExtractionOutOfSync's canonical logic)
     const handleSyncStudyset = async () => {
         if (!studysetId || !annotationId || !studyset) return;
         setSyncingStudyset(true);
@@ -2152,7 +2122,6 @@ const ProjectReview = () => {
         }
     };
 
-    // Inline Agree on a study decision
     const handleAgreeStudy = (row: IUnifiedScreeningRow) => {
         if (!projectId || !row.currentPlacement) return;
         recordDecisionEdits(
@@ -2174,7 +2143,6 @@ const ProjectReview = () => {
         enqueueSnackbar('Marked as agreed.', { variant: 'success' });
     };
 
-    // Inline Override submit on a study decision
     const handleSubmitStudyOverride = (
         decision: 'include' | 'exclude',
         exclusionTagId: string | null,
@@ -2201,10 +2169,8 @@ const ProjectReview = () => {
         if (applied.pmid) keys.unshift(studyEditKey(applied.pmid));
 
         if (managed?.keeps === 'edits') {
-            // DecisionEditRecorder will record once the debounced board save completes, attaching this note.
             setPendingDecisionNote(keys, note);
         } else {
-            // Manual projects record explicit Review-tab overrides directly.
             recordDecisionEdits(
                 projectId,
                 [
@@ -2229,7 +2195,6 @@ const ProjectReview = () => {
         enqueueSnackbar('Override saved.', { variant: 'success' });
     };
 
-    // Inline Agree on an analysis selection
     const handleAgreeAnalysis = (row: IUnifiedSelectionRow) => {
         if (!projectId) return;
         recordDecisionEdits(
@@ -2257,7 +2222,6 @@ const ProjectReview = () => {
         enqueueSnackbar('Marked as agreed.', { variant: 'success' });
     };
 
-    // Inline Override submit on an analysis selection
     const handleSubmitAnalysisOverride = (nextUsed: boolean, note: string) => {
         if (!analysisOverrideTarget || !analysisOverrideTarget.analysisId || !annotationId || !projectId) return;
         const keys = [
@@ -2315,14 +2279,12 @@ const ProjectReview = () => {
         window.setTimeout(() => setCopiedQuery(false), 1800);
     };
 
-    // Helper for quick jump buttons into the collapsed Decisions disclosure
     const openDecisionsWithFilter = (targetStage: 'abstract' | 'fulltext' | 'selection', filter: string) => {
         setStage(targetStage);
         setJumpFilter(filter);
         setDecisionsOpen(true);
     };
 
-    // Build studyset sync message
     const studysetSyncMessage = useMemo(() => {
         const parts: string[] = [];
         if (studysetSync.excludedStillInStudyset > 0) {
@@ -2336,7 +2298,6 @@ const ProjectReview = () => {
         return parts.length ? `${parts.join(', and ')}.` : '';
     }, [studysetSync]);
 
-    // Meta-analysis per-target study/analysis counts from Synthesizer review when available
     const targetCounts = useMemo(() => {
         const map = new Map<string, { studies: number; analyses: number }>();
         if (!review) return map;
@@ -2348,7 +2309,6 @@ const ProjectReview = () => {
         return map;
     }, [review, selectionRows]);
 
-    // Provenance metadata for Method & protocol disclosure
     const sourceLabel = review ? (review.search.source === 'neurostore' ? 'NeuroStore' : 'PubMed') : null;
     const pushed = origin?.pushed_at ? new Date(origin.pushed_at).toLocaleDateString() : null;
     const amendments = origin?.protocol?.amendments;
@@ -2387,7 +2347,6 @@ const ProjectReview = () => {
 
     return (
         <Stack spacing={3}>
-            {/* 1. Studyset sync warning (shown whenever overrides haven't reached the studyset yet) */}
             {studysetSync.isOutOfSync && (
                 <Alert
                     severity="warning"
@@ -2418,7 +2377,6 @@ const ProjectReview = () => {
                 </Alert>
             )}
 
-            {/* 2. Compact Meta-analyses summary band (or project progress strip when none exist yet) */}
             <Box
                 sx={{
                     ...SURFACE_SX,
@@ -2662,7 +2620,6 @@ const ProjectReview = () => {
                 )}
             </Box>
 
-            {/* 3. Live Study Selection Funnel (2-column PRISMA or Single-stage Simple) */}
             <Box sx={{ ...SURFACE_SX, p: { xs: 2.5, md: 3 } }}>
                 <Box
                     sx={{
@@ -2750,7 +2707,6 @@ const ProjectReview = () => {
                 )}
             </Box>
 
-            {/* 4. Collapsed Disclosure: Included studies */}
             {includedStudyItems.length > 0 && (
                 <SectionDisclosure
                     title={`Included studies (${formatCount(includedStudyItems.length)})`}
@@ -2840,7 +2796,6 @@ const ProjectReview = () => {
                 </SectionDisclosure>
             )}
 
-            {/* 5. Collapsed Disclosure: Unified Screening & Selection Decisions */}
             {totalDecisions > 0 && (
                 <SectionDisclosure
                     title={review ? 'Screening & selection decisions' : 'Screening decisions'}
@@ -2974,7 +2929,6 @@ const ProjectReview = () => {
                 </SectionDisclosure>
             )}
 
-            {/* 6. Collapsed Disclosure: Method & protocol (Synthesizer) OR Sources & imports (Manual) */}
             {(review || curationImports.length > 0) && (
                 <SectionDisclosure
                     title={review ? 'Method & protocol' : 'Sources & imports'}
@@ -3144,7 +3098,6 @@ const ProjectReview = () => {
                 </SectionDisclosure>
             )}
 
-            {/* Inline Override Dialogs */}
             <StudyOverrideDialog
                 key={`study-${studyOverrideTarget?.id ?? 'closed'}`}
                 row={studyOverrideTarget}

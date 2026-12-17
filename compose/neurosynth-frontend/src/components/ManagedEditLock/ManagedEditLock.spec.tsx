@@ -63,7 +63,6 @@ describe('ManagedEditLock', () => {
         expect(screen.getByRole('button', { name: 'edit' })).toBeEnabled();
         expect(screen.getByRole('alert')).toHaveTextContent('The next push from Synthesizer will overwrite');
 
-        // Another page of the same project, in the same browser session, stays unlocked.
         unmount();
         renderInProject(
             <ManagedEditLockProvider part="studyset" area="extraction">

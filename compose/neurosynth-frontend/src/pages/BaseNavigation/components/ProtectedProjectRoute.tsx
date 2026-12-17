@@ -54,7 +54,6 @@ const ProtectedProjectRoute = ({
 
     return (
         <>
-            {/* Only the owner changes decisions; a visitor's view records nothing. */}
             {userCanEdit && <DecisionEditRecorder />}
             {children}
         </>

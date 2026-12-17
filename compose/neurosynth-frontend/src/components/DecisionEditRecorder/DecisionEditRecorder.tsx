@@ -29,7 +29,6 @@ import {
     useProjectManaged,
 } from 'stores/projects/ProjectStore';
 
-/** The curation board a project save sends, if the mutation is a save of this project's board. */
 const boardSaved = (variables: unknown, projectId: string): Partial<ICurationMetadata> | undefined => {
     const save = variables as {
         projectId?: string;
@@ -53,7 +52,6 @@ const boardInResponse = (data: unknown): Partial<ICurationMetadata> | undefined 
     return Array.isArray(curation?.columns) ? curation : undefined;
 };
 
-/** Study PMIDs from the studies and studysets this page has already read. */
 const pmidsInCache = (queryClient: QueryClient) => {
     const pmids = new Map<string, string>();
     const take = (study: unknown) => {
@@ -70,17 +68,6 @@ const pmidsInCache = (queryClient: QueryClient) => {
     return (studyId: string | undefined | null) => (studyId ? pmids.get(studyId) : undefined);
 };
 
-/**
- * Records the owner's changes to decisions a tool made on this project (neurostore ADR 0026), when
- * the tool declares that it keeps them (provenance.managed.keeps is "edits"):
- * - a record moved to another column, or given another exclusion, on the curation board;
- * - an analysis put in or taken out of a meta-analysis's column in the annotation.
- *
- * It records a change once the save that holds it succeeds, comparing what was saved with what
- * was saved (or loaded) before, so a refused save (an out-of-date tab) records nothing. It
- * watches react-query's saves, not any one control, so the board and the annotation table are
- * unchanged. Renders nothing.
- */
 const DecisionEditRecorder = () => {
     const queryClient = useQueryClient();
     const projectId = useProjectId();
@@ -106,26 +93,18 @@ const DecisionEditRecorder = () => {
         });
     });
 
-    // Edits wait a moment to go together; send them if the page is hidden or closed meanwhile.
     useEffect(() => {
         if (!keeps) return;
         window.addEventListener('pagehide', flushAllDecisionEdits);
         return () => window.removeEventListener('pagehide', flushAllDecisionEdits);
     }, [keeps]);
 
-    // The board as last loaded or saved. Loading another project starts again from what it
-    // loaded, so a load is never an edit. (The store does not reload a project in place.)
     const saved = useRef<{ projectId?: string; placements?: TPlacements }>({});
     useEffect(() => {
         if (saved.current.projectId === projectId && saved.current.placements) return;
         saved.current = { projectId, placements: placements(columns, exclusionLabels(prisma, exclusionTags)) };
-        // Only the board a project loads with is the baseline; later ones come from its saves, below.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [columns, projectId]);
+    }, [columns, projectId, prisma, exclusionTags]);
 
-    // The board: each successful save against the board saved before it, seen as the mutation
-    // that sent it or as its response written into the project's query. A save seen both ways
-    // records once: the second finds nothing new against the first.
     useEffect(() => {
         if (!watchesCuration || !projectId) return;
         const projectKey = JSON.stringify(['projects', projectId]);
@@ -151,20 +130,17 @@ const DecisionEditRecorder = () => {
         };
     }, [watchesCuration, projectId, decidedBy, queryClient]);
 
-    // The annotation: each save's notes against the notes before it started.
     useEffect(() => {
         if (!watchesAnnotation || !projectId || !annotationId) return;
         const key = annotationQueries.byId(annotationId).queryKey;
         const keyText = JSON.stringify(key);
         const pending = new Map<number, Map<string, IAnnotationNote>>();
         const visit = new Map<string, IAnnotationNote>();
-        // Saved notes with no "before" by id (a cloned study's analyses), until the annotation is read again.
         let unresolved: { before: IAnnotationNote[]; notes: IAnnotationNote[] }[] = [];
         const current = () => {
             const notes = new Map<string, IAnnotationNote>();
             const cached = queryClient.getQueryData(key) as { notes?: IAnnotationNote[] } | undefined;
             for (const note of cached?.notes ?? []) if (note.analysis) notes.set(note.analysis, note);
-            // Saves already made in this visit win over a cache that may not have refetched yet.
             visit.forEach((note, analysis) => notes.set(analysis, { ...notes.get(analysis), ...note }));
             return notes;
         };
@@ -175,7 +151,6 @@ const DecisionEditRecorder = () => {
             const notes = notesSaved(mutation.state.variables, annotationId);
             if (!notes) return;
             if (action.type === 'pending') {
-                // A save with an onMutate reports pending twice; the second may follow an optimistic update.
                 if (!pending.has(mutation.mutationId)) pending.set(mutation.mutationId, current());
             } else if (action.type === 'success') {
                 const before = pending.get(mutation.mutationId);

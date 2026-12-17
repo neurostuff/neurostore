@@ -8,24 +8,9 @@ import {
 } from 'hooks/decisionEdits/decisionEdits.records';
 import { ISynthesizerDecision, ISynthesizerSelection } from 'hooks/projects/Project.types';
 
-/**
- * Which of an agent's decisions Compose now holds differently (neurostore ADR 0026), so the
- * Review tab can show which decisions are the agent's and which a person made.
- *
- * A decision is changed when the project's state differs from it: the record's place on the
- * curation board for a screening decision, the analysis's tick in the annotation for a selection.
- * That is what the tool itself keeps on its next push. The decision-edit records, when the viewer
- * can read them, only say who made the value that stands and when.
- */
-
-/** The PRISMA columns a tool's board uses, in order; a stage is decided in its own column. */
 export const PRISMA_COLUMNS = ['Identification', 'Screening', 'Eligibility', 'Included'];
 const STAGE_COLUMN = { abstract: 1, fulltext: 2 } as const;
 
-/**
- * Tags a tool's board gives records it did not exclude at full text: eligible, but without
- * coordinates or an analysis any meta-analysis took; or not screened, for want of a text.
- */
 const ELIGIBLE_TAGS = new Set(['synthesizer_no_coordinates', 'synthesizer_fulltext_no_analysis']);
 const UNSCREENED_TAGS = new Set(['neurosynth_reports_not_retrieved_exclusion']);
 
@@ -33,20 +18,11 @@ export type TStage = keyof typeof STAGE_COLUMN;
 
 export interface IReviewChange {
     kind: 'study' | 'analysis';
-    /** The agent's decision, in words. */
     from: string;
-    /** The decision Compose holds now, in words. */
     to: string;
-    /** Who made it, and when, if the viewer can read the records and one was kept. */
     record?: IDecisionEdit;
 }
 
-/**
- * What a record's place on the board says about a screening stage: past the stage's column it
- * was included; excluded at or before it, it was excluded; otherwise it waits to be screened.
- * A column the tool's board does not have (one a person added or renamed), or a record left
- * unscreened for want of a text, says nothing.
- */
 export const stageOutcome = (
     placement: Pick<IStudyPlacement, 'column' | 'exclusion_tag_id'> | null | undefined,
     stage: TStage
@@ -64,11 +40,6 @@ export const stageOutcome = (
 const agentDecision = (d: ISynthesizerDecision) =>
     d.decision === 'exclude' ? `Excluded${d.failed.length ? ` · ${d.failed.join(', ')}` : ''}` : 'Included';
 
-/**
- * The screening decisions of one stage that Compose holds differently, by PMID: the record now
- * sits on the other side of that stage, waits to be screened again, or (as only a record says)
- * a person gave it another exclusion.
- */
 export const screeningChanges = (
     decisions: ISynthesizerDecision[],
     stage: TStage,
@@ -95,15 +66,9 @@ export const screeningChanges = (
     return out;
 };
 
-/** A selection row's key: the study, the analysis by name, and the meta-analysis. */
 export const selectionKey = (s: Pick<ISynthesizerSelection, 'pmid' | 'analysis' | 'target'>) =>
     `${s.pmid}|${s.analysis}|${s.target}`;
 
-/**
- * The selections Compose's annotation holds differently, by selection key. The analysis is
- * found by NeuroStore's id, or, after its study was cloned, by its name in a study of the same
- * name.
- */
 export const selectionChanges = (
     selections: ISynthesizerSelection[],
     notes: IAnnotationNote[] | undefined,

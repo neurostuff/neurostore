@@ -66,17 +66,14 @@ export interface IUnifiedScreeningRow {
     year: string | number | null;
     journal: string | null;
     abstractText: string | null;
-    /** What the project holds RIGHT NOW. */
     currentStatus: 'include' | 'exclude' | 'uncertain' | 'pending';
     currentReason: string | null;
     currentPlacement: IStudyPlacement | null;
-    /** Present when the current decision overrides an earlier one. */
     originalLabel: string | null;
     decidedBy: string;
     decidedAt: string | null;
     override?: IReviewChange;
     agreedRecord?: IDecisionEdit;
-    /** Borderline / unclear criteria (agent) or Needs Review tag (manual). */
     needsLook: boolean;
     failed: string[];
     unclear: string[];
@@ -92,9 +89,7 @@ export interface IUnifiedSelectionRow {
     target: string;
     analysisId: string | null;
     annotationNote: IAnnotationNote | null;
-    /** What the project holds RIGHT NOW. */
     currentUsed: boolean;
-    /** Present when overridden from the agent's selection. */
     originalUsed: boolean | null;
     originalLabel: string | null;
     override?: IReviewChange;
@@ -104,7 +99,6 @@ export interface IUnifiedSelectionRow {
     agentQuotes: ISynthesizerQuote[];
 }
 
-/** Find the newest agreement record matching the item's current decision. */
 export const agreementRecordFor = (
     byKey: Map<string, IDecisionEdit[]>,
     keys: string[],
@@ -149,11 +143,6 @@ const sourceSummary = (columns: ICurationColumn[], fallbackSource?: string): str
     return fallbackSource ? `Retrieved from ${fallbackSource}` : undefined;
 };
 
-/**
- * Builds the study selection funnel from the live Compose curation board whenever columns exist
- * (handling both 4-column PRISMA and 2-column Simple workflows), and falls back to Synthesizer's
- * snapshot funnel when no board columns are loaded.
- */
 export const buildStudySelectionFunnel = ({
     review,
     columns,
@@ -180,7 +169,6 @@ export const buildStudySelectionFunnel = ({
     const overrideCount = overriddenPmids.size;
     const totalFromBoard = cols.reduce((sum, col) => sum + (col.stubStudies?.length ?? 0), 0);
 
-    // 1. Live PRISMA curation board (4+ columns: Identification -> Screening -> Eligibility -> Included)
     if (cols.length >= 4 && isPrisma && totalFromBoard > 0) {
         const col0 = cols[0].stubStudies ?? [];
         const col1 = cols[1].stubStudies ?? [];
@@ -268,7 +256,6 @@ export const buildStudySelectionFunnel = ({
         };
     }
 
-    // 2. Live Single-stage ("Simple") curation board (e.g. Unreviewed -> Included)
     if (cols.length >= 2 && !isPrisma && totalFromBoard > 0) {
         const includedCol = cols[cols.length - 1].stubStudies ?? [];
         const nonIncludedStubs = cols.slice(0, -1).flatMap((c) => c.stubStudies ?? []);
@@ -305,7 +292,6 @@ export const buildStudySelectionFunnel = ({
         };
     }
 
-    // 3. Synthesizer snapshot fallback (no curation columns populated)
     if (review) {
         const total = review.funnel.records ?? 0;
         const exclAbs = review.funnel.excluded_abstract ?? 0;
@@ -382,7 +368,6 @@ export const buildStudySelectionFunnel = ({
     };
 };
 
-/** Compares the curation board's Included column against studyset.studyset_studies. */
 export const computeStudysetSync = ({
     includedStubs,
     studysetStudies,
@@ -398,7 +383,6 @@ export const computeStudysetSync = ({
         studysetStudies.map((assoc) => assoc.curation_stub_uuid).filter((id): id is string => !!id)
     );
 
-    // If a legacy studyset has no curation_stub_uuid links at all, compare counts only when unambiguous.
     if (studysetStubIds.size === 0 && studysetStudies.length > 0) {
         return { isOutOfSync: false, excludedStillInStudyset: 0, includedNotInStudyset: 0 };
     }
@@ -426,10 +410,6 @@ const formatAgentOriginal = (d: ISynthesizerDecision): string => {
     return 'Synthesizer: Uncertain';
 };
 
-/**
- * Builds unified screening decision rows for a Synthesizer review stage, leading with what
- * Compose holds now (when overridden) and surfacing borderline/unclear calls first.
- */
 export const buildAgentScreeningRows = ({
     decisions,
     stage,
@@ -524,14 +504,9 @@ export const buildAgentScreeningRows = ({
         };
     });
 
-    // Surface uncertain / unclear decisions first while preserving order within each group.
     return [...rows].sort((a, b) => Number(b.needsLook) - Number(a.needsLook));
 };
 
-/**
- * Builds unified screening decision rows for a Manual Compose project (PRISMA or Single-stage).
- * Treats any later recorded change in decision-edits as an override.
- */
 export const buildManualScreeningRows = ({
     columns,
     isPrisma,
@@ -543,7 +518,6 @@ export const buildManualScreeningRows = ({
 }: {
     columns: ICurationColumn[];
     isPrisma: boolean;
-    /** For PRISMA: 1 (Screening) or 2 (Eligibility). Ignored for Simple (single-stage). */
     stageIndex: number;
     prismaConfig?: Partial<IPRISMAConfig>;
     exclusionTags?: ITag[];
@@ -557,7 +531,6 @@ export const buildManualScreeningRows = ({
     const rows: IUnifiedScreeningRow[] = [];
 
     columns.forEach((col, colIdx) => {
-        // In PRISMA stage view, only include studies that reached this stage (colIdx >= stageIndex).
         if (isPrisma && colIdx < stageIndex) return;
 
         for (const stub of col.stubStudies ?? []) {
@@ -640,7 +613,6 @@ export const buildManualScreeningRows = ({
     return [...rows].sort((a, b) => Number(b.needsLook) - Number(a.needsLook));
 };
 
-/** Builds unified analysis selection rows leading with the current tick state. */
 export const buildSelectionRows = ({
     selections,
     studyNames,
@@ -697,11 +669,6 @@ export const buildSelectionRows = ({
     });
 };
 
-/**
- * Applies a one-step override to curation board columns:
- * - Include -> moves the stub directly to the Included (last) column and clears exclusionTag.
- * - Exclude -> moves the stub to targetColumnIndex with the chosen exclusionTagId.
- */
 export const applyStudyOverrideToColumns = ({
     columns,
     stubId,
@@ -773,7 +740,6 @@ export const applyStudyOverrideToColumns = ({
     };
 };
 
-/** Returns the selectable exclusion tags for a stage (PRISMA phase or plain list). */
 export const stageExclusionTags = ({
     isPrisma,
     stage,

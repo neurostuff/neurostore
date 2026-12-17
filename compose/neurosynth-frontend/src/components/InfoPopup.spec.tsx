@@ -52,7 +52,7 @@ describe('InfoPopup', () => {
         renderOnCuration();
         await userEvent.click(screen.getByRole('checkbox'));
         await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-        sessionStorage.clear(); // a new browser session
+        sessionStorage.clear();
         const { unmount } = renderOnCuration();
         expect(screen.queryByTestId('mock-base-dialog')).not.toBeInTheDocument();
         unmount();

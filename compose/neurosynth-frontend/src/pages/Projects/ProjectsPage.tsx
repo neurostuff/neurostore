@@ -24,7 +24,6 @@ const ProjectsPage = () => {
         pageOfResults,
     } = useSearchProjects(user?.sub);
     const projectIds = (projectsResponse?.results || []).map((project) => project?.id).filter(Boolean) as string[];
-    // One request for the agent chips of every card on the page.
     const { data: agentSummaries, isSuccess: agentSummariesLoaded } = useAgentActivitySummaries('projects', projectIds);
 
     return (

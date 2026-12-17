@@ -133,19 +133,19 @@ describe('DecisionEditRecorder', () => {
                 data: { id: 'project-id', provenance: { curationMetadata: { columns, exclusionTags: [] } } },
             });
 
-            // A fetch (another tab's save, a tool's push) is not this person's edit.
             await act(async () => {
-                await queryClient.fetchQuery({ queryKey: ['projects', 'project-id'], queryFn: async () => response(MOVED) });
+                await queryClient.fetchQuery({
+                    queryKey: ['projects', 'project-id'],
+                    queryFn: async () => response(MOVED),
+                });
             });
             expect(recordDecisionEdits).not.toHaveBeenCalled();
 
-            // The save queue writes its response by hand, as useUpdateProject's onSuccess does.
             act(() => {
                 queryClient.setQueryData(['projects', 'project-id'], response(MOVED));
             });
             expect(recorded()).toEqual([expect.objectContaining({ item: { stub_id: 's1', pmid: '111' } })]);
 
-            // The same save seen again as its mutation records nothing more.
             await saveProject(MOVED);
             expect(recorded()).toHaveLength(1);
         });
@@ -162,11 +162,27 @@ describe('DecisionEditRecorder', () => {
             queryClient.setQueryData(annotationQueries.byId(ANNOTATION).queryKey, {
                 id: ANNOTATION,
                 notes: [
-                    { analysis: 'a1', analysis_name: 'A > B', study: 'st1', study_name: 'Smith', study_year: 2020, note: { included: true } },
-                    { analysis: 'a2', analysis_name: 'B > A', study: 'st1', study_name: 'Smith', study_year: 2020, note: { included: false } },
+                    {
+                        analysis: 'a1',
+                        analysis_name: 'A > B',
+                        study: 'st1',
+                        study_name: 'Smith',
+                        study_year: 2020,
+                        note: { included: true },
+                    },
+                    {
+                        analysis: 'a2',
+                        analysis_name: 'B > A',
+                        study: 'st1',
+                        study_name: 'Smith',
+                        study_year: 2020,
+                        note: { included: false },
+                    },
                 ],
             });
-            queryClient.setQueryData(['studysets', 'detail', 'nested', 'ss1'], { studies: [{ id: 'st1', pmid: '111' }] });
+            queryClient.setQueryData(['studysets', 'detail', 'nested', 'ss1'], {
+                studies: [{ id: 'st1', pmid: '111' }],
+            });
         });
 
         it('records an analysis taken out of a column, with its name and PMID', async () => {
@@ -185,7 +201,13 @@ describe('DecisionEditRecorder', () => {
             expect(recorded()).toEqual([
                 {
                     kind: 'analysis',
-                    item: { analysis_id: 'a1', study_id: 'st1', column: 'included', analysis_name: 'A > B', pmid: '111' },
+                    item: {
+                        analysis_id: 'a1',
+                        study_id: 'st1',
+                        column: 'included',
+                        analysis_name: 'A > B',
+                        pmid: '111',
+                    },
                     before: { included: true },
                     after: { included: false },
                     decided_by: 'synthesizer',
@@ -215,8 +237,22 @@ describe('DecisionEditRecorder', () => {
                 queryClient.setQueryData(annotationQueries.byId(ANNOTATION).queryKey, {
                     id: ANNOTATION,
                     notes: [
-                        { analysis: 'c1', analysis_name: 'A > B', study: 'clone', study_name: 'Smith', study_year: 2020, note: { included: false } },
-                        { analysis: 'c2', analysis_name: 'B > A', study: 'clone', study_name: 'Smith', study_year: 2020, note: { included: false } },
+                        {
+                            analysis: 'c1',
+                            analysis_name: 'A > B',
+                            study: 'clone',
+                            study_name: 'Smith',
+                            study_year: 2020,
+                            note: { included: false },
+                        },
+                        {
+                            analysis: 'c2',
+                            analysis_name: 'B > A',
+                            study: 'clone',
+                            study_name: 'Smith',
+                            study_year: 2020,
+                            note: { included: false },
+                        },
                     ],
                 });
             });
