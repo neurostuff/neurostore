@@ -25,6 +25,7 @@ import {
     useUpdateStudyInDB,
 } from 'stores/study/StudyStore';
 import { mockAnalyses, mockStorePoints, mockStoreStudy, mockStudysetNotNested } from 'testing/mockData';
+import API from 'api/api.config';
 import useSaveStudy from './useSaveStudy';
 
 vi.mock('@tanstack/react-query');
@@ -101,20 +102,33 @@ describe('useSaveStudy hook', () => {
         render(<DummyComponent />);
     });
 
-    it('should not save a new analysis that shares a name with another', async () => {
+    it('should save a new analysis that shares a name with another, matching it by order', async () => {
         const analyses = mockAnalyses();
-        (useStudyAnalyses as Mock).mockReturnValue([...analyses, { ...analyses[0], id: 'temp-id', isNew: true }]);
+        analyses[0].points = mockStorePoints();
+        const sent = [...analyses, { ...analyses[0], id: 'temporary-id', isNew: true }];
+        (useStudyAnalyses as Mock).mockReturnValue(sent);
         (useStudyHasBeenEdited as Mock).mockReturnValue(true);
+        (useUpdateStudyInDB as Mock).mockReturnValue(
+            vi.fn().mockResolvedValue({
+                analyses: [
+                    ...analyses.map((analysis, index) => ({ ...analysis, order: index + 1 })),
+                    { id: 'saved-id', name: analyses[0].name, order: sent.length },
+                ],
+            })
+        );
+        const studyAnnotationsTable = createStudyAnnotationsTable(
+            createAnnotationEdits({
+                rows: [{ analysis: 'temporary-id', study: 'study-id', isNew: true, note: { included: false } }],
+                editedRowIndexes: new Set([0]),
+            })
+        );
 
-        render(<DummyComponent studyAnnotationsTable={createStudyAnnotationsTable(createAnnotationEdits())} />);
+        render(<DummyComponent studyAnnotationsTable={studyAnnotationsTable} annotationHasEdits />);
         await clickSave();
 
-        expect(useSnackbar().enqueueSnackbar).toHaveBeenCalledWith(
-            expect.stringContaining(`Duplicate analysis name: ${analyses[0].name}`),
-            { variant: 'warning' }
-        );
-        expect(useUpdateAnnotationByAnnotationAndAnalysisIds('').mutateAsync).not.toHaveBeenCalled();
-        expect(useUpdateStudyInDB()).not.toHaveBeenCalled();
+        expect(useUpdateAnnotationByAnnotationAndAnalysisIds('').mutateAsync).toHaveBeenCalledWith([
+            { id: 'annotation-id_saved-id', note: { included: false } },
+        ]);
     });
 
     it('should save an edited study of the user whose existing analyses share a name', async () => {
@@ -154,26 +168,42 @@ describe('useSaveStudy hook', () => {
         expect(useUpdateAnnotationByAnnotationAndAnalysisIds('').mutateAsync).toHaveBeenCalled();
     });
 
-    it('should not copy a study with annotation changes when its analyses share a name', async () => {
-        // the annotation changes are moved onto the copy's analyses by name, which would be ambiguous
-        const analyses = mockAnalyses();
-        (useStudyAnalyses as Mock).mockReturnValue([...analyses, { ...analyses[0], id: 'another-id' }]);
+    it('should move each annotation change onto the analysis copied from it when analyses share a name', async () => {
+        const nonNestedMockStudyset = mockStudysetNotNested();
+        const study = mockStoreStudy();
+        study.id = (nonNestedMockStudyset.studies as string[])[0];
+        (useStudy as Mock).mockReturnValue(study);
         (useStudyHasBeenEdited as Mock).mockReturnValue(true);
         (useStudyUser as Mock).mockReturnValue('different-user');
-
-        render(
-            <DummyComponent
-                studyAnnotationsTable={createStudyAnnotationsTable(createAnnotationEdits())}
-                annotationHasEdits
-            />
+        const first = { ...mockAnalyses()[0], id: 'original-a', name: 'Greater reduction', points: mockStorePoints() };
+        const second = { ...first, id: 'original-b' };
+        (useStudyAnalyses as Mock).mockReturnValue([first, second]);
+        (API.NeurostoreServices.StudiesService.studiesIdGet as Mock).mockResolvedValueOnce({
+            data: {
+                id: 'cloned-study-id',
+                analyses: [
+                    { id: 'copy-b', name: 'Greater reduction', source_id: 'original-b', order: 2 },
+                    { id: 'copy-a', name: 'Greater reduction', source_id: 'original-a', order: 1 },
+                ],
+            },
+        });
+        const studyAnnotationsTable = createStudyAnnotationsTable(
+            createAnnotationEdits({
+                rows: [
+                    { analysis: 'original-a', study: study.id, isNew: false, note: { included: true } },
+                    { analysis: 'original-b', study: study.id, isNew: false, note: { included: false } },
+                ],
+                editedRowIndexes: new Set([0, 1]),
+            })
         );
+
+        render(<DummyComponent studyAnnotationsTable={studyAnnotationsTable} annotationHasEdits />);
         await clickSave();
 
-        expect(useSnackbar().enqueueSnackbar).toHaveBeenCalledWith(
-            expect.stringContaining('Saving makes your own copy of this study'),
-            { variant: 'warning' }
-        );
-        expect(useCreateStudy().mutateAsync).not.toHaveBeenCalled();
+        expect(useUpdateAnnotationByAnnotationAndAnalysisIds('').mutateAsync).toHaveBeenCalledWith([
+            { id: 'annotation-id_copy-a', note: { included: true } },
+            { id: 'annotation-id_copy-b', note: { included: false } },
+        ]);
     });
 
     it('should throw an error for empty study points', async () => {
@@ -333,13 +363,19 @@ describe('useSaveStudy hook', () => {
     });
 
     it('should use the saved analysis id for a new analysis row', async () => {
-        const mockAnalysesWithNewAnalysis = mockAnalyses();
-        mockAnalysesWithNewAnalysis[0].points = mockStorePoints();
-        mockAnalysesWithNewAnalysis.push({ id: 'temporary-id', name: 'new analysis', points: [] });
+        const existingAnalyses = mockAnalyses();
+        existingAnalyses[0].points = mockStorePoints();
+        const mockAnalysesWithNewAnalysis = [
+            ...existingAnalyses,
+            { id: 'temporary-id', name: 'new analysis', points: [], isNew: true },
+        ];
         (useStudyAnalyses as Mock).mockReturnValue(mockAnalysesWithNewAnalysis);
         (useStudyHasBeenEdited as Mock).mockReturnValue(true);
+        // a new analysis is matched by the order it was sent with: its position plus one
         (useUpdateStudyInDB as Mock).mockReturnValue(
-            vi.fn().mockResolvedValue({ analyses: [{ id: 'saved-id', name: 'new analysis' }] })
+            vi.fn().mockResolvedValue({
+                analyses: [{ id: 'saved-id', name: 'new analysis', order: mockAnalysesWithNewAnalysis.length }],
+            })
         );
         const studyAnnotationsTable = createStudyAnnotationsTable(
             createAnnotationEdits({
@@ -396,11 +432,14 @@ describe('useSaveStudy hook', () => {
         (useStudy as Mock).mockReturnValue(mockStudyWithSameIdInStudyset);
         (useStudyHasBeenEdited as Mock).mockReturnValue(true);
         (useStudyUser as Mock).mockReturnValue('different-user');
-        // the cloned study returned by the API mock has the same analysis names with new ids
         const mockAnalysesWithXYZ = mockAnalyses();
         mockAnalysesWithXYZ[0].points = mockStorePoints();
         mockAnalysesWithXYZ[0].id = 'original-analysis-id';
         (useStudyAnalyses as Mock).mockReturnValue(mockAnalysesWithXYZ);
+        // the copy's analysis names the analysis it was copied from in source_id
+        (API.NeurostoreServices.StudiesService.studiesIdGet as Mock).mockResolvedValueOnce({
+            data: { analyses: [{ id: mockAnalyses()[0].id, source_id: 'original-analysis-id', order: 1 }] },
+        });
         const studyAnnotationsTable = createStudyAnnotationsTable(
             createAnnotationEdits({
                 rows: [

@@ -1,3 +1,4 @@
+import { AnalysisReturn } from 'neurostore-typescript-sdk';
 import {
     IStoreAnalysis,
     pointHasInvalidEntry,
@@ -6,37 +7,37 @@ import {
 } from 'stores/study/StudyStore.helpers';
 
 /**
- * A save matches analyses by name in two places: a new analysis is found in the saved study by its
- * name, and when saving makes the user's own copy of someone else's study, the annotation edits are
- * carried over to the copy's analyses by name. Only those names have to be unique. NeuroStore allows
- * duplicate names (a paper's two tables can each report "Greater reduction"), so other analyses may
- * share a name.
+ * The saved analysis each analysis sent in a study save became, keyed by the id the store had for it.
  *
- * @param matchesAllByName true when the save carries annotation edits over to a copy of the study.
- *     Otherwise only names shared with a new analysis count.
+ * - An analysis that already existed keeps its id, or, in a copy of someone else's study, is the copy's
+ *   analysis whose source_id is that id.
+ * - A new analysis has only a temporary id. It is the saved analysis with the order it was sent with:
+ *   storeAnalysesToStudyAnalyses sends each analysis's position plus one, and NeuroStore keeps it.
+ *
+ * Nothing is matched by name, so analyses may share a name.
  */
-export const hasDuplicateStudyAnalysisNames = (
-    analyses: IStoreAnalysis[],
-    matchesAllByName = true
-): { errorMessage: string; isValid: boolean } => {
-    const byName = new Map<IStoreAnalysis['name'], IStoreAnalysis[]>();
-    analyses.forEach((analysis) => byName.set(analysis.name, [...(byName.get(analysis.name) || []), analysis]));
+export const savedAnalysisIdsBySentId = (
+    sentAnalyses: IStoreAnalysis[],
+    savedAnalyses: AnalysisReturn[]
+): Map<string, string> => {
+    const saved = savedAnalyses.filter((analysis): analysis is AnalysisReturn & { id: string } => !!analysis.id);
+    const byId = new Map(saved.map((analysis) => [analysis.id, analysis.id]));
+    const bySourceId = new Map(
+        saved.filter((analysis) => analysis.source_id).map((analysis) => [analysis.source_id as string, analysis.id])
+    );
+    const byOrder = new Map(
+        saved.filter((analysis) => typeof analysis.order === 'number').map((analysis) => [analysis.order, analysis.id])
+    );
 
-    for (const [name, sameName] of byName) {
-        if (sameName.length < 2) continue;
-        if (!matchesAllByName && !sameName.some((analysis) => analysis.isNew)) continue;
-        const reason = matchesAllByName
-            ? 'Saving makes your own copy of this study, and your annotation changes are matched to its analyses by name.'
-            : 'A new analysis is matched to its saved version by name.';
-        return {
-            errorMessage: `Duplicate analysis name: ${name}. ${reason} Please give these analyses unique names and try again.`,
-            isValid: false,
-        };
-    }
-    return {
-        errorMessage: '',
-        isValid: true,
-    };
+    const savedIds = new Map<string, string>();
+    sentAnalyses.forEach((analysis, index) => {
+        if (!analysis.id) return;
+        const savedId = analysis.isNew
+            ? byOrder.get(index + 1)
+            : (byId.get(analysis.id) ?? bySourceId.get(analysis.id) ?? byOrder.get(index + 1));
+        if (savedId) savedIds.set(analysis.id, savedId);
+    });
+    return savedIds;
 };
 
 // If every point is empty, the analysis is empty and we treat it as such. We raise the error
