@@ -3,6 +3,7 @@ import { Box, Typography } from '@mui/material';
 import CreateProjectButton from 'components/Buttons/CreateProjectButton';
 import ProjectsSearchContainer from 'components/Search/ProjectsSearchContainer';
 import StateHandlerComponent from 'components/StateHandlerComponent/StateHandlerComponent';
+import { useAgentActivitySummaries } from 'hooks/agentActivity/useAgentActivity';
 import { INeurosynthProjectReturn } from 'hooks/projects/Project.types';
 import useSearchProjects from 'pages/Projects/hooks/useSearchProjects';
 import ProjectsPageStyles from './ProjectsPage.styles';
@@ -22,6 +23,8 @@ const ProjectsPage = () => {
         pageSize,
         pageOfResults,
     } = useSearchProjects(user?.sub);
+    const projectIds = (projectsResponse?.results || []).map((project) => project?.id).filter(Boolean) as string[];
+    const { data: agentSummaries, isSuccess: agentSummariesLoaded } = useAgentActivitySummaries('projects', projectIds);
 
     return (
         <Box>
@@ -52,7 +55,12 @@ const ProjectsPage = () => {
                                     },
                                 }}
                             >
-                                <ProjectsPageCard {...(project as INeurosynthProjectReturn)} />
+                                <ProjectsPageCard
+                                    {...(project as INeurosynthProjectReturn)}
+                                    agentSummary={
+                                        agentSummariesLoaded ? (agentSummaries.get(project?.id || '') ?? null) : null
+                                    }
+                                />
                             </Box>
                         ))
                     ) : (

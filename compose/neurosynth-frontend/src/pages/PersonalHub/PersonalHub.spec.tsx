@@ -59,18 +59,21 @@ describe('PersonalHub', () => {
         expect(screen.queryByText(/^studies$/i)).not.toBeInTheDocument();
     });
 
-    it('offers composing as the only live destination and takes the user to their projects', async () => {
+    it('offers composing, by hand or with Synthesizer, as the live destinations', async () => {
         render(<PersonalHub />);
 
-        ['Explore meta-analyses', 'Data stories', 'Build one with Synthesizer'].forEach((label) => {
+        ['Explore meta-analyses', 'Data stories'].forEach((label) => {
             const destination = screen.getByRole('button', { name: new RegExp(label, 'i') });
             expect(destination).toBeDisabled();
             expect(destination).toHaveTextContent(/coming soon/i);
         });
+        expect(screen.getByRole('button', { name: /build one with synthesizer/i })).toBeEnabled();
 
         await userEvent.click(screen.getByRole('button', { name: /compose it yourself/i }));
-
         expect(useNavigate()).toHaveBeenCalledWith('/projects');
+
+        await userEvent.click(screen.getByRole('button', { name: /build one with synthesizer/i }));
+        expect(useNavigate()).toHaveBeenCalledWith('/synthesizer');
     });
 
     it('hides the search bar until explore search is enabled', () => {

@@ -23,6 +23,8 @@ import CurationBoardAI from './components/CurationBoardAi';
 import CurationDownloadSummaryButton from './components/CurationDownloadSummaryButton';
 import PrismaDialog from './components/PrismaDialog';
 import StartExtractionButton from './components/StartExtractionButton';
+import { ManagedEditNotice } from 'components/ManagedEditLock/ManagedEditLock';
+import { useEditLock } from 'components/ManagedEditLock/ManagedEditLock.context';
 
 const localStorageNewUIKey = 'show-new-ui-may-30-2025';
 
@@ -52,6 +54,7 @@ const CurationPage = () => {
     }, [projectCreateDate, useNewUI]);
 
     const isPrisma = useProjectCurationIsPrisma();
+    const { locked } = useEditLock();
     const projectName = useProjectName();
     const projectAnalysisType = useProjectAnalysisType();
 
@@ -117,7 +120,7 @@ const CurationPage = () => {
                                 }}
                             />
                         </Tooltip>
-                        {!useNewUI && (
+                        {!useNewUI && !locked && (
                             <>
                                 <Button
                                     variant="contained"
@@ -167,6 +170,7 @@ const CurationPage = () => {
                         />
                     </Box>
                 </Box>
+                <ManagedEditNotice area="curation" sx={{ marginBottom: '0.5rem' }} />
                 <Box sx={{ height: '100%', overflow: 'hidden' }}>
                     {useNewUI ? <CurationBoardAI /> : <CurationBoardBasic />}
                 </Box>

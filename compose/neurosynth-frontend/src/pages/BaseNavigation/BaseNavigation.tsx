@@ -11,22 +11,26 @@ import HelpPage from 'pages/HelpPage/HelpPage';
 import NotFoundPage from 'pages/NotFound/NotFoundPage';
 import ProjectEditMetaAnalyses from 'pages/Project/components/ProjectEditMetaAnalyses';
 import ProjectViewMetaAnalyses from 'pages/Project/components/ProjectViewMetaAnalyses';
+import ProjectReview from 'pages/Project/components/ProjectReview';
 import ProjectPage from 'pages/Project/ProjectPage';
+import ProjectIndexRedirect from 'pages/Project/components/ProjectIndexRedirect';
 import ProjectsPage from 'pages/Projects/ProjectsPage';
 import BaseStudyPage from 'pages/Study/BaseStudyPage';
 import TermsAndConditions from 'pages/TermsAndConditions/TermsAndConditions';
 import UserProfilePage from 'pages/UserProfile/UserProfilePage';
 import React, { Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import HomePage from 'pages/HomePage/HomePage';
 import BaseNavigationStyles from './BaseNavigation.styles';
 import ProtectedRoute from './components/ProtectedRoute';
 import { CurationBoardGroupsProvider } from 'pages/Curation/context/CurationBoardGroupsContext';
 import AnnotationGuard from './components/AnnotationGuard';
+import { ManagedEditLockProvider } from 'components/ManagedEditLock/ManagedEditLock';
 
 const EditStudyPage = React.lazy(() => import('pages/Study/EditStudyPage'));
 const ProjectStudyPage = React.lazy(() => import('pages/Study/ProjectStudyPage'));
 const StudiesPage = React.lazy(() => import('pages/Studies/StudiesPage'));
+const SynthesizerPage = React.lazy(() => import('pages/Synthesizer/SynthesizerPage'));
 
 const MetaAnalysesPage = React.lazy(() => import('pages/MetaAnalyses/MetaAnalysesPage'));
 const MetaAnalysisPage = React.lazy(() => import('pages/MetaAnalysis/MetaAnalysisPage'));
@@ -93,7 +97,8 @@ const BaseNavigation = () => {
                                 path="meta-analyses"
                                 element={<ProjectViewMetaAnalyses />}
                             />,
-                            <Route key="project-id-index" index element={<Navigate replace to="project" />} />,
+                            <Route key="project-id-review" path="review" element={<ProjectReview />} />,
+                            <Route key="project-id-index" index element={<ProjectIndexRedirect />} />,
                         ]}
                     />
                     <Route
@@ -101,9 +106,11 @@ const BaseNavigation = () => {
                         element={
                             <ProtectedProjectRoute errorMessage="You do not have access to this page">
                                 <Box sx={BaseNavigationStyles.curationPageContainer}>
-                                    <CurationBoardGroupsProvider>
-                                        <CurationPage />
-                                    </CurationBoardGroupsProvider>
+                                    <ManagedEditLockProvider part="curation">
+                                        <CurationBoardGroupsProvider>
+                                            <CurationPage />
+                                        </CurationBoardGroupsProvider>
+                                    </ManagedEditLockProvider>
                                 </Box>
                             </ProtectedProjectRoute>
                         }
@@ -116,7 +123,9 @@ const BaseNavigation = () => {
                                 errorMessage="You do not own this project, so you cannot search for studies in it."
                             >
                                 <Box sx={BaseNavigationStyles.pagesContainer}>
-                                    <CurationSearchPage />
+                                    <ManagedEditLockProvider part="curation" area="curation" inertWhenLocked>
+                                        <CurationSearchPage />
+                                    </ManagedEditLockProvider>
                                 </Box>
                             </ProtectedProjectRoute>
                         }
@@ -127,7 +136,9 @@ const BaseNavigation = () => {
                             <ProtectedProjectRoute errorMessage="You do not have access to this page">
                                 <AnnotationGuard>
                                     <Box sx={BaseNavigationStyles.pagesContainer}>
-                                        <ExtractionPage />
+                                        <ManagedEditLockProvider part="studyset" area="extraction">
+                                            <ExtractionPage />
+                                        </ManagedEditLockProvider>
                                     </Box>
                                 </AnnotationGuard>
                             </ProtectedProjectRoute>
@@ -141,7 +152,9 @@ const BaseNavigation = () => {
                                 errorMessage="You do not have access to this page"
                             >
                                 <AnnotationGuard>
-                                    <EditStudyPage />
+                                    <ManagedEditLockProvider part="studyset" area="study" inertWhenLocked>
+                                        <EditStudyPage />
+                                    </ManagedEditLockProvider>
                                 </AnnotationGuard>
                             </ProtectedProjectRoute>
                         }
@@ -161,7 +174,9 @@ const BaseNavigation = () => {
                         element={
                             <ProtectedProjectRoute errorMessage="You do not have access to this page">
                                 <Box sx={BaseNavigationStyles.pagesContainer}>
-                                    <AnnotationsPage />
+                                    <ManagedEditLockProvider part="annotation" area="annotation">
+                                        <AnnotationsPage />
+                                    </ManagedEditLockProvider>
                                 </Box>
                             </ProtectedProjectRoute>
                         }
@@ -224,6 +239,7 @@ const BaseNavigation = () => {
                         }
                     />
                     <Route path="/help" element={<HelpPage />} />
+                    <Route path="/synthesizer" element={<SynthesizerPage />} />
                     <Route
                         path="/forbidden"
                         element={

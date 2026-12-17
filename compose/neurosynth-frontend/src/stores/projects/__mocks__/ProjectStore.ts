@@ -54,6 +54,7 @@ const useSetExclusionForStub = vi.fn().mockReturnValue(vi.fn());
 const useProjectExclusionTag = vi.fn().mockReturnValue(undefined);
 
 const useProjectCurationPrismaConfig = vi.fn().mockReturnValue({ isPrisma: false });
+const useProjectCurationExclusionTags = vi.fn().mockReturnValue([]);
 
 const useUpdateStubField = vi.fn().mockReturnValue(vi.fn());
 
@@ -61,8 +62,20 @@ const useUpdateExclusionTag = vi.fn().mockReturnValue(vi.fn());
 const useProjectIsPublic = vi.fn().mockReturnValue(false);
 
 const useInitProjectStoreIfRequired = vi.fn();
+const useProjectOrigin = vi.fn().mockReturnValue(undefined);
+const useProjectManaged = vi.fn().mockReturnValue(undefined);
+const useProjectSynthesizerReview = vi.fn().mockReturnValue(undefined);
+const useProjectMetaAnalyses = vi.fn().mockReturnValue([]);
+const useUpdateCurationColumns = vi.fn().mockReturnValue(vi.fn());
+const useAllowEditMetaAnalyses = vi.fn().mockReturnValue(vi.fn());
 
 export {
+    useProjectOrigin,
+    useProjectManaged,
+    useProjectSynthesizerReview,
+    useProjectMetaAnalyses,
+    useUpdateCurationColumns,
+    useAllowEditMetaAnalyses,
     useProjectExtractionAnnotationId,
     useProjectExtractionStudysetId,
     useProjectId,
@@ -90,6 +103,7 @@ export {
     useSetExclusionForStub,
     useProjectExclusionTag,
     useProjectCurationPrismaConfig,
+    useProjectCurationExclusionTags,
     useUpdateStubField,
     useUpdateExclusionTag,
     useProjectIsPublic,

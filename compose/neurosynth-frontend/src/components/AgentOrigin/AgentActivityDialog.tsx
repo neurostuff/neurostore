@@ -1,0 +1,56 @@
+import { Dialog, DialogContent, DialogTitle, List, ListItem, ListItemText, Typography } from '@mui/material';
+import { agentLabel, toolOf } from 'components/AgentOrigin/agentRegistry';
+import { useProjectAgentPushes } from 'hooks/agentActivity/useAgentActivity';
+
+const AgentActivityDialog = ({
+    projectId,
+    open,
+    onClose,
+}: {
+    projectId: string;
+    open: boolean;
+    onClose: () => void;
+}) => {
+    const { data: pushes, isLoading, isError } = useProjectAgentPushes(projectId, open);
+
+    return (
+        <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+            <DialogTitle>Agent activity</DialogTitle>
+            <DialogContent>
+                {isLoading && <Typography color="text.secondary">Loading…</Typography>}
+                {isError && <Typography color="error">Could not load this project's agent activity.</Typography>}
+                {pushes && pushes.length === 0 && (
+                    <Typography color="text.secondary">No agent has pushed to this project.</Typography>
+                )}
+                <List dense>
+                    {(pushes ?? []).map((push, i) => {
+                        const who = [
+                            agentLabel(push.agent?.name),
+                            push.tool &&
+                                `using ${toolOf(push.tool.name)?.label}${push.tool.version ? ` ${push.tool.version}` : ''}`,
+                        ]
+                            .filter(Boolean)
+                            .join(' ');
+                        const when = push.at ? new Date(push.at).toLocaleString() : 'Unknown time';
+                        const writes = [
+                            `${push.writes.compose} ${push.writes.compose === 1 ? 'write' : 'writes'} in Compose`,
+                            push.writes.store ? `${push.writes.store} in NeuroStore` : undefined,
+                        ]
+                            .filter(Boolean)
+                            .join(', ');
+                        return (
+                            <ListItem key={push.pushId ?? i} disableGutters>
+                                <ListItemText
+                                    primary={`${when} · ${who || 'Agent'}`}
+                                    secondary={`${writes}.${who ? ' The agent reported these names.' : ''}`}
+                                />
+                            </ListItem>
+                        );
+                    })}
+                </List>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
+export default AgentActivityDialog;

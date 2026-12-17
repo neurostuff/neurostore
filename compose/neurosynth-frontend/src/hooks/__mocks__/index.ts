@@ -211,7 +211,14 @@ const useGetNeurovaultImages = vi.fn().mockReturnValue({
     data: mockNeurovault(),
 });
 
+const useGetMetaAnalysesByIds = vi.fn().mockReturnValue({
+    data: [],
+    isLoading: false,
+    isError: false,
+});
+
 export {
+    useGetMetaAnalysesByIds,
     useCreateAnalysis,
     useUpdateImage,
     useUpdateAnnotationByAnnotationAndAnalysisIds,

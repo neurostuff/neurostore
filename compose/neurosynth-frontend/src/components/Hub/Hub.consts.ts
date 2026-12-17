@@ -28,13 +28,17 @@ const COMPOSE_MANUAL_DESTINATION: HubDestination = {
     requiresLogin: true,
 };
 
+export const SYNTHESIZER_TINT = '#ff9fb8';
+
 const COMPOSE_WITH_AGENT_DESTINATION: HubDestination = {
     id: 'compose-agent',
     label: 'Build one with Synthesizer',
     description: 'Our plugin, your agent',
     Icon: AutoAwesomeIcon,
-    tint: '#ff9fb8',
-    status: 'coming-soon',
+    tint: SYNTHESIZER_TINT,
+    status: 'live',
+    href: '/synthesizer',
+    requiresLogin: false,
 };
 
 const DATA_STORIES_DESTINATION: HubDestination = {

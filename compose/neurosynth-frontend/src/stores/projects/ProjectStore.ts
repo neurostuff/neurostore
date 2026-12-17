@@ -959,5 +959,8 @@ export const useAllowEditMetaAnalyses = () => useProjectStore((state) => state.a
 export const useUpdateProjectMetaAnalyses = () => useProjectStore((state) => state.updateProjectMetaAnalyses);
 
 // metaAnalysisAlgorithm retrieval hooks
+export const useProjectOrigin = () => useProjectStore((state) => state?.provenance?.origin);
+export const useProjectManaged = () => useProjectStore((state) => state?.provenance?.managed);
+export const useProjectSynthesizerReview = () => useProjectStore((state) => state?.provenance?.synthesizerReview);
 export const useProjectMetaAnalysisCanEdit = () =>
     useProjectStore((state) => state?.provenance?.metaAnalysisMetadata?.canEditMetaAnalyses);

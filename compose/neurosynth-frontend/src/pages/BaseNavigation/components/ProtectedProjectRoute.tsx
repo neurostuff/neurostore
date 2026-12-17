@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useAuth0 } from '@auth0/auth0-react';
+import DecisionEditRecorder from 'components/DecisionEditRecorder/DecisionEditRecorder';
 import NeurosynthLoader from 'components/NeurosynthLoader/NeurosynthLoader';
 import { useGetProjectById, useUserCanEdit } from 'hooks';
 import { Navigate, useLocation, useParams } from 'react-router-dom';
@@ -51,7 +52,12 @@ const ProtectedProjectRoute = ({
         );
     }
 
-    return <>{children}</>;
+    return (
+        <>
+            {userCanEdit && <DecisionEditRecorder />}
+            {children}
+        </>
+    );
 };
 
 export default ProtectedProjectRoute;

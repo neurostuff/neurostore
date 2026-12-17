@@ -1,7 +1,10 @@
 import { ChangeHistory, Lock, Public } from '@mui/icons-material';
 import { Box, Chip, Link as MuiLink, Stepper, Typography } from '@mui/material';
+import ProjectOriginChip from 'components/ProjectOriginChip';
+import { projectHomePath } from 'hooks/projects/projectHomePath';
+import { IAgentActivitySummary } from 'hooks/agentActivity/useAgentActivity';
 import { useGetStudysetNonNestedById } from 'hooks';
-import { EAnalysisType, INeurosynthProjectReturn } from 'hooks/projects/Project.types';
+import { INeurosynthProjectReturn } from 'hooks/projects/Project.types';
 import useProjectActiveStep from 'hooks/projects/useProjectActiveStep';
 import { getCurationSummary } from 'hooks/useGetCurationSummary';
 import { getExtractionSummary } from 'hooks/useGetExtractionSummary';
@@ -22,7 +25,10 @@ const isToday = (date: Date) => {
     );
 };
 
-const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
+const ProjectsPageCard = ({
+    agentSummary,
+    ...props
+}: INeurosynthProjectReturn & { agentSummary?: IAgentActivitySummary | null }) => {
     const {
         name,
         description,
@@ -145,6 +151,12 @@ const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
                             sx={{ mr: '6px', pl: '2px' }}
                         />
                     )}
+                    <ProjectOriginChip
+                        recordId={id}
+                        origin={provenance?.origin}
+                        summary={agentSummary}
+                        sx={{ mr: '6px', pl: '2px' }}
+                    />
                     {studyset && (
                         <Chip size="small" label={`${(studyset.studies || []).length} studies`} sx={{ mr: '6px' }} />
                     )}
@@ -159,11 +171,7 @@ const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
                 </Box>
                 <MuiLink
                     component={Link}
-                    to={
-                        provenance?.metaAnalysisMetadata?.canEditMetaAnalyses
-                            ? `/projects/${id}/meta-analyses`
-                            : `/projects/${id}`
-                    }
+                    to={projectHomePath({ id, provenance })}
                     underline="hover"
                     sx={{
                         wordBreak: 'break-all',

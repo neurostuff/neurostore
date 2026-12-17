@@ -3,6 +3,7 @@ import { Box, Chip, Tab, Tabs, Typography } from '@mui/material';
 import LoadingStateIndicatorProject from 'components/LoadingStateIndicator/LoadingStateIndicatorProject';
 import NeurosynthBreadcrumbs from 'components/NeurosynthBreadcrumbs';
 import PrivacyToggle from 'components/PrivacyToggle';
+import ProjectOriginChip from 'components/ProjectOriginChip';
 import TextEdit from 'components/TextEdit/TextEdit';
 import useUserCanEdit from 'hooks/useUserCanEdit';
 import {
@@ -11,6 +12,7 @@ import {
     useProjectIsPublic,
     useProjectMetaAnalysisCanEdit,
     useProjectName,
+    useProjectOrigin,
     useProjectType,
     useProjectUser,
     useProjectUsername,
@@ -44,6 +46,7 @@ const ProjectPage = () => {
     const projectUser = useProjectUser();
     const projectType = useProjectType();
     const projectUserName = useProjectUsername();
+    const projectOrigin = useProjectOrigin();
     const projectDescription = useProjectDescription();
     const userCanEdit = useUserCanEdit(projectUser || undefined);
     const isPublic = useProjectIsPublic();
@@ -51,6 +54,7 @@ const ProjectPage = () => {
     const updateProjectIsLoading = useUpdateProjectIsLoading();
 
     const tab = useMemo(() => {
+        if (location.pathname.endsWith('/review')) return 2;
         if (!metaAnalysesTabEnabled) return 0;
         return location.pathname.includes('meta-analyses') ? 1 : 0;
     }, [location.pathname, metaAnalysesTabEnabled]);
@@ -140,6 +144,12 @@ const ProjectPage = () => {
                             color="info"
                             sx={{ marginRight: '0.5rem' }}
                         />
+                        <ProjectOriginChip
+                            recordId={projectId}
+                            origin={projectOrigin}
+                            showActivity={userCanEdit}
+                            sx={{ marginRight: '0.5rem', pl: '2px' }}
+                        />
                         {projectUserName && (
                             <Chip
                                 size="small"
@@ -187,6 +197,16 @@ const ProjectPage = () => {
                     value={tab}
                 >
                     <Tab
+                        value={2}
+                        onClick={() => navigate(`/projects/${projectId}/review`)}
+                        sx={{
+                            color: tab === 2 ? '#ef8a24 !important' : 'primary.main',
+                            fontWeight: tab === 2 ? 'bold' : 'normal',
+                        }}
+                        label="Review"
+                    />
+                    <Tab
+                        value={0}
                         onClick={() => navigate(`/projects/${projectId}/project`)}
                         sx={{
                             color: tab === 0 ? '#ef8a24 !important' : 'primary.main',
@@ -196,6 +216,7 @@ const ProjectPage = () => {
                     />
                     {metaAnalysesTabEnabled && (
                         <Tab
+                            value={1}
                             onClick={() => navigate(`/projects/${projectId}/meta-analyses`)}
                             sx={{
                                 color: tab === 1 ? '#ef8a24 !important' : 'primary.main',
