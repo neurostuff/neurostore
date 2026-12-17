@@ -101,17 +101,79 @@ describe('useSaveStudy hook', () => {
         render(<DummyComponent />);
     });
 
-    it('should throw an error for duplicate analyses', async () => {
-        const mockAnalysesWithDuplicates = mockAnalyses();
-        (useStudyAnalyses as Mock).mockReturnValue([...mockAnalysesWithDuplicates, mockAnalysesWithDuplicates[0]]);
+    it('should not save a new analysis that shares a name with another', async () => {
+        const analyses = mockAnalyses();
+        (useStudyAnalyses as Mock).mockReturnValue([...analyses, { ...analyses[0], id: 'temp-id', isNew: true }]);
         (useStudyHasBeenEdited as Mock).mockReturnValue(true);
 
         render(<DummyComponent studyAnnotationsTable={createStudyAnnotationsTable(createAnnotationEdits())} />);
         await clickSave();
 
-        expect(useSnackbar().enqueueSnackbar).toHaveBeenCalled();
+        expect(useSnackbar().enqueueSnackbar).toHaveBeenCalledWith(
+            expect.stringContaining(`Duplicate analysis name: ${analyses[0].name}`),
+            { variant: 'warning' }
+        );
         expect(useUpdateAnnotationByAnnotationAndAnalysisIds('').mutateAsync).not.toHaveBeenCalled();
         expect(useUpdateStudyInDB()).not.toHaveBeenCalled();
+    });
+
+    it('should save an edited study of the user whose existing analyses share a name', async () => {
+        const analyses = mockAnalyses();
+        analyses[0].points = mockStorePoints();
+        (useStudyAnalyses as Mock).mockReturnValue([...analyses, { ...analyses[0], id: 'another-id' }]);
+        (useStudyHasBeenEdited as Mock).mockReturnValue(true);
+
+        render(<DummyComponent studyAnnotationsTable={createStudyAnnotationsTable()} />);
+        await clickSave();
+
+        expect(useUpdateStudyInDB()).toHaveBeenCalled();
+    });
+
+    it("should save an annotation change on someone else's study whose analyses share a name", async () => {
+        // a NeuroStore study can have two analyses with one name; ticking an analysis does not send the study
+        const analyses = mockAnalyses();
+        (useStudyAnalyses as Mock).mockReturnValue([...analyses, { ...analyses[0], id: 'another-id' }]);
+        (useStudyUser as Mock).mockReturnValue('different-user');
+
+        render(<DummyComponent studyAnnotationsTable={createStudyAnnotationsTable(createAnnotationEdits())} />);
+        await clickSave();
+
+        expect(useSnackbar().enqueueSnackbar).not.toHaveBeenCalledWith(expect.anything(), { variant: 'warning' });
+        expect(useUpdateAnnotationByAnnotationAndAnalysisIds('').mutateAsync).toHaveBeenCalled();
+        expect(useCreateStudy().mutateAsync).not.toHaveBeenCalled();
+    });
+
+    it('should save an annotation change on a study whose untouched points are incomplete', async () => {
+        const analyses = mockAnalyses();
+        analyses[0].points = [{ x: 10, y: undefined, z: undefined }];
+        (useStudyAnalyses as Mock).mockReturnValue(analyses);
+
+        render(<DummyComponent studyAnnotationsTable={createStudyAnnotationsTable(createAnnotationEdits())} />);
+        await clickSave();
+
+        expect(useUpdateAnnotationByAnnotationAndAnalysisIds('').mutateAsync).toHaveBeenCalled();
+    });
+
+    it('should not copy a study with annotation changes when its analyses share a name', async () => {
+        // the annotation changes are moved onto the copy's analyses by name, which would be ambiguous
+        const analyses = mockAnalyses();
+        (useStudyAnalyses as Mock).mockReturnValue([...analyses, { ...analyses[0], id: 'another-id' }]);
+        (useStudyHasBeenEdited as Mock).mockReturnValue(true);
+        (useStudyUser as Mock).mockReturnValue('different-user');
+
+        render(
+            <DummyComponent
+                studyAnnotationsTable={createStudyAnnotationsTable(createAnnotationEdits())}
+                annotationHasEdits
+            />
+        );
+        await clickSave();
+
+        expect(useSnackbar().enqueueSnackbar).toHaveBeenCalledWith(
+            expect.stringContaining('Saving makes your own copy of this study'),
+            { variant: 'warning' }
+        );
+        expect(useCreateStudy().mutateAsync).not.toHaveBeenCalled();
     });
 
     it('should throw an error for empty study points', async () => {

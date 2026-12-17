@@ -289,40 +289,43 @@ const useSaveStudy = (
         pointsTableRef.current?.flushPoints();
         const analysesForSave = useStudyStore.getState().study.analyses;
 
-        const { isValid: analysisNamesAreValid, errorMessage: hasDuplicateErrorMessage } =
-            hasDuplicateStudyAnalysisNames(analysesForSave);
-        if (!analysisNamesAreValid) {
-            enqueueSnackbar(hasDuplicateErrorMessage, { variant: 'warning' });
-            return;
-        }
-
-        const { isValid: allPointsHaveData, errorMessage: emptyPointErrorMessage } =
-            hasMissingPointInfo(analysesForSave);
-        if (!allPointsHaveData) {
-            enqueueSnackbar(emptyPointErrorMessage, { variant: 'warning' });
-            return;
-        }
-
-        const { isValid: pointFieldsAreValid, errorMessage: nonNumericPointErrorMessage } =
-            pointFieldsAreValidTypes(analysesForSave);
-        if (!pointFieldsAreValid) {
-            enqueueSnackbar(nonNumericPointErrorMessage, { variant: 'warning' });
-            return;
-        }
-
         // the study annotations table holds the draft annotation until now
         const annotationEdits = studyAnnotationsTableRef.current?.getAnnotationEdits();
 
         const currentUserOwnsThisStudy = (studyOwnerUser || null) === (user?.sub || undefined);
-        if (currentUserOwnsThisStudy) {
-            await handleUpdateDB(annotationEdits);
-        } else {
-            if (studyHasBeenEdited) {
-                return await handleClone(annotationEdits);
-            } else {
-                await handleUpdateDB(annotationEdits);
+        const willClone = !currentUserOwnsThisStudy && studyHasBeenEdited;
+
+        // The study is only sent when it has been edited. A save that only changes the annotation (ticking an
+        // analysis in or out) sends no analyses, so it is not held to the study's checks: a study from
+        // NeuroStore may have duplicate names or incomplete points that the user never touched.
+        if (studyHasBeenEdited) {
+            const { isValid: analysisNamesAreValid, errorMessage: hasDuplicateErrorMessage } =
+                hasDuplicateStudyAnalysisNames(
+                    analysesForSave,
+                    willClone && annotationEditsHaveChanges(annotationEdits)
+                );
+            if (!analysisNamesAreValid) {
+                enqueueSnackbar(hasDuplicateErrorMessage, { variant: 'warning' });
+                return;
+            }
+
+            const { isValid: allPointsHaveData, errorMessage: emptyPointErrorMessage } =
+                hasMissingPointInfo(analysesForSave);
+            if (!allPointsHaveData) {
+                enqueueSnackbar(emptyPointErrorMessage, { variant: 'warning' });
+                return;
+            }
+
+            const { isValid: pointFieldsAreValid, errorMessage: nonNumericPointErrorMessage } =
+                pointFieldsAreValidTypes(analysesForSave);
+            if (!pointFieldsAreValid) {
+                enqueueSnackbar(nonNumericPointErrorMessage, { variant: 'warning' });
+                return;
             }
         }
+
+        if (willClone) return await handleClone(annotationEdits);
+        await handleUpdateDB(annotationEdits);
     };
 
     const isLoading =
