@@ -1,5 +1,5 @@
 import { useAuth0 } from '@auth0/auth0-react';
-import EditIcon from '@mui/icons-material/Edit';
+import { Edit as EditIcon } from '@mui/icons-material';
 import { Box, Tooltip, Typography } from '@mui/material';
 import { IDecisionEdit, TDecisionEditKind } from 'hooks/decisionEdits/decisionEdits.helpers';
 import { describeDecision } from 'hooks/decisionEdits/decisionEdits.records';
