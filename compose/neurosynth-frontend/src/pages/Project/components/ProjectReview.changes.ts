@@ -62,7 +62,7 @@ export const stageOutcome = (
 };
 
 const agentDecision = (d: ISynthesizerDecision) =>
-    d.decision === 'exclude' ? `Excluded${d.failed.length ? ` (${d.failed.join(', ')})` : ''}` : 'Included';
+    d.decision === 'exclude' ? `Excluded${d.failed.length ? ` · ${d.failed.join(', ')}` : ''}` : 'Included';
 
 /**
  * The screening decisions of one stage that Compose holds differently, by PMID: the record now
@@ -128,8 +128,8 @@ export const selectionChanges = (
         if (note?.analysis && note.analysis !== s.analysis_id) keys.unshift(analysisEditKey(note.analysis, s.target));
         out.set(selectionKey(s), {
             kind: 'analysis',
-            from: s.selected ? 'Selected' : 'Not selected',
-            to: current ? 'selected' : 'not selected',
+            from: s.selected ? 'Used' : 'Not used',
+            to: current ? 'used' : 'not used',
             record: recordFor(records, keys, 'analysis', { included: current }),
         });
     }

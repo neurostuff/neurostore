@@ -17,7 +17,7 @@ export interface IAgentTool {
 
 export const AGENT_TOOLS: Record<string, IAgentTool> = {
     synthesizer: { label: 'Synthesizer', Icon: AutoAwesome, tint: SYNTHESIZER_TINT },
-    'neurostore-mcp': { label: 'the Neurostore MCP server', Icon: SmartToy, tint: '#8ed6ff' },
+    'neurostore-mcp': { label: 'NeuroStore MCP server', Icon: SmartToy, tint: '#8ed6ff' },
 };
 
 export const AGENT_LABELS: Record<string, string> = {

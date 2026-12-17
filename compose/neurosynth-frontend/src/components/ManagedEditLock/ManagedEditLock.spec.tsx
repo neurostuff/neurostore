@@ -138,7 +138,7 @@ describe('ManagedEditLock', () => {
 
             expect(screen.getByRole('button', { name: 'edit' })).toBeEnabled();
             expect(screen.getByRole('alert')).toHaveTextContent(
-                'Synthesizer made this curation. Your changes here are kept the next time Synthesizer pushes, and Synthesizer can learn from them'
+                'Synthesizer made this curation. Synthesizer keeps your edits here when it pushes again. Synthesizer can use them to suggest criteria changes.'
             );
             expect(screen.queryByRole('button', { name: /read-only|anyway/ })).not.toBeInTheDocument();
         });
@@ -151,8 +151,10 @@ describe('ManagedEditLock', () => {
             );
 
             expect(screen.getByRole('button', { name: 'edit' })).toBeEnabled();
-            expect(screen.getByRole('alert')).toHaveTextContent('kept the next time Synthesizer pushes.');
-            expect(screen.getByRole('alert')).not.toHaveTextContent('learn');
+            expect(screen.getByRole('alert')).toHaveTextContent(
+                'Synthesizer keeps your edits here when it pushes again.'
+            );
+            expect(screen.getByRole('alert')).not.toHaveTextContent('criteria');
         });
 
         it('still leaves alone a part it does not manage', () => {

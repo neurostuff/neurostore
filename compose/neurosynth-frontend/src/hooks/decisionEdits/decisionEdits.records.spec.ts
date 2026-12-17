@@ -88,10 +88,10 @@ describe('decision-edit records', () => {
     });
 
     it('describes decisions in a few words', () => {
-        expect(describeDecision('study', placement('Screening', 'Not fMRI'))).toBe('Screening, excluded: Not fMRI');
+        expect(describeDecision('study', placement('Screening', 'Not fMRI'))).toBe('Excluded at Screening · Not fMRI');
         expect(describeDecision('study', placement('Included'))).toBe('Included');
-        expect(describeDecision('analysis', { included: true })).toBe('included');
-        expect(describeDecision('analysis', { included: false })).toBe('not included');
+        expect(describeDecision('analysis', { included: true })).toBe('used');
+        expect(describeDecision('analysis', { included: false })).toBe('not used');
         expect(describeDecision('analysis', null)).toBe('none');
     });
 });

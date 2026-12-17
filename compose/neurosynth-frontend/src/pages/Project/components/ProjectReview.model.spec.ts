@@ -75,7 +75,7 @@ describe('ProjectReview.model', () => {
             funnel: { records: 5, included: 2 },
         } as unknown as ISynthesizerReview;
         const changes = new Map<string, IReviewChange>([
-            ['13', { kind: 'study', from: 'Included', to: 'Eligibility, excluded: ROI only' }],
+            ['13', { kind: 'study', from: 'Included', to: 'Excluded at Eligibility · ROI only' }],
         ]);
 
         const funnel = buildStudySelectionFunnel({
@@ -173,7 +173,7 @@ describe('ProjectReview.model', () => {
                 {
                     kind: 'study',
                     from: 'Included',
-                    to: 'Screening, excluded: Irrelevant',
+                    to: 'Excluded at Screening · Irrelevant',
                     record: overrideRecord,
                 },
             ],
@@ -216,8 +216,8 @@ describe('ProjectReview.model', () => {
         expect(rows[1].pmid).toBe('1');
         expect(rows[1].currentStatus).toBe('exclude');
         expect(rows[1].currentReason).toBe('Irrelevant');
-        expect(rows[1].originalLabel).toBe('Agent: Included');
-        expect(rows[1].decidedBy).toBe('You');
+        expect(rows[1].originalLabel).toBe('Synthesizer: Included');
+        expect(rows[1].decidedBy).toBe('you');
     });
 
     it('builds manual single-stage rows and applies a one-step override to board columns', () => {
@@ -254,7 +254,7 @@ describe('ProjectReview.model', () => {
 
     it('builds analysis selection rows leading with the live annotation state', () => {
         const changes = new Map<string, IReviewChange>([
-            ['1|PTSD < controls|ptsd_lt_controls', { kind: 'analysis', from: 'Selected', to: 'not selected' }],
+            ['1|PTSD < controls|ptsd_lt_controls', { kind: 'analysis', from: 'Used', to: 'not used' }],
         ]);
         const rows = buildSelectionRows({
             selections: [
@@ -282,7 +282,7 @@ describe('ProjectReview.model', () => {
         });
 
         expect(rows[0].currentUsed).toBe(false);
-        expect(rows[0].originalLabel).toBe('Agent: Used');
+        expect(rows[0].originalLabel).toBe('Synthesizer: Used');
         expect(rows[0].analysisId).toBe('a1');
     });
 });

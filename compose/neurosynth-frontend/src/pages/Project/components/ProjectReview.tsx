@@ -147,6 +147,13 @@ const SURFACE_SX = {
 
 const formatCount = (n: number) => n.toLocaleString();
 
+const STATUS_WORDS: Record<IUnifiedScreeningRow['currentStatus'], string> = {
+    include: 'Included',
+    exclude: 'Excluded',
+    uncertain: 'Uncertain',
+    pending: 'Pending',
+};
+
 const formatPercent = (part: number, total: number) => {
     if (!total) return '';
     const pct = (part / total) * 100;
@@ -295,7 +302,7 @@ const Quotes = ({ quotes }: { quotes: ISynthesizerQuote[] }) =>
                             maxWidth: '72ch',
                         }}
                     >
-                        “{q.quote}”
+                        "{q.quote}"
                     </Typography>
                 </Box>
             ))}
@@ -860,7 +867,7 @@ const FunnelRow = ({ stage, totalRecords, isLast }: { stage: IFunnelStage; total
                             <Typography
                                 sx={{ fontSize: TYPE.meta, color: 'warning.dark', fontVariantNumeric: 'tabular-nums' }}
                             >
-                                Awaiting review: <strong>{formatCount(stage.pendingCount)}</strong>
+                                Pending: <strong>{formatCount(stage.pendingCount)}</strong>
                             </Typography>
                         )}
                     </Box>
@@ -897,8 +904,8 @@ const StudyOverrideDialog = ({
                 <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary', mb: 2 }}>
                     Currently:{' '}
                     {row.currentStatus === 'exclude' && row.currentReason
-                        ? `Excluded (${row.currentReason})`
-                        : row.currentStatus}
+                        ? `Excluded · ${row.currentReason}`
+                        : STATUS_WORDS[row.currentStatus]}
                 </Typography>
 
                 <Stack spacing={2}>
@@ -943,7 +950,7 @@ const StudyOverrideDialog = ({
                         minRows={2}
                         size="small"
                         label="Your reason (optional)"
-                        placeholder="Why are you changing this decision?"
+                        placeholder="Why are you overriding this decision?"
                         value={note}
                         onChange={(e) => setNote(e.target.value)}
                         InputProps={{ sx: { fontSize: TYPE.meta } }}
@@ -1017,7 +1024,7 @@ const AnalysisOverrideDialog = ({
                         minRows={2}
                         size="small"
                         label="Your reason (optional)"
-                        placeholder="Why are you changing this selection?"
+                        placeholder="Why are you overriding this selection?"
                         value={note}
                         onChange={(e) => setNote(e.target.value)}
                         InputProps={{ sx: { fontSize: TYPE.meta } }}
@@ -1369,9 +1376,7 @@ const UnifiedScreeningList = ({
                                                 },
                                             }}
                                         >
-                                            <summary>
-                                                Agent's original rationale ({row.originalLabel || row.override.from})
-                                            </summary>
+                                            <summary>Synthesizer's rationale</summary>
                                             <Box sx={{ mt: 1 }}>
                                                 {row.agentReason && (
                                                     <Typography
@@ -1407,7 +1412,7 @@ const UnifiedScreeningList = ({
                                         <Typography
                                             sx={{ fontSize: TYPE.body, color: 'text.primary', lineHeight: 1.5 }}
                                         >
-                                            Exclusion tag: {row.currentReason}
+                                            Excluded: {row.currentReason}
                                         </Typography>
                                     ) : row.abstractText ? (
                                         <Typography
@@ -1444,7 +1449,7 @@ const UnifiedScreeningList = ({
                         onClick={() => setShown((n) => n + DECISIONS_PAGE)}
                         sx={{ textTransform: 'none', fontSize: TYPE.meta, fontWeight: 500 }}
                     >
-                        Show more ({formatCount(filtered.length - shown)} remaining)
+                        Show {formatCount(filtered.length - shown)} more
                     </Button>
                 </Box>
             )}
@@ -1779,9 +1784,7 @@ const SelectionDecisionsList = ({
                                                                 },
                                                             }}
                                                         >
-                                                            <summary>
-                                                                Agent's original rationale ({a.originalLabel})
-                                                            </summary>
+                                                            <summary>Synthesizer's rationale</summary>
                                                             <Box sx={{ mt: 0.75 }}>
                                                                 {a.agentReason && (
                                                                     <Typography
@@ -1838,7 +1841,7 @@ const SelectionDecisionsList = ({
                         onClick={() => setShown((n) => n + DECISIONS_PAGE)}
                         sx={{ textTransform: 'none', fontSize: TYPE.meta, fontWeight: 500 }}
                     >
-                        Show more ({formatCount(byStudy.length - shown)} remaining)
+                        Show {formatCount(byStudy.length - shown)} more
                     </Button>
                 </Box>
             )}
@@ -2137,13 +2140,13 @@ const ProjectReview = () => {
             });
             await queryClient.invalidateQueries({ queryKey: studysetQueries.all() });
             queryClient.invalidateQueries({ queryKey: annotationQueries.all() });
-            enqueueSnackbar('Studyset updated to match curation.', { variant: 'success' });
+            enqueueSnackbar('The studyset now matches curation.', { variant: 'success' });
             if (updated.data.studies && updated.data.studies.length === 0) {
                 setAllowEditMetaAnalyses(false);
             }
         } catch (err) {
             console.error(err);
-            enqueueSnackbar('Could not update studyset.', { variant: 'error' });
+            enqueueSnackbar('Could not update the studyset.', { variant: 'error' });
         } finally {
             setSyncingStudyset(false);
         }
@@ -2223,7 +2226,7 @@ const ProjectReview = () => {
 
         updateCurationColumns(applied.columns);
         setStudyOverrideTarget(null);
-        enqueueSnackbar('Study decision updated.', { variant: 'success' });
+        enqueueSnackbar('Override saved.', { variant: 'success' });
     };
 
     // Inline Agree on an analysis selection
@@ -2302,7 +2305,7 @@ const ProjectReview = () => {
             },
         ]);
         setAnalysisOverrideTarget(null);
-        enqueueSnackbar('Analysis selection updated.', { variant: 'success' });
+        enqueueSnackbar('Override saved.', { variant: 'success' });
     };
 
     const handleCopyQuery = () => {
@@ -2351,7 +2354,7 @@ const ProjectReview = () => {
     const amendments = origin?.protocol?.amendments;
     const protocolText = origin?.protocol?.version
         ? `Protocol v${origin.protocol.version}${
-              amendments ? ` (${amendments} ${amendments === 1 ? 'amendment' : 'amendments'})` : ''
+              amendments ? `, ${amendments} ${amendments === 1 ? 'amendment' : 'amendments'}` : ''
           }`
         : null;
     const dateRange =
@@ -2365,7 +2368,7 @@ const ProjectReview = () => {
               ...(origin?.judges?.model ? [{ label: 'Judge model', value: origin.judges.model }] : []),
               ...(protocolText ? [{ label: 'Protocol', value: protocolText }] : []),
               ...(dateRange ? [{ label: 'Date window', value: dateRange }] : []),
-              ...(pushed ? [{ label: 'Uploaded', value: pushed }] : []),
+              ...(pushed ? [{ label: 'Pushed', value: pushed }] : []),
           ]
         : [];
 
@@ -2701,10 +2704,11 @@ const ProjectReview = () => {
                                     fontVariantNumeric: 'tabular-nums',
                                 }}
                             >
-                                Agent: {formatCount(funnel.agentIncludedCount)} included; after{' '}
+                                Synthesizer included {formatCount(funnel.agentIncludedCount)}. After{' '}
                                 {formatCount(funnel.overrideCount)}{' '}
-                                {funnel.overrideCount === 1 ? 'override' : 'overrides'}:{' '}
-                                {formatCount(funnel.includedCount)}
+                                {funnel.overrideCount === 1 ? 'override' : 'overrides'},{' '}
+                                {formatCount(funnel.includedCount)} {funnel.includedCount === 1 ? 'is' : 'are'}{' '}
+                                included.
                             </Typography>
                         )}
                         {funnel.totalRecords > 0 && (
@@ -2735,7 +2739,7 @@ const ProjectReview = () => {
                     </Box>
                 ) : (
                     <Typography sx={{ fontSize: TYPE.body, color: 'text.secondary' }}>
-                        No studies have been curated yet.{' '}
+                        This project has no curated studies yet.{' '}
                         {projectId && (
                             <Link component={RouterLink} to={`/projects/${projectId}/project`}>
                                 Start curation on the Project tab
@@ -2750,7 +2754,6 @@ const ProjectReview = () => {
             {includedStudyItems.length > 0 && (
                 <SectionDisclosure
                     title={`Included studies (${formatCount(includedStudyItems.length)})`}
-                    summaryMeta="Click to browse included studies"
                     expanded={includedOpen}
                     onChange={setIncludedOpen}
                     testId="included-studies-disclosure"
@@ -2830,7 +2833,7 @@ const ProjectReview = () => {
                                 onClick={() => setIncludedShown((n) => n + STUDIES_PAGE)}
                                 sx={{ textTransform: 'none', fontSize: TYPE.meta, fontWeight: 500 }}
                             >
-                                Show more ({formatCount(filteredIncluded.length - includedShown)} remaining)
+                                Show {formatCount(filteredIncluded.length - includedShown)} more
                             </Button>
                         </Box>
                     )}

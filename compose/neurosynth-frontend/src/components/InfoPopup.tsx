@@ -45,15 +45,15 @@ const InfoPopup = () => {
                 {kind === 'synthesizer' ? (
                     <>
                         <Typography mb={2}>
-                            These studies were screened by Synthesizer. Each study appears in the column for its final
-                            screening stage, and excluded studies are tagged with the criterion they failed.
+                            Synthesizer screened these studies. Each study is in the column for its final screening
+                            stage. Synthesizer tagged each excluded study with the criterion it failed.
                         </Typography>
                         <Typography mb={2}>
-                            Open any study to inspect its abstract and NeuroStore's extracted metadata, or open the{' '}
+                            Open a study to see its abstract and the details NeuroStore extracted. The{' '}
                             <Link component={RouterLink} to={`/projects/${projectId}/review`} onClick={handleClose}>
                                 Review tab
                             </Link>{' '}
-                            to browse every decision with its rationale and supporting quotes.
+                            lists every decision with its rationale and supporting quotes.
                         </Typography>
                         <Typography>
                             To revise decisions, update your criteria in Synthesizer and push the review again.
@@ -62,12 +62,12 @@ const InfoPopup = () => {
                 ) : (
                     <>
                         <Typography mb={2}>
-                            For each study, NeuroStore displays key details extracted from the full text—such as
-                            participants, study design, and tasks—to help you decide what to include. In PRISMA
-                            projects, these details appear starting at the Screening step.
+                            For each study, the board shows details NeuroStore extracted from the full text, such as
+                            participants, study design, and tasks. In PRISMA projects, these details appear from the
+                            Screening step on.
                         </Typography>
                         <Typography>
-                            Want an agent to handle screening for you?{' '}
+                            A coding agent can screen studies for you.{' '}
                             <Link component={RouterLink} to="/synthesizer" onClick={handleClose}>
                                 Try Synthesizer
                             </Link>

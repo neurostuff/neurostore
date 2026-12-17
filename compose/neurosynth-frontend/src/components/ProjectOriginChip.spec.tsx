@@ -42,7 +42,7 @@ describe('ProjectOriginChip', () => {
         );
 
         expect(await tooltip('Synthesizer')).toHaveTextContent(
-            /Uploaded by Claude Code using Synthesizer 0\.4\.0 on .*client-reported.*via agent sign-in/
+            /Pushed by Claude Code using Synthesizer 0\.4\.0 on .*The agent reported these names\..*through agent sign-in/
         );
     });
 
@@ -51,7 +51,7 @@ describe('ProjectOriginChip', () => {
             <ProjectOriginChip recordId="p1" summary={summary({ agent: { name: 'codex' }, channel: 'on-behalf-of' })} />
         );
 
-        expect(await tooltip('Codex')).toHaveTextContent('via a connected app on behalf of the owner');
+        expect(await tooltip('Codex')).toHaveTextContent('through a connected app');
     });
 
     it('shows an unknown agent by the name it declared', () => {

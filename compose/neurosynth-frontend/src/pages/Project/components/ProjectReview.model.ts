@@ -291,8 +291,7 @@ export const buildStudySelectionFunnel = ({
                 label: 'Included in studyset',
                 count: includedCol.length,
                 isFinal: true,
-                branchSubtitle:
-                    pending > 0 ? `${pending.toLocaleString()} still unreviewed` : 'Single-stage review complete',
+                branchSubtitle: pending > 0 ? `${pending.toLocaleString()} pending` : 'Single-stage review complete',
                 reasons: [],
             },
         ];
@@ -422,9 +421,9 @@ export const computeStudysetSync = ({
 };
 
 const formatAgentOriginal = (d: ISynthesizerDecision): string => {
-    if (d.decision === 'include') return 'Agent: Included';
-    if (d.decision === 'exclude') return `Agent: Excluded${d.failed.length ? ` (${d.failed.join(', ')})` : ''}`;
-    return 'Agent: Uncertain';
+    if (d.decision === 'include') return 'Synthesizer: Included';
+    if (d.decision === 'exclude') return `Synthesizer: Excluded${d.failed.length ? ` · ${d.failed.join(', ')}` : ''}`;
+    return 'Synthesizer: Uncertain';
 };
 
 /**
@@ -494,8 +493,8 @@ export const buildAgentScreeningRows = ({
 
         const decidedBy = override?.record
             ? override.record.user_id && currentUserSub && override.record.user_id === currentUserSub
-                ? 'You'
-                : override.record.username || 'Reviewer'
+                ? 'you'
+                : override.record.username || 'the owner'
             : 'Synthesizer';
 
         const needsLook = !override && (d.decision === 'uncertain' || d.unclear.length > 0);
@@ -606,9 +605,9 @@ export const buildManualScreeningRows = ({
 
             const decidedBy = matchingRecord
                 ? matchingRecord.user_id && currentUserSub && matchingRecord.user_id === currentUserSub
-                    ? 'You'
-                    : matchingRecord.username || 'Reviewer'
-                : 'Manual';
+                    ? 'you'
+                    : matchingRecord.username || 'the owner'
+                : 'the owner';
 
             const needsLook = stub.tags.some((t) => t.id === ENeurosynthTagIds.NEEDS_REVIEW_TAG_ID);
 
@@ -688,7 +687,7 @@ export const buildSelectionRows = ({
             annotationNote: note,
             currentUsed,
             originalUsed: override ? s.selected : null,
-            originalLabel: override ? (s.selected ? 'Agent: Used' : 'Agent: Not used') : null,
+            originalLabel: override ? (s.selected ? 'Synthesizer: Used' : 'Synthesizer: Not used') : null,
             override,
             agreedRecord,
             failed: s.failed,

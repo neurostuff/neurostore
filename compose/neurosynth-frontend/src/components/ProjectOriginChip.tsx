@@ -10,9 +10,9 @@ import { IProjectOrigin } from 'hooks/projects/Project.types';
 import { useState } from 'react';
 
 const CHANNELS: Record<IAgentActivityEntry['channel'], string> = {
-    'agent-app': 'via agent sign-in',
-    'on-behalf-of': 'via a connected app on behalf of the owner',
-    'api-key': 'using an API key',
+    'agent-app': 'through agent sign-in',
+    'on-behalf-of': 'through a connected app',
+    'api-key': 'with an API key',
 };
 
 const day = (at?: string | null) => {
@@ -72,12 +72,11 @@ const view = (
 
 const describeOrigin = (v: IOriginView): string => {
     const who = [v.agent && `by ${v.agent}`, v.tool && `using ${v.tool}`].filter(Boolean).join(' ');
-    const parts = [
-        `Uploaded ${who || 'by an AI agent'}${v.first ? ` on ${v.first}` : ''}${v.reported ? ' (client-reported)' : ''}.`,
-    ];
-    if (v.channel) parts.push(`Authenticated ${CHANNELS[v.channel]} as the project owner.`);
+    const parts = [`Pushed ${who || 'by an agent'}${v.first ? ` on ${v.first}` : ''}.`];
+    if (v.reported && who) parts.push('The agent reported these names.');
+    if (v.channel) parts.push(`The agent signed in as the project owner ${CHANNELS[v.channel]}.`);
     if (v.judges) parts.push(`Judged by ${v.judges}.`);
-    if (v.last) parts.push(`Last updated by an agent on ${v.last}.`);
+    if (v.last) parts.push(`Last pushed on ${v.last}.`);
     return parts.join(' ');
 };
 

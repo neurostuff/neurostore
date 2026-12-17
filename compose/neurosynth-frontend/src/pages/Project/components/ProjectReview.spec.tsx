@@ -202,7 +202,7 @@ describe('ProjectReview', () => {
         await userEvent.click(screen.getByText('Method & protocol'));
         const method = within(screen.getByTestId('method-disclosure'));
         expect(method.getByText('claude-sonnet-5-5')).toBeVisible();
-        expect(method.getByText('Protocol v2 (1 amendment)')).toBeVisible();
+        expect(method.getByText('Protocol v2, 1 amendment')).toBeVisible();
         expect(method.getByText('PTSD AND VBM')).toBeVisible();
     });
 
@@ -213,7 +213,9 @@ describe('ProjectReview', () => {
         renderReview();
 
         // Funnel reconciliation note reflects live override counts
-        expect(screen.getByTestId('funnel-override-note')).toHaveTextContent('Agent: 2 included; after 1 override: 2');
+        expect(screen.getByTestId('funnel-override-note')).toHaveTextContent(
+            'Synthesizer included 2. After 1 override, 2 are included.'
+        );
 
         // Expand Screening & selection decisions
         await userEvent.click(screen.getByText('Screening & selection decisions'));
@@ -226,13 +228,13 @@ describe('ProjectReview', () => {
         await userEvent.click(decisions.getByRole('button', { name: 'Overridden (1)' }));
         expect(decisions.getByText(/Rats under stress/)).toBeInTheDocument();
         expect(decisions.queryByText(/Study one/)).not.toBeInTheDocument();
-        expect(decisions.getByText('Agent: Excluded (E1)')).toBeInTheDocument();
+        expect(decisions.getByText('Synthesizer: Excluded · E1')).toBeInTheDocument();
         expect(decisions.getByTestId('changed-in-compose')).toHaveTextContent(/^Overridden by you · Dec 15$/);
 
         // Expanding the overridden row shows user's reason first, with agent's rationale collapsed beneath
         await userEvent.click(decisions.getByText(/Rats under stress/));
         expect(decisions.getByText('Human cohort in experiment 2')).toBeVisible();
-        expect(decisions.getByText(/Agent's original rationale/)).toBeVisible();
+        expect(decisions.getByText(/Synthesizer's rationale/)).toBeVisible();
     });
 
     it('warns when board overrides have not reached the studyset yet', () => {
@@ -300,7 +302,7 @@ describe('ProjectReview', () => {
         await userEvent.click(decisions.getByText('Study one'));
 
         expect(decisions.getByText('Not used')).toBeVisible();
-        expect(decisions.getByText('Agent: Used')).toBeVisible();
+        expect(decisions.getByText('Synthesizer: Used')).toBeVisible();
         expect(decisions.getByTestId('changed-in-compose')).toHaveTextContent('Overridden');
     });
 

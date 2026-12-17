@@ -1,11 +1,5 @@
 import { useAuth0 } from '@auth0/auth0-react';
-import {
-    Close,
-    MenuBook,
-    OpenInNew,
-    PlayArrow,
-    PlayCircleOutline,
-} from '@mui/icons-material';
+import { Close, MenuBook, OpenInNew, PlayArrow, PlayCircleOutline } from '@mui/icons-material';
 import {
     Alert,
     Box,
@@ -55,7 +49,8 @@ const TYPE = {
 } as const;
 
 const TRANSITION_INTERACTIVE = {
-    transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+    transition:
+        'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms cubic-bezier(0.22, 1, 0.36, 1)',
     '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
 };
 
@@ -111,39 +106,39 @@ const INSTALL: AgentOption[] = [
     {
         id: 'claude',
         label: 'Claude',
-        snippetTitle: 'Run in a terminal (works for Claude Code and the Claude desktop app)',
+        snippetTitle: 'Run in a terminal',
         lines: [
             'claude plugin marketplace add neurostuff/synthesizer',
             'claude plugin install synthesizer@synthesizer',
         ],
         installNote:
-            'Installs for your user account, so it works in both Claude Code and the Claude desktop app Code tab.',
+            "Installs for your user account, so it works in Claude Code and in the Claude desktop app's Code tab.",
         openFolderTip:
-            'Open your reviews folder in the Claude desktop app (Code tab, New +) or run claude from inside that folder in a terminal.',
+            "Open your reviews folder from New + in the Claude desktop app's Code tab, or run claude in that folder from a terminal.",
     },
     {
         id: 'codex',
         label: 'Codex',
-        snippetTitle: 'Run in a terminal (works for Codex CLI and the Codex desktop app)',
+        snippetTitle: 'Run in a terminal',
         lines: [
             'codex plugin marketplace add https://github.com/neurostuff/synthesizer',
             'codex plugin add synthesizer@synthesizer',
         ],
-        installNote: 'Works in both the Codex desktop app and Codex CLI with your existing ChatGPT plan.',
+        installNote: 'Works in the Codex desktop app and Codex CLI with your ChatGPT plan.',
         openFolderTip:
-            'Open your reviews folder as a project in the Codex desktop app, or run codex from inside that folder in a terminal.',
+            'Open your reviews folder as a project in the Codex desktop app, or run codex in that folder from a terminal.',
     },
     {
         id: 'other',
         label: 'Other agents',
-        snippetTitle: 'One-line workspace setup (Antigravity, Cursor, Gemini CLI, or when plugins are blocked)',
+        snippetTitle: 'One-line setup for Antigravity, Cursor, Gemini CLI, or when plugins are blocked',
         lines: [
             'curl -fsSL https://raw.githubusercontent.com/neurostuff/synthesizer/main/install.sh | bash -s -- ./reviews',
         ],
         installNote:
-            'Creates a reviews folder with Synthesizer, an isolated Python environment, and linked skills for any supported agent. On Windows, run inside WSL.',
+            'Creates a reviews folder with Synthesizer, an isolated Python environment, and linked skills for any supported agent. On Windows, run it inside WSL.',
         openFolderTip:
-            'Open the ./reviews folder in Antigravity or Cursor, or run your agent CLI (such as gemini) from inside it.',
+            "Open the ./reviews folder in Antigravity or Cursor, or run your agent's command, such as gemini, inside it.",
     },
 ];
 
@@ -152,15 +147,15 @@ const ASK = 'Use the cbma-review skill to plan a meta-analysis of emotion regula
 const WORKFLOW_STAGES = [
     {
         title: 'Plan in plain language',
-        detail: 'Refine your scope and meta-analyses in two short rounds. By default, judges screen NeuroStore records with pre-extracted coordinates, so no PDF downloads are required.',
+        detail: 'Refine your scope and meta-analyses in two short rounds. By default, judges screen NeuroStore records that already have extracted coordinates, so you do not need to download PDFs.',
     },
     {
         title: 'Audit a small pilot',
-        detail: 'Inspect a sample of screening decisions and supporting quotes in a local review page, then refine criteria before screening the full literature.',
+        detail: 'Check a sample of screening decisions and their supporting quotes on a local review page. Then refine your criteria before the judges screen the rest.',
     },
     {
         title: 'Synthesize brain maps',
-        detail: 'Parallel judges finish screening and analysis selection, then compute consensus brain maps and a shareable report locally.',
+        detail: 'Judges finish screening and analysis selection in parallel. Synthesizer then computes the brain maps and a shareable report on your computer.',
     },
 ];
 
@@ -222,7 +217,7 @@ const SynthesizerPage = () => {
     usePageMetadata({
         title: 'Synthesizer | Neuroimaging meta-analysis with your coding agent',
         description:
-            'Run a systematic neuroimaging meta-analysis inside your coding agent and upload the finished review to Neurosynth.',
+            'Run a systematic neuroimaging meta-analysis inside your coding agent and push the finished review to Neurosynth.',
         canonicalPath: '/synthesizer',
     });
     usePrerenderReady(true);
@@ -284,7 +279,7 @@ const SynthesizerPage = () => {
                             }}
                         >
                             Synthesizer runs a coordinate-based meta-analysis inside Claude, Codex, or Gemini, then
-                            uploads your finished review and brain maps to Neurosynth.
+                            pushes your finished review and brain maps to Neurosynth.
                         </Typography>
                         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, mt: 2.75 }}>
                             <Button
@@ -374,7 +369,8 @@ const SynthesizerPage = () => {
                             sx={{
                                 position: 'absolute',
                                 inset: 0,
-                                background: 'radial-gradient(circle at center, rgba(2, 24, 54, 0.28) 0%, rgba(2, 24, 54, 0.04) 55%)',
+                                background:
+                                    'radial-gradient(circle at center, rgba(2, 24, 54, 0.28) 0%, rgba(2, 24, 54, 0.04) 55%)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
@@ -415,16 +411,16 @@ const SynthesizerPage = () => {
                         }}
                     >
                         <Typography sx={{ fontSize: TYPE.body, color: 'text.primary', lineHeight: 1.55 }}>
-                            <strong>Before you start:</strong> you need a coding agent you are signed into (not a plain
-                            chat window). Judges run under your existing subscription with no API key required, and the
-                            Python environment sets itself up automatically on first run.
+                            You need a coding agent you are signed in to, not a plain chat window. Judges run on your
+                            existing subscription, so you need no API key. Synthesizer sets up its Python environment
+                            the first time it runs.
                         </Typography>
                     </Box>
 
                     {/* Step 1: Install */}
                     <StepSection stepNumber={1} title="Install Synthesizer">
                         <Typography sx={{ fontSize: TYPE.body, color: 'text.secondary', mb: 2, maxWidth: '65ch' }}>
-                            Choose your coding agent below. We test Synthesizer most thoroughly on Claude and Codex.
+                            Choose your coding agent. We test Synthesizer most on Claude and Codex.
                         </Typography>
                         <Tabs
                             value={agent}
@@ -469,13 +465,13 @@ const SynthesizerPage = () => {
                                     '& .MuiAlert-message': { py: 0.25 },
                                 }}
                             >
-                                Installing the{' '}
+                                We recommend the{' '}
                                 <Link href={CLAUDE_CLI_URL} target="_blank" rel="noreferrer" fontWeight={600}>
                                     Claude Code CLI
                                 </Link>{' '}
-                                is recommended even if you work in the Claude desktop app, since it simplifies plugin
-                                setup and enables more parallel judges. If plugin marketplaces are blocked on your plan,
-                                switch to the <strong>Other agents</strong> tab for the one-line workspace setup.
+                                even if you work in the Claude desktop app. It makes plugin setup easier and lets
+                                Synthesizer run more judges in parallel. If your plan blocks plugin marketplaces, use
+                                the one-line setup on the Other agents tab.
                             </Alert>
                         )}
                     </StepSection>
@@ -483,15 +479,15 @@ const SynthesizerPage = () => {
                     {/* Step 2: Run the review */}
                     <StepSection stepNumber={2} title="Open a folder and describe your topic">
                         <Typography sx={{ fontSize: TYPE.body, color: 'text.primary', mb: 1.5, maxWidth: '65ch' }}>
-                            {install.openFolderTip} Then describe the meta-analysis you want to run, naming the{' '}
+                            {install.openFolderTip} Then describe the meta-analysis you want to run. Name the{' '}
                             <code>cbma-review</code> skill so your agent loads Synthesizer:
                         </Typography>
 
                         <CodeSnippet title="Prompt to your agent" linesOfCode={[ASK]} />
 
                         <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary', mt: 1.25 }}>
-                            Your agent automatically creates a project subfolder (such as{' '}
-                            <code>emotion_regulation/</code>) and tracks every step locally.
+                            Your agent creates a project folder, such as <code>emotion_regulation/</code>, and records
+                            each step there.
                         </Typography>
 
                         {/* Clean 3-column workflow summary directly inside Step 2 (no nested cards) */}
@@ -527,14 +523,14 @@ const SynthesizerPage = () => {
                     </StepSection>
 
                     {/* Step 3: Upload to Neurosynth */}
-                    <StepSection stepNumber={3} title="Upload to Neurosynth">
+                    <StepSection stepNumber={3} title="Push to Neurosynth">
                         <Typography
                             sx={{ fontSize: TYPE.body, color: 'text.primary', lineHeight: 1.6, maxWidth: '65ch' }}
                         >
-                            When your review finishes, ask your agent to push it to Neurosynth and sign in with your
-                            account. It starts private until you publish it, carries a <strong>Synthesizer</strong>{' '}
-                            badge, and includes every screening and selection decision on its Review tab. Source
-                            articles and local working files stay on your computer.
+                            When your review finishes, ask your agent to push it to Neurosynth, then sign in to your
+                            account. The project is private until you publish it. It has a Synthesizer badge, and its
+                            Review tab lists every screening and selection decision. Source articles and working files
+                            stay on your computer.
                         </Typography>
                         <Box sx={{ mt: 2.5 }}>
                             {isAuthenticated ? (
@@ -573,11 +569,11 @@ const SynthesizerPage = () => {
                         }}
                     >
                         <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary' }}>
-                            Validated across 27 published neuroimaging meta-analyses (
+                            Our{' '}
                             <Link href={PREPRINT_URL} target="_blank" rel="noreferrer">
                                 bioRxiv preprint
-                            </Link>
-                            ).
+                            </Link>{' '}
+                            tests Synthesizer against 27 published neuroimaging meta-analyses.
                         </Typography>
                         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2.5, fontSize: TYPE.meta }}>
                             <Link href={DOCS_URL} target="_blank" rel="noreferrer">

@@ -71,7 +71,7 @@ describe('the Review tab’s changes', () => {
 
         expect([...changes.keys()]).toEqual(['1', '4']);
         expect(changes.get('4')?.record).toBeUndefined();
-        expect(changes.get('1')).toEqual({ kind: 'study', from: 'Excluded (E1)', to: 'Included', record: edit });
+        expect(changes.get('1')).toEqual({ kind: 'study', from: 'Excluded · E1', to: 'Included', record: edit });
         expect(changes.get('4')?.to).toBe('Screening');
     });
 
@@ -89,8 +89,24 @@ describe('the Review tab’s changes', () => {
     it('marks a selection the annotation holds differently, finding a cloned analysis by name', () => {
         const selections: ISynthesizerSelection[] = [
             { pmid: '1', analysis: 'A > B', analysis_id: 'a1', target: 'pain', selected: true, failed: [], quotes: [] },
-            { pmid: '1', analysis: 'B > A', analysis_id: 'a2', target: 'pain', selected: false, failed: [], quotes: [] },
-            { pmid: '2', analysis: 'C > D', analysis_id: 'gone', target: 'pain', selected: true, failed: [], quotes: [] },
+            {
+                pmid: '1',
+                analysis: 'B > A',
+                analysis_id: 'a2',
+                target: 'pain',
+                selected: false,
+                failed: [],
+                quotes: [],
+            },
+            {
+                pmid: '2',
+                analysis: 'C > D',
+                analysis_id: 'gone',
+                target: 'pain',
+                selected: true,
+                failed: [],
+                quotes: [],
+            },
         ];
         const notes = [
             { analysis: 'a1', analysis_name: 'A > B', study: 'st1', study_name: 'Study one', note: { pain: false } },
@@ -103,8 +119,8 @@ describe('the Review tab’s changes', () => {
         expect([...changes.keys()]).toEqual([selectionKey(selections[0]), selectionKey(selections[2])]);
         expect(changes.get(selectionKey(selections[2]))).toEqual({
             kind: 'analysis',
-            from: 'Selected',
-            to: 'not selected',
+            from: 'Used',
+            to: 'not used',
             record: undefined,
         });
     });

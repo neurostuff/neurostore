@@ -76,7 +76,11 @@ export const recordFor = (
     for (const key of keys) {
         for (const edit of byKey.get(key) ?? []) {
             if (edit.kind !== kind || !sameDecision(kind, edit.after, current)) continue;
-            if (!found || edit.created_at > found.created_at || (edit.created_at === found.created_at && edit.id > found.id)) {
+            if (
+                !found ||
+                edit.created_at > found.created_at ||
+                (edit.created_at === found.created_at && edit.id > found.id)
+            ) {
                 found = edit;
             }
         }
@@ -85,14 +89,18 @@ export const recordFor = (
 };
 
 /** A decision in a few words: a study's column (and exclusion), an analysis's inclusion. */
-export const describeDecision = (kind: TDecisionEditKind, value: Record<string, unknown> | null | undefined): string => {
+export const describeDecision = (
+    kind: TDecisionEditKind,
+    value: Record<string, unknown> | null | undefined
+): string => {
     if (!value) return 'none';
     if (kind === 'study') {
         const column = (value.column as string) || 'another column';
-        const exclusion = value.exclusion_tag_id ? (value.exclusion as string) || 'excluded' : null;
-        return exclusion ? `${column}, excluded: ${exclusion}` : column;
+        if (!value.exclusion_tag_id) return column;
+        const exclusion = value.exclusion as string | undefined;
+        return exclusion ? `Excluded at ${column} · ${exclusion}` : `Excluded at ${column}`;
     }
-    return value.included ? 'included' : 'not included';
+    return value.included ? 'used' : 'not used';
 };
 
 /** A project's decision-edit records by key; read only by those who can edit it (the API refuses others). */

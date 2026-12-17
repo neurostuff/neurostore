@@ -80,8 +80,8 @@ export const ManagedEditNotice = ({ area, sx }: { area: string; sx?: object }) =
     if (keeps) {
         return (
             <Alert severity="info" sx={sx}>
-                {by} made this {area}. Your changes here are kept the next time {by} pushes
-                {learns ? `, and ${by} can learn from them to suggest better criteria.` : '.'}
+                {by} made this {area}. {by} keeps your edits here when it pushes again.
+                {learns && ` ${by} can use them to suggest criteria changes.`}
             </Alert>
         );
     }
@@ -96,8 +96,8 @@ export const ManagedEditNotice = ({ area, sx }: { area: string; sx?: object }) =
                 </Button>
             }
         >
-            {by} manages this {area}, so it is read-only here to keep your edits from being overwritten on the next
-            push. To update it, make your changes in {by} and push again.
+            {by} manages this {area}, so it is read-only here. The next push from {by} would overwrite your edits. To
+            update it, make your edits in {by} and push again.
         </Alert>
     ) : (
         <Alert
@@ -109,7 +109,7 @@ export const ManagedEditNotice = ({ area, sx }: { area: string; sx?: object }) =
                 </Button>
             }
         >
-            Editing is enabled. The next push from {by} will overwrite this {area} and discard any edits made here.
+            Editing is enabled. The next push from {by} will overwrite this {area}, including your edits.
         </Alert>
     );
 };

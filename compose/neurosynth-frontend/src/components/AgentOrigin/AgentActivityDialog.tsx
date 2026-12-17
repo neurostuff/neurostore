@@ -21,7 +21,7 @@ const AgentActivityDialog = ({
                 {isLoading && <Typography color="text.secondary">Loading…</Typography>}
                 {isError && <Typography color="error">Could not load this project's agent activity.</Typography>}
                 {pushes && pushes.length === 0 && (
-                    <Typography color="text.secondary">No agent activity recorded for this project.</Typography>
+                    <Typography color="text.secondary">No agent has pushed to this project.</Typography>
                 )}
                 <List dense>
                     {(pushes ?? []).map((push, i) => {
@@ -34,7 +34,7 @@ const AgentActivityDialog = ({
                             .join(' ');
                         const when = push.at ? new Date(push.at).toLocaleString() : 'Unknown time';
                         const writes = [
-                            `${push.writes.compose} in Compose`,
+                            `${push.writes.compose} ${push.writes.compose === 1 ? 'write' : 'writes'} in Compose`,
                             push.writes.store ? `${push.writes.store} in NeuroStore` : undefined,
                         ]
                             .filter(Boolean)
@@ -42,8 +42,8 @@ const AgentActivityDialog = ({
                         return (
                             <ListItem key={push.pushId ?? i} disableGutters>
                                 <ListItemText
-                                    primary={`${when} — ${who || 'AI agent'}`}
-                                    secondary={`${writes} write${push.writes.compose + push.writes.store === 1 ? '' : 's'} · Agent and tool names are client-reported.`}
+                                    primary={`${when} · ${who || 'Agent'}`}
+                                    secondary={`${writes}.${who ? ' The agent reported these names.' : ''}`}
                                 />
                             </ListItem>
                         );
