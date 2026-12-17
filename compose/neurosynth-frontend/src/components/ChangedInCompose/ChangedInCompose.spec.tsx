@@ -26,39 +26,55 @@ describe('ChangedInCompose', () => {
         (useAuth0 as Mock).mockReturnValue({ user: { sub: 'me' } });
     });
 
-    it('says the owner’s own change was theirs, with what it changed', () => {
+    it('marks the owner’s own override with "Overridden by you" and date', () => {
         render(<ChangedInCompose kind="study" from={from} to={to} record={record} />);
 
-        expect(screen.getByTestId('changed-in-compose')).toHaveTextContent(
-            /^Changed in Compose by you on .+: Screening, excluded: Not fMRI → Included$/
+        expect(screen.getByTestId('changed-in-compose')).toHaveTextContent(/^Overridden by you · Dec 15$/);
+    });
+
+    it('names a collaborator or admin by their username', () => {
+        render(
+            <ChangedInCompose
+                kind="study"
+                from={from}
+                to={to}
+                record={{ ...record, user_id: null, username: 'admin1' }}
+            />
         );
+
+        expect(screen.getByTestId('changed-in-compose')).toHaveTextContent(/^Overridden by admin1 · Dec 15$/);
     });
 
-    it('names someone else (an admin) by their username', () => {
-        render(<ChangedInCompose kind="study" from={from} to={to} record={{ ...record, user_id: null, username: 'admin1' }} />);
-
-        expect(screen.getByTestId('changed-in-compose')).toHaveTextContent('Changed in Compose by admin1 on');
-    });
-
-    it('says so when nobody recorded who made the change', () => {
+    it('shows plain "Overridden" when nobody recorded who made the change', () => {
         render(<ChangedInCompose kind="analysis" from={{ included: true }} to={{ included: false }} />);
 
-        expect(screen.getByTestId('changed-in-compose')).toHaveTextContent(
-            'Changed in Compose (who and when not recorded): included → not included'
-        );
+        expect(screen.getByTestId('changed-in-compose')).toHaveTextContent(/^Overridden$/);
     });
 
-    it('says when an agent made the change, and for whom', () => {
-        render(<ChangedInCompose kind="study" from="excluded (E1)" to={to} record={{ ...record, channel: 'on-behalf-of' }} />);
-
-        expect(screen.getByTestId('changed-in-compose')).toHaveTextContent(
-            /^Changed in Compose by an agent for you on .+: excluded \(E1\) → Included$/
+    it('says when an agent made the override, and for whom', () => {
+        render(
+            <ChangedInCompose
+                kind="study"
+                from="excluded (E1)"
+                to={to}
+                record={{ ...record, channel: 'on-behalf-of' }}
+            />
         );
+
+        expect(screen.getByTestId('changed-in-compose')).toHaveTextContent(/^Overridden by an agent for you · Dec 15$/);
     });
 
-    it('says nothing of who to someone who cannot read the records', () => {
-        render(<ChangedInCompose kind="analysis" from="included" to={{ included: false }} recordsReadable={false} />);
+    it('shows plain "Overridden" to someone who cannot read the edit records', () => {
+        render(
+            <ChangedInCompose
+                kind="analysis"
+                from="included"
+                to={{ included: false }}
+                record={record}
+                recordsReadable={false}
+            />
+        );
 
-        expect(screen.getByTestId('changed-in-compose')).toHaveTextContent(/^Changed in Compose: included → not included$/);
+        expect(screen.getByTestId('changed-in-compose')).toHaveTextContent(/^Overridden$/);
     });
 });

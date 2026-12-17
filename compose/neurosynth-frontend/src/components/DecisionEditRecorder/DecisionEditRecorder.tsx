@@ -1,6 +1,7 @@
 import { QueryClient, useQueryClient } from '@tanstack/react-query';
 import annotationQueries from 'hooks/annotations/annotationQueries';
 import {
+    consumePendingDecisionNote,
     decisionEditsQueryKey,
     flushAllDecisionEdits,
     recordDecisionEdits,
@@ -16,6 +17,7 @@ import {
     studyEdits,
     TPlacements,
 } from 'hooks/decisionEdits/decisionEdits.helpers';
+import { editKeys } from 'hooks/decisionEdits/decisionEdits.records';
 import { ICurationMetadata } from 'pages/Curation/Curation.types';
 import { useEffect, useRef } from 'react';
 import {
@@ -46,8 +48,7 @@ const boardSaved = (variables: unknown, projectId: string): Partial<ICurationMet
 const boardInResponse = (data: unknown): Partial<ICurationMetadata> | undefined => {
     const response = data as { data?: unknown } | undefined;
     const project = (response && typeof response === 'object' && 'data' in response ? response.data : data) as
-        | { provenance?: { curationMetadata?: ICurationMetadata } }
-        | undefined;
+        { provenance?: { curationMetadata?: ICurationMetadata } } | undefined;
     const curation = project?.provenance?.curationMetadata;
     return Array.isArray(curation?.columns) ? curation : undefined;
 };
@@ -94,11 +95,16 @@ const DecisionEditRecorder = () => {
     const watchesCuration = keeps && (managed?.parts ?? []).includes('curation');
     const watchesAnnotation = keeps && !!annotationId && (managed?.parts ?? []).includes('annotation');
 
-    const record = useRef((id: string, edits: IDecisionEditInput[]) =>
-        recordDecisionEdits(id, edits, {
+    const record = useRef((id: string, edits: IDecisionEditInput[]) => {
+        const enriched = edits.map((edit) => {
+            if (edit.note) return edit;
+            const note = consumePendingDecisionNote(editKeys(edit));
+            return note ? { ...edit, note } : edit;
+        });
+        return recordDecisionEdits(id, enriched, {
             onSent: () => queryClient.invalidateQueries({ queryKey: decisionEditsQueryKey(id) }),
-        })
-    );
+        });
+    });
 
     // Edits wait a moment to go together; send them if the page is hidden or closed meanwhile.
     useEffect(() => {

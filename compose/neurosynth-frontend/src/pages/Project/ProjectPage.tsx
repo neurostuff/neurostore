@@ -13,7 +13,6 @@ import {
     useProjectMetaAnalysisCanEdit,
     useProjectName,
     useProjectOrigin,
-    useProjectSynthesizerReview,
     useProjectType,
     useProjectUser,
     useProjectUsername,
@@ -48,19 +47,18 @@ const ProjectPage = () => {
     const projectType = useProjectType();
     const projectUserName = useProjectUsername();
     const projectOrigin = useProjectOrigin();
-    const hasReview = !!useProjectSynthesizerReview();
     const projectDescription = useProjectDescription();
     const userCanEdit = useUserCanEdit(projectUser || undefined);
     const isPublic = useProjectIsPublic();
     const updateProjectIsPublic = useUpdateProjectIsPublic();
     const updateProjectIsLoading = useUpdateProjectIsLoading();
 
-    // Tabs are matched by value, so the Review tab keeps its place whether or not Meta-Analyses shows.
+    // Tabs are matched by value so Review, Project, and Meta-Analyses keep stable positions.
     const tab = useMemo(() => {
-        if (hasReview && location.pathname.endsWith('/review')) return 2;
+        if (location.pathname.endsWith('/review')) return 2;
         if (!metaAnalysesTabEnabled) return 0;
         return location.pathname.includes('meta-analyses') ? 1 : 0;
-    }, [location.pathname, metaAnalysesTabEnabled, hasReview]);
+    }, [location.pathname, metaAnalysesTabEnabled]);
 
     return (
         <Box sx={{ marginBottom: '5rem' }}>
@@ -199,18 +197,15 @@ const ProjectPage = () => {
                     }}
                     value={tab}
                 >
-                    {/* A project a tool pushed opens on, and lists first, the Review that says how it was made. */}
-                    {hasReview && (
-                        <Tab
-                            value={2}
-                            onClick={() => navigate(`/projects/${projectId}/review`)}
-                            sx={{
-                                color: tab === 2 ? '#ef8a24 !important' : 'primary.main',
-                                fontWeight: tab === 2 ? 'bold' : 'normal',
-                            }}
-                            label="Review"
-                        />
-                    )}
+                    <Tab
+                        value={2}
+                        onClick={() => navigate(`/projects/${projectId}/review`)}
+                        sx={{
+                            color: tab === 2 ? '#ef8a24 !important' : 'primary.main',
+                            fontWeight: tab === 2 ? 'bold' : 'normal',
+                        }}
+                        label="Review"
+                    />
                     <Tab
                         value={0}
                         onClick={() => navigate(`/projects/${projectId}/project`)}

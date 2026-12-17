@@ -114,4 +114,28 @@ export const flushAllDecisionEdits = () => {
 export const resetDecisionEditQueues = () => {
     queues.forEach((queue) => queue.timer && clearTimeout(queue.timer));
     queues.clear();
+    pendingNotes.clear();
+};
+
+/**
+ * Notes supplied by an inline Override action in the Review tab, keyed by decision-edit key
+ * (`study:<pmid|stubId>` or `analysis:<id>:<col>` / `analysis-name:<pmid>:<name>:<col>`).
+ * DecisionEditRecorder consumes them once the underlying board or annotation save succeeds, so the
+ * single recorded edit carries the user's note without double-posting.
+ */
+const pendingNotes = new Map<string, string>();
+
+export const setPendingDecisionNote = (keys: string[], note: string | null | undefined) => {
+    const trimmed = note?.trim();
+    if (!trimmed) return;
+    for (const key of keys) pendingNotes.set(key, trimmed);
+};
+
+export const consumePendingDecisionNote = (keys: string[]): string | undefined => {
+    let found: string | undefined;
+    for (const key of keys) {
+        if (!found && pendingNotes.has(key)) found = pendingNotes.get(key);
+        pendingNotes.delete(key);
+    }
+    return found;
 };
