@@ -120,7 +120,6 @@ const useSaveStudy = (
                 // the reloaded study has real point ids, so the open table must seed again
                 bumpPointsTableSeed();
 
-                // new analyses have temporary ids until the study save creates them
                 const savedIds = savedAnalysisIdsBySentId(
                     analysesForSave,
                     (updatedStudy.analyses || []) as AnalysisReturn[]
@@ -248,8 +247,6 @@ const useSaveStudy = (
             replaceStudyWithNewClonedStudy(storeStudy.id, clonedStudyId);
             updateExtractionTableStateStudySwapInStorage(projectId, storeStudy.id, clonedStudyId);
 
-            // 4. the copy's analyses have new ids. NeuroStore gives the copy the notes of the analyses they came
-            // from; our unsaved annotation changes are moved onto the copy's analyses by id (see savedAnalysisIdsBySentId)
             if (annotationEditsHaveChanges(annotationEdits)) {
                 const cloneIds = savedAnalysisIdsBySentId(
                     analysesForSave,
@@ -297,12 +294,10 @@ const useSaveStudy = (
         const annotationEdits = studyAnnotationsTableRef.current?.getAnnotationEdits();
 
         const currentUserOwnsThisStudy = (studyOwnerUser || null) === (user?.sub || undefined);
-        const willClone = !currentUserOwnsThisStudy && studyHasBeenEdited;
+        const studyWillBeSent = studyHasBeenEdited;
+        const willClone = !currentUserOwnsThisStudy && studyWillBeSent;
 
-        // The study is only sent when it has been edited. A save that only changes the annotation (ticking an
-        // analysis in or out) sends no analyses, so it is not held to the study's checks: a study from
-        // NeuroStore may have incomplete points that the user never touched.
-        if (studyHasBeenEdited) {
+        if (studyWillBeSent) {
             const { isValid: allPointsHaveData, errorMessage: emptyPointErrorMessage } =
                 hasMissingPointInfo(analysesForSave);
             if (!allPointsHaveData) {

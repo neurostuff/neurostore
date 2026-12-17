@@ -144,7 +144,6 @@ describe('useSaveStudy hook', () => {
     });
 
     it("should save an annotation change on someone else's study whose analyses share a name", async () => {
-        // a NeuroStore study can have two analyses with one name; ticking an analysis does not send the study
         const analyses = mockAnalyses();
         (useStudyAnalyses as Mock).mockReturnValue([...analyses, { ...analyses[0], id: 'another-id' }]);
         (useStudyUser as Mock).mockReturnValue('different-user');
@@ -371,7 +370,6 @@ describe('useSaveStudy hook', () => {
         ];
         (useStudyAnalyses as Mock).mockReturnValue(mockAnalysesWithNewAnalysis);
         (useStudyHasBeenEdited as Mock).mockReturnValue(true);
-        // a new analysis is matched by the order it was sent with: its position plus one
         (useUpdateStudyInDB as Mock).mockReturnValue(
             vi.fn().mockResolvedValue({
                 analyses: [{ id: 'saved-id', name: 'new analysis', order: mockAnalysesWithNewAnalysis.length }],
@@ -436,7 +434,6 @@ describe('useSaveStudy hook', () => {
         mockAnalysesWithXYZ[0].points = mockStorePoints();
         mockAnalysesWithXYZ[0].id = 'original-analysis-id';
         (useStudyAnalyses as Mock).mockReturnValue(mockAnalysesWithXYZ);
-        // the copy's analysis names the analysis it was copied from in source_id
         (API.NeurostoreServices.StudiesService.studiesIdGet as Mock).mockResolvedValueOnce({
             data: { analyses: [{ id: mockAnalyses()[0].id, source_id: 'original-analysis-id', order: 1 }] },
         });

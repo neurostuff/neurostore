@@ -4,18 +4,9 @@ import {
     pointHasInvalidEntry,
     pointIsMissingCoordinate,
     pointIsUnset,
+    sentAnalysisOrder,
 } from 'stores/study/StudyStore.helpers';
 
-/**
- * The saved analysis each analysis sent in a study save became, keyed by the id the store had for it.
- *
- * - An analysis that already existed keeps its id, or, in a copy of someone else's study, is the copy's
- *   analysis whose source_id is that id.
- * - A new analysis has only a temporary id. It is the saved analysis with the order it was sent with:
- *   storeAnalysesToStudyAnalyses sends each analysis's position plus one, and NeuroStore keeps it.
- *
- * Nothing is matched by name, so analyses may share a name.
- */
 export const savedAnalysisIdsBySentId = (
     sentAnalyses: IStoreAnalysis[],
     savedAnalyses: AnalysisReturn[]
@@ -33,8 +24,8 @@ export const savedAnalysisIdsBySentId = (
     sentAnalyses.forEach((analysis, index) => {
         if (!analysis.id) return;
         const savedId = analysis.isNew
-            ? byOrder.get(index + 1)
-            : (byId.get(analysis.id) ?? bySourceId.get(analysis.id) ?? byOrder.get(index + 1));
+            ? byOrder.get(sentAnalysisOrder(index))
+            : (byId.get(analysis.id) ?? bySourceId.get(analysis.id) ?? byOrder.get(sentAnalysisOrder(index)));
         if (savedId) savedIds.set(analysis.id, savedId);
     });
     return savedIds;
