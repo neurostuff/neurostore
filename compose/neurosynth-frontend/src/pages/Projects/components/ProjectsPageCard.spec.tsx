@@ -7,7 +7,10 @@ import ProjectsPageCard from './ProjectsPageCard';
 
 vi.mock('hooks', () => ({
     useGetStudysetNonNestedById: () => ({ data: undefined }),
-    useGetMetaAnalysesByIds: () => ({ data: [] }),
+}));
+
+vi.mock('hooks/metaAnalyses/useGetMetaAnalysesByIds', () => ({
+    default: () => ({ data: [] }),
 }));
 
 vi.mock('./ProjectsPageCardSummaryMetaAnalyses', () => ({
