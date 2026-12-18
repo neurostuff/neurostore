@@ -3,6 +3,7 @@ import CreateProjectButton from 'components/Buttons/CreateProjectButton';
 import { INeurosynthProjectReturn } from 'hooks/projects/Project.types';
 import useGetProjects, { ProjectSearchCriteria } from 'hooks/projects/useGetProjects';
 import { SortBy } from 'pages/Study/Study.types';
+import ProjectMetaAnalysesList from './ProjectMetaAnalysesList';
 import ProjectStepIndicator from './ProjectStepIndicator';
 import { RECENT_ITEMS_COUNT } from '../PersonalHub.consts';
 import RecentItemsRow from './RecentItemsRow';
@@ -47,6 +48,7 @@ const RecentProjects = () => {
                 updatedAt: project.updated_at || project.created_at,
                 href: projectPath(project),
                 details: <ProjectStepIndicator project={project} />,
+                footer: <ProjectMetaAnalysesList project={project} />,
             }))}
         />
     );

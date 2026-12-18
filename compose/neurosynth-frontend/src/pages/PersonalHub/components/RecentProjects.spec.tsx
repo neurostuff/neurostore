@@ -21,7 +21,12 @@ vi.mock('components/Buttons/CreateProjectButton', () => ({
 }));
 
 const ACTIVE_STEPS: Record<string, number> = { p1: 1, p2: 3, p3: -1, p4: 0 };
-const META_ANALYSES: Record<string, { id: string }[]> = { p2: [{ id: 'm1' }, { id: 'm2' }] };
+const META_ANALYSES: Record<string, { id: string; name: string | null }[]> = {
+    p2: [
+        { id: 'm1', name: 'Fear conditioning' },
+        { id: 'm2', name: null },
+    ],
+};
 
 const project = (id: string, name: string, updatedAt: string, canEditMetaAnalyses = false) =>
     ({
@@ -119,6 +124,51 @@ describe('RecentProjects', () => {
 
         expect(screen.getByRole('button', { name: /amygdala and fear/i })).toHaveTextContent('Meta Analyses (2)');
         expect(screen.getByRole('button', { name: /working memory review/i })).not.toHaveTextContent('(');
+    });
+
+    it("lists a project's meta-analyses by name, each linking to its page", () => {
+        render(<RecentProjects />);
+
+        const list = screen.getByRole('list', { name: /meta-analyses in amygdala and fear/i });
+        expect(within(list).getByRole('link', { name: 'Fear conditioning' })).toHaveAttribute(
+            'href',
+            '/projects/p2/meta-analyses/m1'
+        );
+        expect(within(list).getByRole('link', { name: 'Untitled meta-analysis' })).toHaveAttribute(
+            'href',
+            '/projects/p2/meta-analyses/m2'
+        );
+        expect(screen.getByRole('button', { name: /amygdala and fear/i })).not.toContainElement(list);
+    });
+
+    it('lists three meta-analyses and links to the rest on the project', () => {
+        const metaAnalyses = ['m1', 'm2', 'm3', 'm4', 'm5'].map((id) => ({ id, name: `Meta-analysis ${id}` }));
+        vi.mocked(useProjectActiveStep).mockImplementation(
+            (p) =>
+                ({
+                    activeStep: 3,
+                    metaAnalyses: (p as INeurosynthProjectReturn).id === 'p2' ? metaAnalyses : [],
+                    metaAnalysesWithResults: [],
+                }) as unknown as ReturnType<typeof useProjectActiveStep>
+        );
+
+        render(<RecentProjects />);
+
+        const links = within(screen.getByRole('list', { name: /amygdala and fear/i })).getAllByRole('link');
+        expect(links.map((link) => link.textContent)).toEqual([
+            'Meta-analysis m1',
+            'Meta-analysis m2',
+            'Meta-analysis m3',
+            '+2 more',
+        ]);
+        expect(links[3]).toHaveAttribute('href', '/projects/p2/meta-analyses');
+    });
+
+    it('lists nothing under a project without meta-analyses', () => {
+        render(<RecentProjects />);
+
+        expect(screen.queryByRole('list', { name: /working memory review/i })).not.toBeInTheDocument();
+        expect(screen.getAllByRole('list')).toHaveLength(1);
     });
 
     it('marks no step current before curation starts', () => {
