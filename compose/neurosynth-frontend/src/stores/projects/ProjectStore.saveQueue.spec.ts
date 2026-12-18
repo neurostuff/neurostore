@@ -587,6 +587,26 @@ describe('project save queue: small writes', () => {
         });
     });
 
+    it('leaves another project alone when it is loaded while a save is in flight', async () => {
+        let resolvePost!: (v: unknown) => void;
+        projectsIdCurationStubsPost.mockReturnValueOnce(new Promise((r) => (resolvePost = r)));
+        const queryClient = new QueryClient();
+        queryClient.setQueryData(['projects', 'p1'], { status: 200, data: { id: 'p1', updated_at: T0 } });
+        useProjectStore.getState().updateProjectMetadata({ queryClient });
+
+        useProjectStore.getState().promoteStub(0, 'b');
+        await vi.advanceTimersByTimeAsync(2500);
+        useProjectStore.getState().clearProjectStore();
+        useProjectStore.getState().initProjectStore({ id: 'p2', name: 'other', updated_at: T0 } as never);
+        useProjectStore.getState().updateProjectMetadata({ queryClient });
+        resolvePost({ data: { updated_at: T1 } });
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(useProjectStore.getState().updated_at).toBe(T0);
+        expect(queryClient.getQueryData<{ data: { id: string } }>(['projects', 'p1'])?.data.id).toBe('p1');
+        expect(peekProjectSaveQueue('p1')?.getSnapshot().status).toBe('idle');
+    });
+
     it('keeps the stubs in the cached project after a settings save, and does not refetch it', async () => {
         const queryClient = new QueryClient();
         queryClient.setQueryData(['projects', 'p1'], { status: 200, data: { id: 'p1', updated_at: T0 } });
