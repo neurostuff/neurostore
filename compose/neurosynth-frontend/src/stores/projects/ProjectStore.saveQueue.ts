@@ -90,7 +90,10 @@ const sendProjectSave = async (projectId: string, ops: TSaveOp[], access: TProje
             ? await sendSettings(projectId, access)
             : await sendStubChanges(projectId, ops, access);
 
-    if (get().id !== projectId) return;
+    if (get().id !== projectId) {
+        get().metadata.queryClient?.invalidateQueries({ queryKey: ['projects'] });
+        return;
+    }
     set({ updated_at: updatedAt });
 
     const queryClient = get().metadata.queryClient;

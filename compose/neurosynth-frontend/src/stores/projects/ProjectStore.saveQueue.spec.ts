@@ -605,6 +605,7 @@ describe('project save queue: small writes', () => {
 
         expect(useProjectStore.getState().updated_at).toBe(T0);
         expect(queryClient.getQueryData<{ data: { id: string } }>(['projects', 'p1'])?.data.id).toBe('p1');
+        expect(queryClient.getQueryState(['projects', 'p1'])?.isInvalidated).toBe(true);
         expect(peekProjectSaveQueue('p1')?.getSnapshot().status).toBe('idle');
     });
 
