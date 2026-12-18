@@ -37,7 +37,7 @@ export interface SaveQueueSnapshot {
 export interface SaveQueueOptions<TOp> {
     /** Send a batch. Must reject on failure. A resolved promise means the batch is saved. */
     send: (ops: TOp[]) => Promise<void>;
-    /** Merge an incoming op into the pending ops. Defaults to appending. */
+    /** Merge an incoming op into the pending ops. It may change `pending` in place. Defaults to appending. */
     coalesce?: (pending: TOp[], incoming: TOp) => TOp[];
     /** How many ops from the front of the pending ops go in the next send. Defaults to all of them. */
     nextBatch?: (pending: TOp[]) => number;

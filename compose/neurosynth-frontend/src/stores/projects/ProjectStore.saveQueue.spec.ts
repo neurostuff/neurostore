@@ -1,7 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient } from '@tanstack/react-query';
 import { hasUnsavedChanges } from 'helpers/BeforeUnload.helpers';
-import { ICurationColumn } from 'pages/Curation/Curation.types';
+import { INeurosynthProjectReturn } from 'hooks/projects/Project.types';
 import {
     classifyProjectSaveError,
     ProjectChangedError,
@@ -15,13 +16,14 @@ import {
 } from 'stores/projects/ProjectStore';
 import { disposeAllProjectSaveQueues, peekProjectSaveQueue } from 'stores/projects/ProjectStore.saveQueue';
 
-const { projectsIdGet, projectsIdPut } = vi.hoisted(() => ({
+const { projectsIdGet, projectsIdPut, projectsIdCurationStubsPost } = vi.hoisted(() => ({
     projectsIdGet: vi.fn(),
     projectsIdPut: vi.fn(),
+    projectsIdCurationStubsPost: vi.fn(),
 }));
 
 vi.mock('api/api.config', () => ({
-    default: { NeurosynthServices: { ProjectsService: { projectsIdGet, projectsIdPut } } },
+    default: { NeurosynthServices: { ProjectsService: { projectsIdGet, projectsIdPut, projectsIdCurationStubsPost } } },
 }));
 vi.mock('@sentry/react', () => ({ captureException: vi.fn() }));
 
@@ -164,16 +166,6 @@ describe('project save queue: what is sent and to which project', () => {
 
     afterEach(() => {
         vi.useRealTimers();
-    });
-
-    it('sends the curation columns in the provenance', async () => {
-        const columns = [{ id: 'col1', name: 'Included', stubStudies: [{ id: 'stub1' }] }] as ICurationColumn[];
-        useProjectStore.getState().updateCurationColumns(columns);
-        await vi.advanceTimersByTimeAsync(2500);
-
-        expect(projectsIdPut).toHaveBeenCalledTimes(1);
-        expect(projectsIdPut.mock.calls[0][3].provenance).toEqual(useProjectStore.getState().provenance);
-        expect(projectsIdPut.mock.calls[0][3].provenance.curationMetadata.columns).toEqual(columns);
     });
 
     it('does not save when another project is loaded before the save starts', async () => {
@@ -378,5 +370,240 @@ describe('classifyProjectSaveError', () => {
     it('treats our own errors correctly', () => {
         expect(classifyProjectSaveError(new ProjectOutOfSyncError())).toBe('conflict');
         expect(classifyProjectSaveError(new ProjectChangedError())).toBe('fail');
+    });
+});
+
+const T2 = '2026-12-04T10:00:09Z';
+
+const boardProject = () =>
+    ({
+        id: 'p1',
+        name: 'start',
+        updated_at: T0,
+        provenance: {
+            ...useProjectStore.getState().provenance,
+            curationMetadata: {
+                ...useProjectStore.getState().provenance.curationMetadata,
+                columns: [
+                    {
+                        id: 'c1',
+                        name: 'Identification',
+                        stubStudies: [
+                            { id: 'a', title: 'A', tags: [], exclusionTag: null },
+                            { id: 'b', title: 'B', tags: [], exclusionTag: null },
+                        ],
+                    },
+                    {
+                        id: 'c2',
+                        name: 'Screening',
+                        stubStudies: [{ id: 'z', title: 'Z', tags: [], exclusionTag: null }],
+                    },
+                ],
+                imports: [{ id: 'imp1', name: 'first import' }],
+            },
+        },
+    }) as never;
+
+describe('project save queue: small writes', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        disposeAllProjectSaveQueues();
+        projectsIdGet.mockReset().mockResolvedValue({ data: { updated_at: T0 } });
+        projectsIdPut.mockReset().mockResolvedValue({ data: { id: 'p1', updated_at: T1 } });
+        projectsIdCurationStubsPost.mockReset().mockResolvedValue({ data: { updated_at: T1 } });
+        useProjectStore.getState().clearProjectStore();
+        useProjectStore.getState().initProjectStore(boardProject());
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('sends a stub edit as a changeset with the held updated_at, and no GET first', async () => {
+        useProjectStore.getState().promoteStub(0, 'b');
+        await vi.advanceTimersByTimeAsync(2500);
+
+        expect(projectsIdGet).not.toHaveBeenCalled();
+        expect(projectsIdPut).not.toHaveBeenCalled();
+        expect(projectsIdCurationStubsPost).toHaveBeenCalledTimes(1);
+        expect(projectsIdCurationStubsPost).toHaveBeenCalledWith('p1', {
+            updated_at: T0,
+            move: [{ id: 'b', column_id: 'c2', index: 0 }],
+        });
+        expect(useProjectStore.getState().updated_at).toBe(T1);
+    });
+
+    it('sends a settings change as a light GET, then a keep_stubs PUT whose columns hold no stubs', async () => {
+        useProjectStore.getState().updateProjectName('renamed');
+        await vi.advanceTimersByTimeAsync(2500);
+
+        expect(projectsIdCurationStubsPost).not.toHaveBeenCalled();
+        expect(projectsIdGet).toHaveBeenCalledWith('p1', undefined, false);
+        expect(projectsIdPut).toHaveBeenCalledTimes(1);
+        const [id, syncPublic, keepStubs, body] = projectsIdPut.mock.calls[0];
+        expect([id, syncPublic, keepStubs]).toEqual(['p1', true, true]);
+        expect(body.name).toBe('renamed');
+        expect(body.provenance.curationMetadata.columns).toEqual([
+            { id: 'c1', name: 'Identification', stubStudies: [] },
+            { id: 'c2', name: 'Screening', stubStudies: [] },
+        ]);
+        expect(body.provenance.curationMetadata.imports).toEqual([{ id: 'imp1', name: 'first import' }]);
+        expect(useProjectStore.getState().provenance.curationMetadata.columns[0].stubStudies).toHaveLength(2);
+    });
+
+    it('keeps the user order: a new import is saved before the stubs that point at it', async () => {
+        const { createNewCurationImport, addNewStubs } = useProjectStore.getState();
+        createNewCurationImport({ id: 'imp2', name: 'second import' } as never);
+        addNewStubs([
+            { id: 'n1', title: 'N1', tags: [], exclusionTag: null, importId: 'imp2' },
+            { id: 'n2', title: 'N2', tags: [], exclusionTag: null, importId: 'imp2' },
+        ] as never);
+        await vi.advanceTimersByTimeAsync(2500);
+
+        expect(projectsIdPut.mock.invocationCallOrder[0]).toBeLessThan(
+            projectsIdCurationStubsPost.mock.invocationCallOrder[0]
+        );
+        expect(projectsIdCurationStubsPost).toHaveBeenCalledWith('p1', {
+            updated_at: T1,
+            add: [
+                {
+                    stub: { id: 'n1', title: 'N1', tags: [], exclusionTag: null, importId: 'imp2' },
+                    column_id: 'c1',
+                    index: 0,
+                },
+                {
+                    stub: { id: 'n2', title: 'N2', tags: [], exclusionTag: null, importId: 'imp2' },
+                    column_id: 'c1',
+                    index: 1,
+                },
+            ],
+        });
+        expect(useProjectStore.getState().provenance.curationMetadata.columns[0].stubStudies.map((x) => x.id)).toEqual([
+            'n1',
+            'n2',
+            'a',
+            'b',
+        ]);
+    });
+
+    it('sends a drag as a move to the index it was dropped at', async () => {
+        useProjectStore.getState().handleDrag(
+            {
+                draggableId: 'a',
+                source: { droppableId: 'c1', index: 0 },
+                destination: { droppableId: 'c2', index: 1 },
+            } as never,
+            {} as never
+        );
+        await vi.advanceTimersByTimeAsync(2500);
+
+        expect(projectsIdCurationStubsPost).toHaveBeenCalledWith('p1', {
+            updated_at: T0,
+            move: [{ id: 'a', column_id: 'c2', index: 1 }],
+        });
+    });
+
+    it('does not save a drag dropped outside a column', async () => {
+        useProjectStore
+            .getState()
+            .handleDrag(
+                { draggableId: 'a', source: { droppableId: 'c1', index: 0 }, destination: null } as never,
+                {} as never
+            );
+        await vi.advanceTimersByTimeAsync(2500);
+        expect(peekProjectSaveQueue('p1')?.getSnapshot().pendingCount).toBe(0);
+        expect(projectsIdCurationStubsPost).not.toHaveBeenCalled();
+    });
+
+    it('sends promote-all as moves to the end of the second column, in board order', async () => {
+        useProjectStore.getState().setExclusionForStub(0, 'a', 'excluded');
+        await vi.advanceTimersByTimeAsync(2500);
+        projectsIdCurationStubsPost.mockClear();
+
+        useProjectStore.getState().promoteAllUncategorized();
+        await vi.advanceTimersByTimeAsync(2500);
+        expect(projectsIdCurationStubsPost).toHaveBeenCalledWith('p1', {
+            updated_at: T1,
+            move: [{ id: 'b', column_id: 'c2', index: 1 }],
+        });
+    });
+
+    it('sends tag and field edits to one stub as one update with the latest values', async () => {
+        const { addTagToStub, updateStubField, setExclusionForStub } = useProjectStore.getState();
+        addTagToStub(0, 'a', { id: 't1', label: 'one', isExclusionTag: false, isAssignable: true });
+        addTagToStub(0, 'a', { id: 't2', label: 'two', isExclusionTag: false, isAssignable: true });
+        updateStubField(0, 'a', 'title', 'A, renamed');
+        setExclusionForStub(0, 'a', 'excluded');
+        await vi.advanceTimersByTimeAsync(2500);
+
+        expect(projectsIdCurationStubsPost).toHaveBeenCalledTimes(1);
+        expect(projectsIdCurationStubsPost).toHaveBeenCalledWith('p1', {
+            updated_at: T0,
+            update: [
+                {
+                    id: 'a',
+                    tags: [
+                        { id: 't1', label: 'one', isExclusionTag: false, isAssignable: true },
+                        { id: 't2', label: 'two', isExclusionTag: false, isAssignable: true },
+                    ],
+                    title: 'A, renamed',
+                    exclusionTag: 'excluded',
+                },
+            ],
+        });
+    });
+
+    it('deletes an import by removing its stubs, then saving the import list', async () => {
+        useProjectStore
+            .getState()
+            .addNewStubs([{ id: 'n1', title: 'N1', tags: [], exclusionTag: null, importId: 'imp1' }] as never);
+        await vi.advanceTimersByTimeAsync(2500);
+        projectsIdCurationStubsPost.mockClear().mockResolvedValue({ data: { updated_at: T2 } });
+        projectsIdGet.mockResolvedValue({ data: { updated_at: T2 } });
+
+        useProjectStore.getState().deleteCurationImport('imp1');
+        await vi.advanceTimersByTimeAsync(2500);
+
+        expect(projectsIdCurationStubsPost).toHaveBeenCalledWith('p1', { updated_at: T1, remove: ['n1'] });
+        expect(projectsIdPut).toHaveBeenCalledTimes(1);
+        expect(projectsIdPut.mock.calls[0][3].provenance.curationMetadata.imports).toEqual([]);
+        expect(projectsIdPut.mock.invocationCallOrder[0]).toBeGreaterThan(
+            projectsIdCurationStubsPost.mock.invocationCallOrder[0]
+        );
+    });
+
+    it('stops with the out-of-sync message when the server refuses a stale changeset', async () => {
+        const enqueueSnackbar = vi.fn();
+        useProjectStore.getState().updateProjectMetadata({ enqueueSnackbar });
+        projectsIdCurationStubsPost.mockRejectedValue(axiosError(409));
+        useProjectStore.getState().promoteStub(0, 'a');
+        await vi.advanceTimersByTimeAsync(2500);
+
+        expect(projectsIdCurationStubsPost).toHaveBeenCalledTimes(1);
+        expect(peekProjectSaveQueue('p1')?.getSnapshot()).toMatchObject({ status: 'conflict', pendingCount: 1 });
+        expect(enqueueSnackbar).toHaveBeenCalledWith(expect.stringContaining('out of sync'), {
+            variant: 'error',
+            persist: true,
+        });
+    });
+
+    it('keeps the stubs in the cached project after a settings save, and does not refetch it', async () => {
+        const queryClient = new QueryClient();
+        queryClient.setQueryData(['projects', 'p1'], { status: 200, data: { id: 'p1', updated_at: T0 } });
+        queryClient.setQueryData(['projects', { page: 1 }, 'user'], { data: [] });
+        useProjectStore.getState().updateProjectMetadata({ queryClient });
+
+        useProjectStore.getState().updateProjectName('renamed');
+        await vi.advanceTimersByTimeAsync(2500);
+
+        const cached = queryClient.getQueryData<{ status: number; data: INeurosynthProjectReturn }>(['projects', 'p1']);
+        expect(cached?.status).toBe(200);
+        expect(cached?.data.name).toBe('renamed');
+        expect(cached?.data.updated_at).toBe(T1);
+        expect(cached?.data.provenance.curationMetadata.columns[0].stubStudies.map((x) => x.id)).toEqual(['a', 'b']);
+        expect(cached?.data).not.toHaveProperty('metadata');
+        expect(cached?.data).not.toHaveProperty('updateProjectName');
+        expect(queryClient.getQueryState(['projects', 'p1'])?.isInvalidated).toBe(false);
+        expect(queryClient.getQueryState(['projects', { page: 1 }, 'user'])?.isInvalidated).toBe(true);
     });
 });

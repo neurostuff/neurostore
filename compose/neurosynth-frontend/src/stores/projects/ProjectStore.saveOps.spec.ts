@@ -40,6 +40,14 @@ describe('coalesce', () => {
         ]);
     });
 
+    it('does not merge an update across a settings op, which may add the tag it uses', () => {
+        expect(coalesce([update('a', { title: 'x' }), settings], update('a', { title: 'z' }))).toEqual([
+            update('a', { title: 'x' }),
+            settings,
+            update('a', { title: 'z' }),
+        ]);
+    });
+
     it('does not merge updates of different stubs', () => {
         expect(coalesce([update('a', { title: 'x' })], update('b', { title: 'z' }))).toEqual([
             update('a', { title: 'x' }),

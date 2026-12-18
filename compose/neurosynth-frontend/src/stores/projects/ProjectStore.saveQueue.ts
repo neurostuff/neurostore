@@ -3,10 +3,9 @@ import { AxiosError } from 'axios';
 import API from 'api/api.config';
 import { SaveQueue, SaveQueueError, SaveQueueErrorClass } from 'helpers/SaveQueue';
 import { setUnloadHandler, unsetUnloadHandler } from 'helpers/BeforeUnload.helpers';
-import { INeurosynthProject } from 'hooks/projects/Project.types';
+import { INeurosynthProject, INeurosynthProjectReturn, IProvenance } from 'hooks/projects/Project.types';
+import { coalesce, nextBatch, toChangeset, TSaveOp } from 'stores/projects/ProjectStore.saveOps';
 import { TProjectStore } from 'stores/projects/ProjectStore.types';
-
-export type TProjectSaveOp = 'save';
 
 export type TProjectStoreAccess = {
     get: () => TProjectStore;
@@ -40,9 +39,21 @@ export const classifyProjectSaveError = (error: unknown): SaveQueueErrorClass =>
 
 const sameInstant = (a: string, b: string) => new Date(a).getTime() === new Date(b).getTime();
 
-const sendProjectSave = async (projectId: string, { get, set }: TProjectStoreAccess) => {
-    if (get().id !== projectId) throw new ProjectChangedError();
+const projectInStore = (state: TProjectStore): INeurosynthProjectReturn => {
+    return Object.fromEntries(
+        Object.entries(state).filter(([key, value]) => key !== 'metadata' && typeof value !== 'function')
+    ) as unknown as INeurosynthProjectReturn;
+};
 
+const withoutStubs = (provenance: IProvenance): IProvenance => ({
+    ...provenance,
+    curationMetadata: {
+        ...provenance.curationMetadata,
+        columns: provenance.curationMetadata.columns.map((column) => ({ ...column, stubStudies: [] })),
+    },
+});
+
+const sendSettings = async (projectId: string, { get }: TProjectStoreAccess) => {
     const { data: server } = await API.NeurosynthServices.ProjectsService.projectsIdGet(projectId, undefined, false);
     const heldUpdatedAt = get().updated_at;
     if (server.updated_at && heldUpdatedAt && !sameInstant(server.updated_at, heldUpdatedAt)) {
@@ -57,17 +68,40 @@ const sendProjectSave = async (projectId: string, { get, set }: TProjectStoreAcc
         public: latest.public,
         neurostore_studyset_id: latest.neurostore_studyset_id,
         neurostore_annotation_id: latest.neurostore_annotation_id,
-        provenance: { ...latest.provenance },
+        provenance: withoutStubs(latest.provenance),
     };
 
-    const res = await API.NeurosynthServices.ProjectsService.projectsIdPut(projectId, true, undefined, update);
+    const res = await API.NeurosynthServices.ProjectsService.projectsIdPut(projectId, true, true, update);
+    return res.data.updated_at;
+};
 
-    set({ updated_at: res.data.updated_at });
+const sendStubChanges = async (projectId: string, ops: TSaveOp[], { get }: TProjectStoreAccess) => {
+    const changeset = toChangeset(ops, get().updated_at ?? null);
+    const res = await API.NeurosynthServices.ProjectsService.projectsIdCurationStubsPost(projectId, changeset);
+    return res.data.updated_at;
+};
+
+const sendProjectSave = async (projectId: string, ops: TSaveOp[], access: TProjectStoreAccess) => {
+    const { get, set } = access;
+    if (get().id !== projectId) throw new ProjectChangedError();
+
+    const updatedAt =
+        ops[0]?.kind === 'settings'
+            ? await sendSettings(projectId, access)
+            : await sendStubChanges(projectId, ops, access);
+
+    set({ updated_at: updatedAt });
 
     const queryClient = get().metadata.queryClient;
     if (queryClient) {
-        queryClient.setQueryData(['projects', res.data.id], res);
-        queryClient.invalidateQueries({ queryKey: ['projects'] });
+        queryClient.setQueryData(['projects', projectId], (cached: object | undefined) => ({
+            ...cached,
+            data: projectInStore(get()),
+        }));
+        queryClient.invalidateQueries({
+            queryKey: ['projects'],
+            predicate: (query) => query.queryKey[1] !== projectId,
+        });
     }
 };
 
@@ -104,14 +138,15 @@ const reportProjectSaveError = (projectId: string, { get }: TProjectStoreAccess,
     );
 };
 
-const queues = new Map<string, SaveQueue<TProjectSaveOp>>();
+const queues = new Map<string, SaveQueue<TSaveOp>>();
 
 export const getProjectSaveQueue = (projectId: string, access: TProjectStoreAccess) => {
     let queue = queues.get(projectId);
     if (!queue) {
-        queue = new SaveQueue<TProjectSaveOp>({
-            send: () => sendProjectSave(projectId, access),
-            coalesce: () => ['save'],
+        queue = new SaveQueue<TSaveOp>({
+            send: (ops) => sendProjectSave(projectId, ops, access),
+            coalesce,
+            nextBatch,
             classifyError: classifyProjectSaveError,
             onError: (error) => reportProjectSaveError(projectId, access, error),
         });

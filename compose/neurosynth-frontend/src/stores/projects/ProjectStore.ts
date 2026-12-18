@@ -1,7 +1,7 @@
 import { useAuth0 } from '@auth0/auth0-react';
 import useGetProjectById from 'hooks/projects/useGetProjectById';
 import { EAnalysisType, INeurosynthProjectReturn } from 'hooks/projects/Project.types';
-import { ISource, ITag } from 'pages/Curation/Curation.types';
+import { ICurationColumn, ICurationStubStudy, ISource, ITag } from 'pages/Curation/Curation.types';
 import { useSnackbar } from 'notistack';
 import {
     addNewStubsHelper,
@@ -27,7 +27,7 @@ import { useParams } from 'react-router-dom';
 import API from 'api/api.config';
 import { create } from 'zustand';
 import { TProjectStore } from 'stores/projects/ProjectStore.types';
-import { autosave } from 'stores/middleware/autosave';
+import { TSaveOp } from 'stores/projects/ProjectStore.saveOps';
 import {
     disposeProjectSaveQueueIfIdle,
     getProjectSaveQueue,
@@ -35,39 +35,39 @@ import {
 } from 'stores/projects/ProjectStore.saveQueue';
 import { SaveQueueSnapshot } from 'helpers/SaveQueue';
 
-const SAVING_ACTIONS = [
-    'initCuration',
-    'updateProjectName',
-    'updateProjectIsPublic',
-    'updateProjectDescription',
-    'allowEditMetaAnalyses',
-    'handleDrag',
-    'createNewExclusion',
-    'createNewInfoTag',
-    'addTagToStub',
-    'createNewIdentificationSource',
-    'addNewStubs',
-    'updateExclusionTag',
-    'updateStubField',
-    'removeTagFromStub',
-    'setExclusionForStub',
-    'promoteStub',
-    'demoteStub',
-    'promoteAllUncategorized',
-    'updateExtractionMetadata',
-    'addOrUpdateStudyListStatus',
-    'removeStudyListStatus',
-    'replaceStudyListStatusId',
-    'setGivenStudyStatusesAsComplete',
-    'updateCurationColumns',
-    'createNewCurationImport',
-    'updateCurationImportName',
-    'deleteCurationImport',
-] as const;
+export const useProjectStore = create<TProjectStore>()((set, get) => {
+    const save = (...ops: TSaveOp[]) => {
+        const projectId = get().id;
+        if (!projectId) return;
+        const queue = getProjectSaveQueue(projectId, { get, set });
+        ops.forEach((op) => queue.enqueue(op));
+    };
+    const saveSettings = () => save({ kind: 'settings' });
 
-export const useProjectStore = create<TProjectStore>()(
-    autosave(
-        (set, get) => {
+    const columnsInStore = () => get().provenance.curationMetadata.columns;
+    const setColumns = (columns: ICurationColumn[]) =>
+        set((state) => ({
+            ...state,
+            provenance: {
+                ...state.provenance,
+                curationMetadata: { ...state.provenance.curationMetadata, columns },
+            },
+        }));
+
+    const saveStubFields = (
+        before: ICurationColumn[],
+        after: ICurationColumn[],
+        columnIndex: number,
+        stubId: string,
+        fields: (keyof ICurationStubStudy)[]
+    ) => {
+        if (after === before) return;
+        setColumns(after);
+        const stub = after[columnIndex].stubStudies.find((x) => x.id === stubId);
+        if (!stub) return;
+        save({ kind: 'update', id: stubId, fields: Object.fromEntries(fields.map((field) => [field, stub[field]])) });
+    };
+
     return {
         // project
         name: '',
@@ -257,24 +257,28 @@ export const useProjectStore = create<TProjectStore>()(
                     },
                 },
             }));
+            saveSettings();
         },
         updateProjectName: (name: string) => {
             set((state) => ({
                 ...state,
                 name: name,
             }));
+            saveSettings();
         },
         updateProjectIsPublic: (isPublic: boolean) => {
             set((state) => ({
                 ...state,
                 public: isPublic,
             }));
+            saveSettings();
         },
         updateProjectDescription: (description: string) => {
             set((state) => ({
                 ...state,
                 description: description,
             }));
+            saveSettings();
         },
         allowEditMetaAnalyses: (allowed: boolean) => {
             set((state) => ({
@@ -287,18 +291,16 @@ export const useProjectStore = create<TProjectStore>()(
                     },
                 },
             }));
+            saveSettings();
         },
         handleDrag: (result, provided) => {
-            set((state) => ({
-                ...state,
-                provenance: {
-                    ...state.provenance,
-                    curationMetadata: {
-                        ...state.provenance.curationMetadata,
-                        columns: handleDragEndHelper(state.provenance.curationMetadata.columns, result, provided),
-                    },
-                },
-            }));
+            const before = columnsInStore();
+            const after = handleDragEndHelper(before, result, provided);
+            const { source, destination } = result;
+            if (after === before || !destination) return;
+            const stubId = before.find((col) => col.id === source.droppableId)?.stubStudies[source.index]?.id;
+            setColumns(after);
+            if (stubId) save({ kind: 'move', id: stubId, columnId: destination.droppableId, index: destination.index });
         },
         createNewExclusion: (newExclusion, phase) => {
             set((state) => ({
@@ -310,6 +312,7 @@ export const useProjectStore = create<TProjectStore>()(
                     },
                 },
             }));
+            saveSettings();
         },
         createNewInfoTag: (newTag: ITag) => {
             set((state) => ({
@@ -322,23 +325,12 @@ export const useProjectStore = create<TProjectStore>()(
                     },
                 },
             }));
+            saveSettings();
         },
         addTagToStub: (columnIndex, stubId, newTag) => {
-            set((state) => ({
-                ...state,
-                provenance: {
-                    ...state.provenance,
-                    curationMetadata: {
-                        ...state.provenance.curationMetadata,
-                        columns: addTagToStubHelper(
-                            state.provenance.curationMetadata.columns,
-                            columnIndex,
-                            stubId,
-                            newTag
-                        ),
-                    },
-                },
-            }));
+            const before = columnsInStore();
+            const after = addTagToStubHelper(before, columnIndex, stubId, newTag);
+            saveStubFields(before, after, columnIndex, stubId, ['tags']);
         },
         createNewIdentificationSource: (newSource: ISource) => {
             set((state) => ({
@@ -354,30 +346,12 @@ export const useProjectStore = create<TProjectStore>()(
                     },
                 },
             }));
+            saveSettings();
         },
         addNewStubs: (stubs) => {
-            set((state) => ({
-                ...state,
-                provenance: {
-                    ...state.provenance,
-                    curationMetadata: {
-                        ...state.provenance.curationMetadata,
-                        columns: addNewStubsHelper(state.provenance.curationMetadata.columns, stubs),
-                    },
-                },
-            }));
-        },
-        updateCurationColumns(columns) {
-            set((state) => ({
-                ...state,
-                provenance: {
-                    ...state.provenance,
-                    curationMetadata: {
-                        ...state.provenance.curationMetadata,
-                        columns: columns,
-                    },
-                },
-            }));
+            const before = columnsInStore();
+            setColumns(addNewStubsHelper(before, stubs));
+            save(...stubs.map((stub, index): TSaveOp => ({ kind: 'add', stub, columnId: before[0].id, index })));
         },
         createNewCurationImport(newCurationImport) {
             set((state) => ({
@@ -390,6 +364,7 @@ export const useProjectStore = create<TProjectStore>()(
                     },
                 },
             }));
+            saveSettings();
         },
         updateCurationImportName(curationImportId, name) {
             set((state) => ({
@@ -404,6 +379,7 @@ export const useProjectStore = create<TProjectStore>()(
                     },
                 },
             }));
+            saveSettings();
         },
         updateExclusionTag: (exclusionIdToUpdate, newName) => {
             set((state) => {
@@ -412,8 +388,12 @@ export const useProjectStore = create<TProjectStore>()(
                     provenance: updateExclusionTagHelper(state.provenance, exclusionIdToUpdate, newName),
                 };
             });
+            saveSettings();
         },
         deleteCurationImport(importId) {
+            const removed = columnsInStore().flatMap((col) =>
+                col.stubStudies.filter((stub) => stub.importId === importId)
+            );
             set((state) => ({
                 ...state,
                 provenance: {
@@ -430,94 +410,52 @@ export const useProjectStore = create<TProjectStore>()(
                     },
                 },
             }));
+            save(...removed.map((stub): TSaveOp => ({ kind: 'remove', id: stub.id })), { kind: 'settings' });
         },
         updateStubField: (columnIndex, stubId, field, value) => {
-            set((state) => ({
-                ...state,
-                provenance: {
-                    ...state.provenance,
-                    curationMetadata: {
-                        ...state.provenance.curationMetadata,
-                        columns: updateStubFieldHelper(
-                            state.provenance.curationMetadata.columns,
-                            columnIndex,
-                            stubId,
-                            field,
-                            value
-                        ),
-                    },
-                },
-            }));
+            const before = columnsInStore();
+            const after = updateStubFieldHelper(before, columnIndex, stubId, field, value);
+            saveStubFields(before, after, columnIndex, stubId, [field]);
         },
         removeTagFromStub: (columnIndex, stubId, tagId) => {
-            set((state) => ({
-                ...state,
-                provenance: {
-                    ...state.provenance,
-                    curationMetadata: {
-                        ...state.provenance.curationMetadata,
-                        columns: removeTagFromStubHelper(
-                            state.provenance.curationMetadata.columns,
-                            columnIndex,
-                            stubId,
-                            tagId
-                        ),
-                    },
-                },
-            }));
+            const before = columnsInStore();
+            const after = removeTagFromStubHelper(before, columnIndex, stubId, tagId);
+            saveStubFields(before, after, columnIndex, stubId, ['tags']);
         },
         setExclusionForStub: (columnIndex, stubId, exclusionId) => {
-            set((state) => ({
-                ...state,
-                provenance: {
-                    ...state.provenance,
-                    curationMetadata: {
-                        ...state.provenance.curationMetadata,
-                        columns: setExclusionForStubHelper(
-                            state.provenance.curationMetadata.columns,
-                            columnIndex,
-                            stubId,
-                            exclusionId
-                        ),
-                    },
-                },
-            }));
+            const before = columnsInStore();
+            const after = setExclusionForStubHelper(before, columnIndex, stubId, exclusionId);
+            saveStubFields(before, after, columnIndex, stubId, ['exclusionTag']);
         },
         promoteStub: (columnIndex, stubId) => {
-            set((state) => ({
-                ...state,
-                provenance: {
-                    ...state.provenance,
-                    curationMetadata: {
-                        ...state.provenance.curationMetadata,
-                        columns: promoteStubHelper(state.provenance.curationMetadata.columns, columnIndex, stubId),
-                    },
-                },
-            }));
+            const before = columnsInStore();
+            const after = promoteStubHelper(before, columnIndex, stubId);
+            if (after === before) return;
+            setColumns(after);
+            save({ kind: 'move', id: stubId, columnId: before[columnIndex + 1].id, index: 0 });
         },
         demoteStub: (columnIndex, stubId) => {
-            set((state) => ({
-                ...state,
-                provenance: {
-                    ...state.provenance,
-                    curationMetadata: {
-                        ...state.provenance.curationMetadata,
-                        columns: demoteStubHelper(state.provenance.curationMetadata.columns, columnIndex, stubId),
-                    },
-                },
-            }));
+            const before = columnsInStore();
+            const after = demoteStubHelper(before, columnIndex, stubId);
+            if (after === before) return;
+            setColumns(after);
+            save({ kind: 'move', id: stubId, columnId: before[columnIndex - 1].id, index: 0 });
         },
         promoteAllUncategorized: () => {
-            set((state) => ({
-                ...state,
-                provenance: {
-                    ...state.provenance,
-                    curationMetadata: {
-                        ...state.provenance.curationMetadata,
-                        columns: promoteAllUncategorizedHelper(state.provenance.curationMetadata.columns),
-                    },
-                },
-            }));
+            const before = columnsInStore();
+            const after = promoteAllUncategorizedHelper(before);
+            if (after === before) return;
+            setColumns(after);
+            const [first, second] = before;
+            const promoted = first.stubStudies.filter((stub) => stub.exclusionTag === null);
+            save(
+                ...promoted.map((stub, k): TSaveOp => ({
+                    kind: 'move',
+                    id: stub.id,
+                    columnId: second.id,
+                    index: second.stubStudies.length + k,
+                }))
+            );
         },
         updateExtractionMetadata: (metadata) => {
             set((state) => ({
@@ -532,6 +470,7 @@ export const useProjectStore = create<TProjectStore>()(
                     },
                 },
             }));
+            saveSettings();
         },
         addOrUpdateStudyListStatus: (id, status) => {
             set((state) => ({
@@ -550,6 +489,7 @@ export const useProjectStore = create<TProjectStore>()(
                     },
                 },
             }));
+            saveSettings();
         },
         removeStudyListStatus: (id) => {
             set((state) => ({
@@ -562,6 +502,7 @@ export const useProjectStore = create<TProjectStore>()(
                     },
                 },
             }));
+            saveSettings();
         },
         replaceStudyListStatusId: (idToFindAndReplace, replaceWithId) => {
             set((state) => ({
@@ -580,6 +521,7 @@ export const useProjectStore = create<TProjectStore>()(
                     },
                 },
             }));
+            saveSettings();
         },
         setGivenStudyStatusesAsComplete: (studyIdList: string[]) => {
             set((state) => ({
@@ -592,19 +534,10 @@ export const useProjectStore = create<TProjectStore>()(
                     },
                 },
             }));
+            saveSettings();
         },
     };
-        },
-        {
-            actions: SAVING_ACTIONS,
-            onSave: ({ get, set }) => {
-                const projectId = get().id;
-                if (!projectId) return;
-                getProjectSaveQueue(projectId, { get, set }).enqueue('save');
-            },
-        }
-    )
-);
+});
 
 // project metadata retrieval hooks
 const IDLE_SNAPSHOT: SaveQueueSnapshot = { status: 'idle', pendingCount: 0, error: undefined };
@@ -614,7 +547,10 @@ const noopSubscribe = () => noopUnsubscribe;
 export const useProjectSaveQueueSnapshot = (): SaveQueueSnapshot => {
     const projectId = useProjectStore((state) => state.id);
     const queue = peekProjectSaveQueue(projectId);
-    return useSyncExternalStore(queue ? queue.subscribe : noopSubscribe, queue ? queue.getSnapshot : () => IDLE_SNAPSHOT);
+    return useSyncExternalStore(
+        queue ? queue.subscribe : noopSubscribe,
+        queue ? queue.getSnapshot : () => IDLE_SNAPSHOT
+    );
 };
 
 export const useProjectMetadataHasUnsavedchanges = () => useProjectSaveQueueSnapshot().status !== 'idle';
@@ -712,7 +648,6 @@ export const useClearProjectStore = () => useProjectStore((state) => state.clear
 export const useClearProvenance = () => useProjectStore((state) => state.clearProvenance);
 export const useHandleCurationDrag = () => useProjectStore((state) => state.handleDrag);
 export const useCreateNewCurationInfoTag = () => useProjectStore((state) => state.createNewInfoTag);
-export const useUpdateCurationColumns = () => useProjectStore((state) => state.updateCurationColumns);
 export const useCreateNewCurationImport = () => useProjectStore((state) => state.createNewCurationImport);
 export const useUpdateCurationImportName = () => useProjectStore((state) => state.updateCurationImportName);
 export const useDeleteCurationImport = () => useProjectStore((state) => state.deleteCurationImport);
@@ -745,7 +680,6 @@ export const useInitProjectStoreIfRequired = (projectIdOverride?: string) => {
     const queryClient = useQueryClient();
 
     const { data, isLoading: getProjectIsLoading, isError: getProjectIsError } = useGetProjectById(projectId);
-
 
     useEffect(() => {
         if (projectId && projectId !== projectIdFromProject && data) {

@@ -14,32 +14,32 @@ export type TSaveOp =
 
 export const MAX_OPS_PER_CHANGESET = 15_000;
 
-// the order the server applies a changeset in
-const RANK = { remove: 0, add: 1, update: 2, move: 3 } as const;
+const SERVER_APPLY_ORDER = { remove: 0, add: 1, update: 2, move: 3 } as const;
 
 const opStubId = (op: TSaveOp) => {
     if (op.kind === 'settings') return undefined;
     return op.kind === 'add' ? op.stub.id : op.id;
 };
 
+/** Changes `pending` in place and returns it. */
 export const coalesce = (pending: TSaveOp[], incoming: TSaveOp): TSaveOp[] => {
-    if (incoming.kind === 'settings') {
-        return pending[pending.length - 1]?.kind === 'settings' ? pending : [...pending, incoming];
-    }
+    if (incoming.kind === 'settings' && pending[pending.length - 1]?.kind === 'settings') return pending;
 
     if (incoming.kind === 'update') {
         for (let i = pending.length - 1; i >= 0; i--) {
             const op = pending[i];
+            if (op.kind === 'settings') break;
             if (opStubId(op) !== incoming.id) continue;
             if (op.kind === 'remove' || op.kind === 'add') break;
             if (op.kind === 'update') {
-                const merged: TSaveOp = { ...op, fields: { ...op.fields, ...incoming.fields } };
-                return [...pending.slice(0, i), merged, ...pending.slice(i + 1)];
+                pending[i] = { ...op, fields: { ...op.fields, ...incoming.fields } };
+                return pending;
             }
         }
     }
 
-    return [...pending, incoming];
+    pending.push(incoming);
+    return pending;
 };
 
 export const nextBatch = (pending: TSaveOp[]): number => {
@@ -48,8 +48,8 @@ export const nextBatch = (pending: TSaveOp[]): number => {
     let size = 0;
     let rank = 0;
     for (const op of pending) {
-        if (op.kind === 'settings' || RANK[op.kind] < rank || size === MAX_OPS_PER_CHANGESET) break;
-        rank = RANK[op.kind];
+        if (op.kind === 'settings' || SERVER_APPLY_ORDER[op.kind] < rank || size === MAX_OPS_PER_CHANGESET) break;
+        rank = SERVER_APPLY_ORDER[op.kind];
         size += 1;
     }
     return size;
