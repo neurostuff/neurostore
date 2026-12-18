@@ -19,12 +19,11 @@ const EXPLORE_DESTINATION: HubDestination = {
 const COMPOSE_MANUAL_DESTINATION: HubDestination = {
     id: 'compose-manual',
     label: 'Compose it yourself',
-    description: 'Custom, rigorous, PRISMA-compliant',
+    description: 'Start a new project: custom, rigorous, PRISMA-compliant',
     Icon: BuildCircleIcon,
     tint: '#ffc27a',
     status: 'live',
-    href: '/projects',
-    requiresLogin: true,
+    action: { kind: 'new-project' },
 };
 
 const COMPOSE_WITH_AGENT_DESTINATION: HubDestination = {

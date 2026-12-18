@@ -8,8 +8,13 @@ type HubDestinationDetails = {
     tint: string;
 };
 
+type HubDestinationAction =
+    | { kind: 'link'; href: string; requiresLogin: boolean }
+    // Opens the new-project dialog. Creating a project always needs a signed-in user.
+    | { kind: 'new-project' };
+
 export type HubDestination = HubDestinationDetails &
-    ({ status: 'live'; href: string; requiresLogin: boolean } | { status: 'coming-soon' });
+    ({ status: 'live'; action: HubDestinationAction } | { status: 'coming-soon' });
 
 export type HubSection = {
     id: string;

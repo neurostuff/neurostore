@@ -49,7 +49,7 @@ describe(PAGE_NAME, () => {
         cy.location('pathname').should('eq', '/');
     });
 
-    it('should show a signed-in user the personal hub and take them to their projects from compose', () => {
+    it('should show a signed-in user the personal hub and start a new project from compose', () => {
         cy.login('mocked').visit('/').wait('@projectsFixture');
         cy.contains('Welcome to neurosynth compose').should('not.exist');
         cy.contains('Neurosynth compose is supported by the following organizations:').should('not.exist');
@@ -57,8 +57,14 @@ describe(PAGE_NAME, () => {
         cy.contains('Your meta-analyses').should('not.exist');
         cy.contains('coordinates').should('not.exist');
         cy.contains('button', 'Meta-analyses').should('be.disabled').and('contain', 'Coming soon');
-        cy.contains('button', 'Compose it yourself').click();
-        cy.location('pathname').should('eq', '/projects');
+        cy.contains('button', 'Compose it yourself').should('contain', 'Start a new project').click();
+        cy.get('[role="dialog"]').within(() => {
+            cy.contains('Create Project');
+            cy.contains('button', /create new project/i).should('be.visible');
+            cy.contains('button', /cancel/i).click();
+        });
+        cy.get('[role="dialog"]').should('not.exist');
+        cy.location('pathname').should('eq', '/');
     });
 
     it('should show a signed-in user their recent projects and open one', () => {

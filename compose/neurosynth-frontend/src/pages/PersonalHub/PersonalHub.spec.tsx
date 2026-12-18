@@ -8,6 +8,7 @@ import { vi } from 'vitest';
 import PersonalHub from './PersonalHub';
 
 const flags = vi.hoisted(() => ({ exploreSearchEnabled: false }));
+const startCreateProject = vi.hoisted(() => vi.fn());
 
 vi.mock('@auth0/auth0-react');
 vi.mock('react-router-dom');
@@ -26,6 +27,9 @@ vi.mock('hooks/studies/useGetDebouncedBaseStudiesFlat', () => ({
 }));
 vi.mock('./components/RecentProjects', () => ({
     default: () => <div data-testid="recent-projects" />,
+}));
+vi.mock('components/Buttons/useCreateProjectFlow', () => ({
+    default: () => ({ startCreateProject, isCreating: false, dialogs: null }),
 }));
 
 describe('PersonalHub', () => {
@@ -53,7 +57,7 @@ describe('PersonalHub', () => {
         expect(screen.queryByText(/^studies$/i)).not.toBeInTheDocument();
     });
 
-    it('offers composing as the only live destination and takes the user to their projects', async () => {
+    it('offers composing as the only live destination, which starts a new project', async () => {
         render(<PersonalHub />);
 
         ['Meta-analyses', 'Build one with Synthesizer'].forEach((label) => {
@@ -64,7 +68,8 @@ describe('PersonalHub', () => {
 
         await userEvent.click(screen.getByRole('button', { name: /compose it yourself/i }));
 
-        expect(useNavigate()).toHaveBeenCalledWith('/projects');
+        expect(startCreateProject).toHaveBeenCalled();
+        expect(useNavigate()).not.toHaveBeenCalledWith('/projects');
     });
 
     it('hides the search bar until explore search is enabled', () => {
