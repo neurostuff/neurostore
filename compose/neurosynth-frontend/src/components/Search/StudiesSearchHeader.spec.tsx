@@ -122,7 +122,8 @@ describe('StudiesSearchHeader', () => {
 
         describe('MRI (all) and its children', () => {
             const CHILDREN = ['fMRI', 'sMRI', 'dMRI', 'MRS'];
-            const openPopper = (label = 'Modality: Any') => userEvent.click(screen.getByRole('button', { name: label }));
+            const openPopper = (label = 'Modality: Any') =>
+                userEvent.click(screen.getByRole('button', { name: label }));
             const box = (name: string) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
 
             it('ticks and unticks every child with the parent', async () => {
