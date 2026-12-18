@@ -25,7 +25,7 @@ const StudiesSearchSortButton: React.FC<IStudiesSearchSortButton> = ({
                 endIcon={<ArrowDropDown />}
                 onClick={(event) => setAnchorEl(event.currentTarget)}
                 aria-label={`Sort by ${SortByEnumToString[sortBy]}, ${descOrder ? 'descending' : 'ascending'}`}
-                sx={{ whiteSpace: 'nowrap', borderRadius: '8px', minWidth: '170px', margin: '4px 4px 4px 0' }}
+                sx={{ whiteSpace: 'nowrap', borderRadius: 0, minWidth: '170px', margin: '-4px -4px -4px 0' }}
             >
                 {SortByEnumToString[sortBy]} {descOrder ? '↓' : '↑'}
             </Button>
@@ -34,8 +34,9 @@ const StudiesSearchSortButton: React.FC<IStudiesSearchSortButton> = ({
                 anchorEl={anchorEl}
                 onClose={() => setAnchorEl(null)}
                 anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+                PaperProps={{ sx: { width: anchorEl?.offsetWidth } }}
             >
-                <Box sx={{ padding: '8px', minWidth: '200px' }}>
+                <Box sx={{ padding: '8px' }}>
                     <Typography variant="overline" color="text.secondary">
                         Sort by
                     </Typography>
