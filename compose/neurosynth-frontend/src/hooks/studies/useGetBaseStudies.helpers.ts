@@ -36,6 +36,7 @@ export const baseStudiesSearchHelper = (searchCriteria: Partial<SearchCriteria>)
     }
 
     return API.NeurostoreServices.BaseStudiesService.baseStudiesGet(
+        undefined, // data_sources
         searchCriteria.isNested,
         undefined, // year_min
         undefined, // x
@@ -43,6 +44,7 @@ export const baseStudiesSearchHelper = (searchCriteria: Partial<SearchCriteria>)
         undefined, // z
         undefined, // radius
         undefined, // year_max
+        undefined, // modality
         undefined, // feature_filter
         undefined, // pipeline_config
         undefined, // feature_display
@@ -52,6 +54,7 @@ export const baseStudiesSearchHelper = (searchCriteria: Partial<SearchCriteria>)
         undefined, // overall_cap
         undefined, // feature_flatten
         searchCriteria.genericSearchStr || undefined,
+        undefined, // search_full_text
         searchCriteria.sortBy === SortBy.RELEVANCE ? undefined : searchCriteria.sortBy,
         searchCriteria.pageOfResults,
         searchCriteria.descOrder,
@@ -64,9 +67,10 @@ export const baseStudiesSearchHelper = (searchCriteria: Partial<SearchCriteria>)
         mapType,
         undefined, // is_oa
         searchCriteria.journalSearch || undefined,
+        undefined, // journal_id
         searchCriteria.pmid,
         searchCriteria.doi,
-        undefined,
+        undefined, // neurovault_id
         searchCriteria.flat,
         searchCriteria.info
     );
