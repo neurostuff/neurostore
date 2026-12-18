@@ -24,6 +24,7 @@ import {
     useStudyStore,
     useUpdateStudyInDB,
 } from 'stores/study/StudyStore';
+import { IStoreAnalysis } from 'stores/study/StudyStore.helpers';
 import { mockAnalyses, mockStorePoints, mockStoreStudy, mockStudysetNotNested } from 'testing/mockData';
 import API from 'api/api.config';
 import useSaveStudy from './useSaveStudy';
@@ -81,6 +82,14 @@ const createAnnotationEdits = (annotationEditsOverride?: Partial<StudyAnnotation
     ...annotationEditsOverride,
 });
 
+// the saved study returns every analysis that was sent, in the order it was sent
+const savedStudyOfSentAnalyses = () => ({
+    analyses: (useStudyStore.getState().study.analyses as IStoreAnalysis[]).map((analysis, index) => ({
+        id: analysis.id,
+        order: index + 1,
+    })),
+});
+
 const clickSave = async () => {
     await act(async () => {
         await userEvent.click(screen.getByTestId('save-study-button'));
@@ -95,7 +104,9 @@ describe('useSaveStudy hook', () => {
         (useStudyAnalyses as Mock).mockReturnValue(mockAnalysesWithXYZ);
         (useStudyHasBeenEdited as Mock).mockReturnValue(false);
         (useStudyUser as Mock).mockReturnValue('some-github-user');
-        (useUpdateStudyInDB as Mock).mockReturnValue(vi.fn().mockResolvedValue({ analyses: [] }));
+        (useUpdateStudyInDB as Mock).mockReturnValue(
+            vi.fn().mockImplementation(async () => savedStudyOfSentAnalyses())
+        );
     });
 
     it('should render', async () => {
@@ -372,7 +383,10 @@ describe('useSaveStudy hook', () => {
         (useStudyHasBeenEdited as Mock).mockReturnValue(true);
         (useUpdateStudyInDB as Mock).mockReturnValue(
             vi.fn().mockResolvedValue({
-                analyses: [{ id: 'saved-id', name: 'new analysis', order: mockAnalysesWithNewAnalysis.length }],
+                analyses: [
+                    ...existingAnalyses.map((analysis, index) => ({ id: analysis.id, order: index + 1 })),
+                    { id: 'saved-id', name: 'new analysis', order: mockAnalysesWithNewAnalysis.length },
+                ],
             })
         );
         const studyAnnotationsTable = createStudyAnnotationsTable(
@@ -396,7 +410,30 @@ describe('useSaveStudy hook', () => {
         expect(useUpdateAnnotationByAnnotationAndAnalysisIds('').mutateAsync).toHaveBeenCalledWith([
             { id: 'annotation-id_saved-id', note: { included: false } },
         ]);
-        expect(studyAnnotationsTable.markSaved).toHaveBeenCalledWith(new Map([['temporary-id', 'saved-id']]));
+        expect(studyAnnotationsTable.markSaved).toHaveBeenCalledWith(
+            new Map([
+                ...existingAnalyses.map((analysis) => [analysis.id, analysis.id] as [string, string]),
+                ['temporary-id', 'saved-id'],
+            ])
+        );
+    });
+
+    it('should report an error and not save the annotation when the saved study is missing a sent analysis', async () => {
+        (useStudyHasBeenEdited as Mock).mockReturnValue(true);
+        (useUpdateStudyInDB as Mock).mockReturnValue(vi.fn().mockResolvedValue({ analyses: [] }));
+
+        render(
+            <DummyComponent
+                studyAnnotationsTable={createStudyAnnotationsTable(createAnnotationEdits())}
+                annotationHasEdits
+            />
+        );
+        await clickSave();
+
+        expect(useUpdateAnnotationByAnnotationAndAnalysisIds('').mutateAsync).not.toHaveBeenCalled();
+        expect(useSnackbar().enqueueSnackbar).toHaveBeenCalledWith('There was an error saving to the database', {
+            variant: 'error',
+        });
     });
 
     it('should not mark the annotation as saved until the request resolves', async () => {
@@ -435,7 +472,12 @@ describe('useSaveStudy hook', () => {
         mockAnalysesWithXYZ[0].id = 'original-analysis-id';
         (useStudyAnalyses as Mock).mockReturnValue(mockAnalysesWithXYZ);
         (API.NeurostoreServices.StudiesService.studiesIdGet as Mock).mockResolvedValueOnce({
-            data: { analyses: [{ id: mockAnalyses()[0].id, source_id: 'original-analysis-id', order: 1 }] },
+            data: {
+                analyses: [
+                    { id: mockAnalyses()[0].id, source_id: 'original-analysis-id', order: 1 },
+                    { id: 'cloned-second-id', source_id: mockAnalysesWithXYZ[1].id, order: 2 },
+                ],
+            },
         });
         const studyAnnotationsTable = createStudyAnnotationsTable(
             createAnnotationEdits({

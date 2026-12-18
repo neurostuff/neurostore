@@ -26,7 +26,8 @@ export const savedAnalysisIdsBySentId = (
         const savedId = analysis.isNew
             ? byOrder.get(sentAnalysisOrder(index))
             : (byId.get(analysis.id) ?? bySourceId.get(analysis.id) ?? byOrder.get(sentAnalysisOrder(index)));
-        if (savedId) savedIds.set(analysis.id, savedId);
+        if (!savedId) throw new Error(`saved study has no analysis matching ${analysis.id}`);
+        savedIds.set(analysis.id, savedId);
     });
     return savedIds;
 };

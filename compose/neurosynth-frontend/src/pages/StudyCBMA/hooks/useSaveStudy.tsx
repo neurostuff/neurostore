@@ -124,24 +124,17 @@ const useSaveStudy = (
                     analysesForSave,
                     (updatedStudy.analyses || []) as AnalysisReturn[]
                 );
-                const tempIdToAnalysisId = new Map<string, string>();
-                annotationEdits?.rows
-                    .filter((row) => row.isNew)
-                    .forEach((row) => {
-                        const savedId = savedIds.get(row.analysis);
-                        if (savedId) tempIdToAnalysisId.set(row.analysis, savedId);
-                    });
 
                 if (annotationHasChanges) {
                     await updateAnnotationInDB({
                         ...annotationEdits,
                         rows: annotationEdits.rows.map((row) => ({
                             ...row,
-                            analysis: tempIdToAnalysisId.get(row.analysis) ?? row.analysis,
+                            analysis: savedIds.get(row.analysis) ?? row.analysis,
                         })),
                     });
                 }
-                studyAnnotationsTableRef.current?.markSaved(tempIdToAnalysisId);
+                studyAnnotationsTableRef.current?.markSaved(savedIds);
                 enqueueSnackbar(annotationHasChanges ? 'Study and annotation saved' : 'Study saved', {
                     variant: 'success',
                 });
@@ -294,10 +287,9 @@ const useSaveStudy = (
         const annotationEdits = studyAnnotationsTableRef.current?.getAnnotationEdits();
 
         const currentUserOwnsThisStudy = (studyOwnerUser || null) === (user?.sub || undefined);
-        const studyWillBeSent = studyHasBeenEdited;
-        const willClone = !currentUserOwnsThisStudy && studyWillBeSent;
+        const willClone = !currentUserOwnsThisStudy && studyHasBeenEdited;
 
-        if (studyWillBeSent) {
+        if (studyHasBeenEdited) {
             const { isValid: allPointsHaveData, errorMessage: emptyPointErrorMessage } =
                 hasMissingPointInfo(analysesForSave);
             if (!allPointsHaveData) {
