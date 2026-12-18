@@ -11,6 +11,7 @@ import {
 import {
     useProjectIsError,
     useProjectMetadataHasUnsavedchanges,
+    useProjectSaveQueueSnapshot,
     useProjectStore,
     useUpdateProjectIsLoading,
 } from 'stores/projects/ProjectStore';
@@ -625,5 +626,98 @@ describe('project save queue: small writes', () => {
         expect(cached?.data).not.toHaveProperty('updateProjectName');
         expect(queryClient.getQueryState(['projects', 'p1'])?.isInvalidated).toBe(false);
         expect(queryClient.getQueryState(['projects', { page: 1 }, 'user'])?.isInvalidated).toBe(true);
+    });
+
+    it('sends a tag removal as an update holding the whole new tag list', async () => {
+        const t1 = { id: 't1', label: 'one', isExclusionTag: false, isAssignable: true };
+        const t2 = { id: 't2', label: 'two', isExclusionTag: false, isAssignable: true };
+        const { addTagToStub, removeTagFromStub } = useProjectStore.getState();
+        addTagToStub(0, 'a', t1);
+        addTagToStub(0, 'a', t2);
+        await vi.advanceTimersByTimeAsync(2500);
+        projectsIdCurationStubsPost.mockClear();
+
+        removeTagFromStub(0, 'a', 't1');
+        await vi.advanceTimersByTimeAsync(2500);
+        expect(projectsIdCurationStubsPost).toHaveBeenCalledWith('p1', {
+            updated_at: T1,
+            update: [{ id: 'a', tags: [t2] }],
+        });
+    });
+
+    it('sends a demote as a move to the top of the previous column', async () => {
+        useProjectStore.getState().demoteStub(1, 'z');
+        await vi.advanceTimersByTimeAsync(2500);
+        expect(projectsIdCurationStubsPost).toHaveBeenCalledWith('p1', {
+            updated_at: T0,
+            move: [{ id: 'z', column_id: 'c1', index: 0 }],
+        });
+    });
+
+    it('does not save a demote or promote that cannot move the stub', async () => {
+        useProjectStore.getState().demoteStub(0, 'a');
+        useProjectStore.getState().promoteStub(1, 'z');
+        await vi.advanceTimersByTimeAsync(2500);
+        expect(peekProjectSaveQueue('p1')?.getSnapshot().pendingCount ?? 0).toBe(0);
+        expect(projectsIdCurationStubsPost).not.toHaveBeenCalled();
+    });
+
+    it('sends promote-all of several stubs as moves after the stubs already in the second column', async () => {
+        useProjectStore.getState().promoteAllUncategorized();
+        await vi.advanceTimersByTimeAsync(2500);
+        expect(projectsIdCurationStubsPost).toHaveBeenCalledWith('p1', {
+            updated_at: T0,
+            move: [
+                { id: 'a', column_id: 'c2', index: 1 },
+                { id: 'b', column_id: 'c2', index: 2 },
+            ],
+        });
+    });
+
+    it('does not save promote-all on a board with one column', async () => {
+        const board = boardProject() as { provenance: { curationMetadata: { columns: unknown[] } } };
+        board.provenance.curationMetadata.columns = board.provenance.curationMetadata.columns.slice(0, 1);
+        useProjectStore.getState().clearProjectStore();
+        useProjectStore.getState().initProjectStore(board as never);
+
+        useProjectStore.getState().promoteAllUncategorized();
+        await vi.advanceTimersByTimeAsync(2500);
+        expect(peekProjectSaveQueue('p1')?.getSnapshot().pendingCount ?? 0).toBe(0);
+        expect(projectsIdCurationStubsPost).not.toHaveBeenCalled();
+    });
+
+    it('does not save a drag dropped back where it started', async () => {
+        useProjectStore.getState().handleDrag(
+            {
+                draggableId: 'a',
+                source: { droppableId: 'c1', index: 0 },
+                destination: { droppableId: 'c1', index: 0 },
+            } as never,
+            {} as never
+        );
+        await vi.advanceTimersByTimeAsync(2500);
+        expect(peekProjectSaveQueue('p1')?.getSnapshot().pendingCount ?? 0).toBe(0);
+        expect(projectsIdCurationStubsPost).not.toHaveBeenCalled();
+    });
+
+    it('does not save a drag whose source stub cannot be found', async () => {
+        useProjectStore.getState().handleDrag(
+            {
+                draggableId: 'gone',
+                source: { droppableId: 'c1', index: 5 },
+                destination: { droppableId: 'c2', index: 0 },
+            } as never,
+            {} as never
+        );
+        await vi.advanceTimersByTimeAsync(2500);
+        expect(peekProjectSaveQueue('p1')?.getSnapshot().pendingCount ?? 0).toBe(0);
+        expect(projectsIdCurationStubsPost).not.toHaveBeenCalled();
+    });
+
+    it('reports an idle save status when the project has no save queue', () => {
+        disposeAllProjectSaveQueues();
+        expect(peekProjectSaveQueue('p1')).toBeUndefined();
+        const { result } = renderHook(() => useProjectSaveQueueSnapshot());
+        expect(result.current).toEqual({ status: 'idle', pendingCount: 0, error: undefined });
     });
 });

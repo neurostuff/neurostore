@@ -55,6 +55,20 @@ describe('coalesce', () => {
         ]);
     });
 
+    it('appends a move after a pending update of the same stub', () => {
+        expect(coalesce([update('a', { title: 'x' })], move('a', 1))).toEqual([
+            update('a', { title: 'x' }),
+            move('a', 1),
+        ]);
+    });
+
+    it('does not merge an update into a pending move of the same stub', () => {
+        expect(coalesce([move('a', 1)], update('a', { title: 'x' }))).toEqual([
+            move('a', 1),
+            update('a', { title: 'x' }),
+        ]);
+    });
+
     it('never merges moves', () => {
         expect(coalesce([move('a', 0)], move('a', 3))).toEqual([move('a', 0), move('a', 3)]);
     });
@@ -102,6 +116,19 @@ describe('toChangeset', () => {
         expect(toChangeset([update('a', { exclusionTag: 'dup', tags: [] })], '2026-12-04T10:00:00Z')).toEqual({
             updated_at: '2026-12-04T10:00:00Z',
             update: [{ id: 'a', exclusionTag: 'dup', tags: [] }],
+        });
+    });
+
+    it('leaves index out of an add that has none', () => {
+        expect(toChangeset([add('c')], '2026-12-04T10:00:00Z').add).toStrictEqual([
+            { stub: { id: 'c', title: 'title c' }, column_id: 'c1' },
+        ]);
+    });
+
+    it('puts nothing in move for ops that are not moves', () => {
+        expect(toChangeset([settings, remove('a')], '2026-12-04T10:00:00Z')).toStrictEqual({
+            updated_at: '2026-12-04T10:00:00Z',
+            remove: ['a'],
         });
     });
 });
