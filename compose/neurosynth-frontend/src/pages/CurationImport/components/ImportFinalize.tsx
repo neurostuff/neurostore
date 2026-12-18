@@ -22,7 +22,7 @@ import { v4 as uuid } from 'uuid';
 import CurationImportStyles from '../CurationImport.styles';
 import ImportFinalizeReview from './ImportFinalizeReview';
 
-const generateDefaultImportName = (
+export const generateDefaultImportName = (
     importMode: EImportMode,
     stubs: ICurationStubStudy[],
     searchCriteria: SearchCriteria | undefined,
@@ -68,6 +68,14 @@ const generateDefaultImportName = (
                         : `description "${descriptionStrSegment}"`;
             }
 
+            if (searchCriteria?.modality?.length) {
+                const modalityStrSegment = searchCriteria.modality.join(', ');
+                finalImportName =
+                    finalImportName.length > 0
+                        ? `${finalImportName} for modality ${modalityStrSegment}`
+                        : `modality ${modalityStrSegment}`;
+            }
+
             return finalImportName;
         }
         case EImportMode.FILE_IMPORT: {
@@ -94,7 +102,14 @@ const generateDefaultImportName = (
     }
 };
 
-const ImportFinalize = ({  onNavigate, stubs, unimportedStubs, importMode, searchCriteria, fileName  }: {
+const ImportFinalize = ({
+    onNavigate,
+    stubs,
+    unimportedStubs,
+    importMode,
+    searchCriteria,
+    fileName,
+}: {
     importMode: EImportMode;
     onNavigate: (button: ENavigationButton) => void;
     stubs: ICurationStubStudy[];
