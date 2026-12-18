@@ -96,6 +96,36 @@ describe(PAGE_NAME, () => {
         cy.location('pathname').should('match', /^\/projects\/second-project/);
     });
 
+    it("should count a signed-in user's meta-analyses on their project's card", () => {
+        cy.fixture('projects/project').then((project) => {
+            cy.intercept(
+                { method: 'GET', pathname: '/api/projects' },
+                {
+                    body: {
+                        metadata: { total_count: 1 },
+                        results: [{ ...project, meta_analyses: ['meta-analysis-1', 'meta-analysis-2'] }],
+                    },
+                }
+            ).as('recentProjectsFixture');
+        });
+        cy.intercept(
+            { method: 'GET', pathname: '/api/meta-analyses' },
+            {
+                body: {
+                    metadata: { total_count: 2 },
+                    results: [
+                        { id: 'meta-analysis-1', name: 'First', updated_at: '2025-03-04T12:00:00+00:00' },
+                        { id: 'meta-analysis-2', name: 'Second', updated_at: '2025-03-05T12:00:00+00:00' },
+                    ],
+                },
+            }
+        ).as('projectMetaAnalysesFixture');
+
+        cy.login('mocked').visit('/').wait('@recentProjectsFixture').wait('@projectMetaAnalysesFixture');
+        cy.contains('button', 'Bulk import test').should('contain', 'Meta Analyses (2)');
+        cy.contains('Your meta-analyses').should('not.exist');
+    });
+
     it('should stack the personal hub without sideways scrolling at 390px', () => {
         cy.fixture('projects/project').then((project) => {
             cy.intercept(
