@@ -30,7 +30,7 @@ const SearchModalityChip: React.FC<ISearchModalityChip> = ({ value, onApply }) =
 
     return (
         <SearchPopperChip
-            label={`Modality (any of): ${getChipValueLabel(value)}`}
+            label={`Modality: ${getChipValueLabel(value)}`}
             onDelete={value.length > 0 ? () => onApply([]) : undefined}
             onOpen={() => setDraft(value)}
             onClose={() => {
@@ -46,7 +46,14 @@ const SearchModalityChip: React.FC<ISearchModalityChip> = ({ value, onApply }) =
                         <FormControlLabel
                             key={modality}
                             label={getModalityLabel(modality)}
-                            sx={{ marginLeft: isMRIChild(modality) ? '24px' : 0 }}
+                            sx={{
+                                marginLeft: 0,
+                                marginRight: 0,
+                                paddingLeft: isMRIChild(modality) ? '24px' : 0,
+                                paddingRight: 1,
+                                borderRadius: 1,
+                                '&:hover': { backgroundColor: 'action.hover' },
+                            }}
                             control={
                                 <Checkbox
                                     size="small"

@@ -92,17 +92,17 @@ describe('StudiesSearchHeader', () => {
     describe('modality', () => {
         it('shows no modality as "Any"', () => {
             renderHeader();
-            expect(screen.getByRole('button', { name: 'Modality (any of): Any' })).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Modality: Any' })).toBeInTheDocument();
         });
 
         it('shows the modalities from the URL on the chip', () => {
             renderHeader('/base-studies?modality=fMRI&modality=EEG&modality=PET');
-            expect(screen.getByRole('button', { name: 'Modality (any of): fMRI, EEG +1' })).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Modality: fMRI, EEG +1' })).toBeInTheDocument();
         });
 
         it('runs one search with every ticked modality when the popper closes', async () => {
             const onSearch = renderHeader();
-            await userEvent.click(screen.getByRole('button', { name: 'Modality (any of): Any' }));
+            await userEvent.click(screen.getByRole('button', { name: 'Modality: Any' }));
             await userEvent.click(screen.getByRole('checkbox', { name: 'fMRI' }));
             await userEvent.click(screen.getByRole('checkbox', { name: 'EEG' }));
             expect(onSearch).not.toHaveBeenCalled();
@@ -114,20 +114,20 @@ describe('StudiesSearchHeader', () => {
 
         it('labels MRI as including its children', async () => {
             renderHeader();
-            await userEvent.click(screen.getByRole('button', { name: 'Modality (any of): Any' }));
+            await userEvent.click(screen.getByRole('button', { name: 'Modality: Any' }));
             expect(screen.getByRole('checkbox', { name: 'MRI (all)' })).toBeInTheDocument();
         });
 
         it('does not search when the popper closes without a change', async () => {
             const onSearch = renderHeader('/base-studies?modality=fMRI');
-            await userEvent.click(screen.getByRole('button', { name: 'Modality (any of): fMRI' }));
+            await userEvent.click(screen.getByRole('button', { name: 'Modality: fMRI' }));
             await userEvent.keyboard('{Escape}');
             expect(onSearch).not.toHaveBeenCalled();
         });
 
         it('clears the selection from the chip', async () => {
             const onSearch = renderHeader('/base-studies?modality=fMRI');
-            const chip = screen.getByRole('button', { name: 'Modality (any of): fMRI' });
+            const chip = screen.getByRole('button', { name: 'Modality: fMRI' });
             await userEvent.click(within(chip).getByTestId('CancelIcon'));
             expect(onSearch).toHaveBeenCalledWith(expect.objectContaining({ modality: [] }));
         });

@@ -66,7 +66,7 @@ describe(PAGE_NAME, () => {
         it('puts the ticked modalities in the URL once the popper closes', () => {
             cy.visit(PATH);
             cy.wait('@studiesRequest');
-            cy.contains('Modality (any of)').click();
+            cy.contains('Modality:').click();
             cy.contains('label', 'fMRI').click();
             cy.contains('label', 'EEG').click();
             cy.get('body').type('{esc}');
