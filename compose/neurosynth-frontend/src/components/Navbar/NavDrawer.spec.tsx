@@ -38,18 +38,11 @@ describe('NavDrawer component', () => {
         expect(screen.getByRole('presentation')).toBeInTheDocument();
     });
 
-    it('mirrors the navbar: explore, compose, data stories, team, help, then sign in', async () => {
+    it('mirrors the navbar: explore, compose, team, help, then sign in', async () => {
         await openDrawer();
 
         const labels = screen.getAllByRole('button').map((button) => button.textContent);
-        expect(labels).toEqual([
-            'EXPLORE',
-            'COMPOSE',
-            'DATA STORIESComing soon',
-            'TEAMComing soon',
-            'Help',
-            'SIGN IN/SIGN UP',
-        ]);
+        expect(labels).toEqual(['EXPLORE', 'COMPOSE', 'TEAMComing soon', 'Help', 'SIGN IN/SIGN UP']);
     });
 
     it('no longer offers new project or my projects at the top level', async () => {
@@ -102,11 +95,11 @@ describe('NavDrawer component', () => {
         expect(screen.queryByRole('button', { name: 'MY PROJECTS' })).not.toBeInTheDocument();
     });
 
-    it('marks data stories and team as coming soon', async () => {
+    it('marks team as coming soon, and has no data stories yet', async () => {
         await openDrawer();
 
-        expectComingSoon(/data stories/i);
         expectComingSoon(/team/i);
+        expect(screen.queryByText(/data stories/i)).not.toBeInTheDocument();
     });
 
     it('expands help into get help', async () => {

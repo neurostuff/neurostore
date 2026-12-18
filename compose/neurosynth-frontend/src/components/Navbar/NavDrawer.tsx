@@ -86,7 +86,6 @@ const NavDrawer = (props: INav) => {
                             </ListItemButton>
                         </ListItem>
                     )}
-                    <ComingSoonItem label="DATA STORIES" />
                     <ComingSoonItem label="TEAM" />
                     <DrawerToggleMenu labelText="Help">
                         <List>
