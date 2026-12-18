@@ -41,6 +41,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import ChangedInCompose, { formatActor, formatShortDate } from 'components/ChangedInCompose/ChangedInCompose';
 import { useNoteNextDecisionEdit } from 'components/DecisionEditRecorder/DecisionEditRecorder.context';
+import { TYPE_SCALE } from 'global.styles';
 import { mapStubsToStudysetPayload } from 'helpers/Extraction.helpers';
 import {
     useGetAnnotationById,
@@ -115,12 +116,6 @@ import {
 const STUDIES_PAGE = 10;
 const DECISIONS_PAGE = 15;
 const MAX_VISIBLE_REASONS = 5;
-
-const TYPE = {
-    heading: '1.0625rem',
-    body: '0.9375rem',
-    meta: '0.8125rem',
-} as const;
 
 const TRANSITION_BG = {
     transition: 'background-color 160ms cubic-bezier(0.22, 1, 0.36, 1)',
@@ -208,7 +203,7 @@ const StatusCell = ({
                 borderRadius: 1,
                 backgroundColor: config.bg,
                 color: config.color,
-                fontSize: TYPE.meta,
+                fontSize: TYPE_SCALE.meta,
                 fontWeight: 600,
                 lineHeight: 1.35,
                 maxWidth: 260,
@@ -252,7 +247,7 @@ const CriterionCode = ({ code, tone = 'error' }: { code: string; tone?: 'error' 
                 borderColor: styles.borderColor,
                 backgroundColor: styles.bg,
                 color: styles.color,
-                fontSize: TYPE.meta,
+                fontSize: TYPE_SCALE.meta,
                 fontWeight: 600,
                 lineHeight: 1.3,
                 fontVariantNumeric: 'tabular-nums',
@@ -285,7 +280,7 @@ const Quotes = ({ quotes }: { quotes: ISynthesizerQuote[] }) =>
                     {q.criterion && <CriterionCode code={q.criterion} tone="neutral" />}
                     <Typography
                         sx={{
-                            fontSize: TYPE.meta,
+                            fontSize: TYPE_SCALE.meta,
                             lineHeight: 1.55,
                             color: 'text.secondary',
                             maxWidth: '72ch',
@@ -307,7 +302,7 @@ const PubMedLink = ({ pmid }: { pmid: string }) => (
             display: 'inline-flex',
             alignItems: 'center',
             gap: 0.4,
-            fontSize: TYPE.meta,
+            fontSize: TYPE_SCALE.meta,
             fontWeight: 500,
             color: 'primary.main',
             textDecoration: 'none',
@@ -326,7 +321,7 @@ const AgreedMark = ({ record, currentUserSub }: { record: IDecisionEdit; current
         sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.4, color: '#2e7d32' }}
     >
         <CheckCircleOutline sx={{ fontSize: '0.85rem' }} />
-        <Typography component="span" sx={{ fontSize: TYPE.meta, fontWeight: 500 }}>
+        <Typography component="span" sx={{ fontSize: TYPE_SCALE.meta, fontWeight: 500 }}>
             Agreed by {formatActor(record, currentUserSub)} · {formatShortDate(record.created_at)}
         </Typography>
     </Box>
@@ -380,7 +375,7 @@ const SectionDisclosure = ({
             <Typography
                 component="h2"
                 sx={{
-                    fontSize: TYPE.heading,
+                    fontSize: TYPE_SCALE.heading,
                     fontWeight: 600,
                     letterSpacing: '-0.015em',
                     color: 'text.primary',
@@ -389,7 +384,7 @@ const SectionDisclosure = ({
                 {title}
             </Typography>
             {summaryMeta && (
-                <Box sx={{ fontSize: TYPE.meta, color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>
+                <Box sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>
                     {summaryMeta}
                 </Box>
             )}
@@ -435,16 +430,18 @@ const CriteriaTable = ({
             <Table size="small">
                 <TableHead>
                     <TableRow sx={{ backgroundColor: '#f8fafc' }}>
-                        <TableCell sx={{ fontSize: TYPE.meta, fontWeight: 600, color: 'text.secondary', width: 88 }}>
+                        <TableCell
+                            sx={{ fontSize: TYPE_SCALE.meta, fontWeight: 600, color: 'text.secondary', width: 88 }}
+                        >
                             Criterion
                         </TableCell>
-                        <TableCell sx={{ fontSize: TYPE.meta, fontWeight: 600, color: 'text.secondary' }}>
+                        <TableCell sx={{ fontSize: TYPE_SCALE.meta, fontWeight: 600, color: 'text.secondary' }}>
                             Definition
                         </TableCell>
                         {exclusions && (
                             <TableCell
                                 align="right"
-                                sx={{ fontSize: TYPE.meta, fontWeight: 600, color: 'text.secondary', width: 145 }}
+                                sx={{ fontSize: TYPE_SCALE.meta, fontWeight: 600, color: 'text.secondary', width: 145 }}
                             >
                                 Excluded
                             </TableCell>
@@ -453,7 +450,7 @@ const CriteriaTable = ({
                             <TableCell
                                 align="right"
                                 sx={{
-                                    fontSize: TYPE.meta,
+                                    fontSize: TYPE_SCALE.meta,
                                     fontWeight: 600,
                                     color: 'text.secondary',
                                     width: 105,
@@ -475,7 +472,7 @@ const CriteriaTable = ({
                             <TableRow key={id} sx={isLast ? { '& td': { borderBottom: 0 } } : undefined}>
                                 <TableCell
                                     sx={{
-                                        fontSize: TYPE.meta,
+                                        fontSize: TYPE_SCALE.meta,
                                         fontWeight: 700,
                                         color: 'primary.dark',
                                         whiteSpace: 'nowrap',
@@ -484,14 +481,14 @@ const CriteriaTable = ({
                                 >
                                     {id}
                                 </TableCell>
-                                <TableCell sx={{ fontSize: TYPE.meta, color: 'text.primary', lineHeight: 1.45 }}>
+                                <TableCell sx={{ fontSize: TYPE_SCALE.meta, color: 'text.primary', lineHeight: 1.45 }}>
                                     {text}
                                 </TableCell>
                                 {exclusions && (
                                     <TableCell
                                         align="right"
                                         sx={{
-                                            fontSize: TYPE.meta,
+                                            fontSize: TYPE_SCALE.meta,
                                             fontVariantNumeric: 'tabular-nums',
                                             verticalAlign: 'top',
                                         }}
@@ -545,7 +542,7 @@ const CriteriaTable = ({
                                     <TableCell
                                         align="right"
                                         sx={{
-                                            fontSize: TYPE.meta,
+                                            fontSize: TYPE_SCALE.meta,
                                             fontVariantNumeric: 'tabular-nums',
                                             color: sole > 0 ? 'text.primary' : 'text.secondary',
                                             verticalAlign: 'top',
@@ -560,16 +557,19 @@ const CriteriaTable = ({
                     {unattributed && (
                         <TableRow sx={{ '& td': { borderBottom: 0 } }}>
                             <TableCell />
-                            <TableCell sx={{ fontSize: TYPE.meta, fontStyle: 'italic', color: 'text.secondary' }}>
+                            <TableCell sx={{ fontSize: TYPE_SCALE.meta, fontStyle: 'italic', color: 'text.secondary' }}>
                                 No specific criterion cited
                             </TableCell>
-                            <TableCell align="right" sx={{ fontSize: TYPE.meta, fontVariantNumeric: 'tabular-nums' }}>
+                            <TableCell
+                                align="right"
+                                sx={{ fontSize: TYPE_SCALE.meta, fontVariantNumeric: 'tabular-nums' }}
+                            >
                                 {formatCount(unattributed.excluded)}
                             </TableCell>
                             <TableCell
                                 align="right"
                                 sx={{
-                                    fontSize: TYPE.meta,
+                                    fontSize: TYPE_SCALE.meta,
                                     fontVariantNumeric: 'tabular-nums',
                                     color: 'text.secondary',
                                 }}
@@ -639,7 +639,7 @@ const FunnelRow = ({ stage, totalRecords, isLast }: { stage: IFunnelStage; total
                 <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1 }}>
                     <Typography
                         sx={{
-                            fontSize: TYPE.meta,
+                            fontSize: TYPE_SCALE.meta,
                             fontWeight: 600,
                             color: stage.isFinal ? 'primary.dark' : 'text.secondary',
                         }}
@@ -648,7 +648,11 @@ const FunnelRow = ({ stage, totalRecords, isLast }: { stage: IFunnelStage; total
                     </Typography>
                     {totalRecords > 0 && (
                         <Typography
-                            sx={{ fontSize: TYPE.meta, color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}
+                            sx={{
+                                fontSize: TYPE_SCALE.meta,
+                                color: 'text.secondary',
+                                fontVariantNumeric: 'tabular-nums',
+                            }}
                         >
                             {formatPercent(stage.count, totalRecords)}
                         </Typography>
@@ -656,7 +660,7 @@ const FunnelRow = ({ stage, totalRecords, isLast }: { stage: IFunnelStage; total
                 </Box>
                 <Typography
                     sx={{
-                        fontSize: TYPE.heading,
+                        fontSize: TYPE_SCALE.heading,
                         fontWeight: 700,
                         lineHeight: 1.25,
                         color: stage.isFinal ? 'primary.main' : 'text.primary',
@@ -733,7 +737,7 @@ const FunnelRow = ({ stage, totalRecords, isLast }: { stage: IFunnelStage; total
                 {stage.branchTitle && (
                     <Typography
                         sx={{
-                            fontSize: TYPE.meta,
+                            fontSize: TYPE_SCALE.meta,
                             fontWeight: 600,
                             color: 'text.primary',
                             fontVariantNumeric: 'tabular-nums',
@@ -743,7 +747,7 @@ const FunnelRow = ({ stage, totalRecords, isLast }: { stage: IFunnelStage; total
                     </Typography>
                 )}
                 {stage.branchSubtitle && (
-                    <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary' }}>
+                    <Typography sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary' }}>
                         {stage.branchSubtitle}
                     </Typography>
                 )}
@@ -767,7 +771,7 @@ const FunnelRow = ({ stage, totalRecords, isLast }: { stage: IFunnelStage; total
                                 >
                                     <Typography
                                         sx={{
-                                            fontSize: TYPE.meta,
+                                            fontSize: TYPE_SCALE.meta,
                                             color: 'text.secondary',
                                             overflow: 'hidden',
                                             textOverflow: 'ellipsis',
@@ -797,7 +801,7 @@ const FunnelRow = ({ stage, totalRecords, isLast }: { stage: IFunnelStage; total
                                     </Box>
                                     <Typography
                                         sx={{
-                                            fontSize: TYPE.meta,
+                                            fontSize: TYPE_SCALE.meta,
                                             fontWeight: 600,
                                             color: 'text.primary',
                                             textAlign: 'right',
@@ -817,7 +821,12 @@ const FunnelRow = ({ stage, totalRecords, isLast }: { stage: IFunnelStage; total
                         component="button"
                         type="button"
                         onClick={() => setShowAllReasons(true)}
-                        sx={{ alignSelf: 'flex-start', fontSize: TYPE.meta, fontWeight: 500, textDecoration: 'none' }}
+                        sx={{
+                            alignSelf: 'flex-start',
+                            fontSize: TYPE_SCALE.meta,
+                            fontWeight: 500,
+                            textDecoration: 'none',
+                        }}
                     >
                         Show {hiddenCount} more {hiddenCount === 1 ? 'reason' : 'reasons'}
                     </Link>
@@ -828,7 +837,7 @@ const FunnelRow = ({ stage, totalRecords, isLast }: { stage: IFunnelStage; total
                         {!!stage.unavailableCount && (
                             <Typography
                                 sx={{
-                                    fontSize: TYPE.meta,
+                                    fontSize: TYPE_SCALE.meta,
                                     color: 'text.secondary',
                                     fontVariantNumeric: 'tabular-nums',
                                 }}
@@ -839,7 +848,7 @@ const FunnelRow = ({ stage, totalRecords, isLast }: { stage: IFunnelStage; total
                         {!!stage.noCoordsCount && (
                             <Typography
                                 sx={{
-                                    fontSize: TYPE.meta,
+                                    fontSize: TYPE_SCALE.meta,
                                     color: 'text.secondary',
                                     fontVariantNumeric: 'tabular-nums',
                                 }}
@@ -849,7 +858,11 @@ const FunnelRow = ({ stage, totalRecords, isLast }: { stage: IFunnelStage; total
                         )}
                         {!!stage.pendingCount && (
                             <Typography
-                                sx={{ fontSize: TYPE.meta, color: 'warning.dark', fontVariantNumeric: 'tabular-nums' }}
+                                sx={{
+                                    fontSize: TYPE_SCALE.meta,
+                                    color: 'warning.dark',
+                                    fontVariantNumeric: 'tabular-nums',
+                                }}
                             >
                                 Pending: <strong>{formatCount(stage.pendingCount)}</strong>
                             </Typography>
@@ -881,10 +894,10 @@ const StudyOverrideDialog = ({
 
     return (
         <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
-            <DialogTitle sx={{ fontSize: TYPE.heading, fontWeight: 600 }}>Override study decision</DialogTitle>
+            <DialogTitle sx={{ fontSize: TYPE_SCALE.heading, fontWeight: 600 }}>Override study decision</DialogTitle>
             <DialogContent>
-                <Typography sx={{ fontSize: TYPE.body, fontWeight: 500, mb: 0.5 }}>{row.title}</Typography>
-                <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary', mb: 2 }}>
+                <Typography sx={{ fontSize: TYPE_SCALE.body, fontWeight: 500, mb: 0.5 }}>{row.title}</Typography>
+                <Typography sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary', mb: 2 }}>
                     Currently:{' '}
                     {row.currentStatus === 'exclude' && row.currentReason
                         ? `Excluded · ${row.currentReason}`
@@ -900,7 +913,7 @@ const StudyOverrideDialog = ({
                         sx={{
                             '& .MuiToggleButton-root': {
                                 textTransform: 'none',
-                                fontSize: TYPE.meta,
+                                fontSize: TYPE_SCALE.meta,
                                 fontWeight: 600,
                                 px: 2,
                             },
@@ -917,11 +930,11 @@ const StudyOverrideDialog = ({
                             label="Exclusion reason"
                             value={tagId}
                             onChange={(e) => setTagId(e.target.value)}
-                            InputProps={{ sx: { fontSize: TYPE.meta } }}
-                            InputLabelProps={{ sx: { fontSize: TYPE.meta } }}
+                            InputProps={{ sx: { fontSize: TYPE_SCALE.meta } }}
+                            InputLabelProps={{ sx: { fontSize: TYPE_SCALE.meta } }}
                         >
                             {exclusionTags.map((tag) => (
-                                <MenuItem key={tag.id} value={tag.id} sx={{ fontSize: TYPE.meta }}>
+                                <MenuItem key={tag.id} value={tag.id} sx={{ fontSize: TYPE_SCALE.meta }}>
                                     {tag.label}
                                 </MenuItem>
                             ))}
@@ -936,13 +949,13 @@ const StudyOverrideDialog = ({
                         placeholder="Why are you overriding this decision?"
                         value={note}
                         onChange={(e) => setNote(e.target.value)}
-                        InputProps={{ sx: { fontSize: TYPE.meta } }}
-                        InputLabelProps={{ sx: { fontSize: TYPE.meta } }}
+                        InputProps={{ sx: { fontSize: TYPE_SCALE.meta } }}
+                        InputLabelProps={{ sx: { fontSize: TYPE_SCALE.meta } }}
                     />
                 </Stack>
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2 }}>
-                <Button onClick={onClose} size="small" sx={{ textTransform: 'none', fontSize: TYPE.meta }}>
+                <Button onClick={onClose} size="small" sx={{ textTransform: 'none', fontSize: TYPE_SCALE.meta }}>
                     Cancel
                 </Button>
                 <Button
@@ -950,7 +963,7 @@ const StudyOverrideDialog = ({
                     disableElevation
                     size="small"
                     onClick={() => onSubmit(decision, decision === 'exclude' ? tagId || null : null, note)}
-                    sx={{ textTransform: 'none', fontSize: TYPE.meta, fontWeight: 600 }}
+                    sx={{ textTransform: 'none', fontSize: TYPE_SCALE.meta, fontWeight: 600 }}
                 >
                     Save override
                 </Button>
@@ -975,10 +988,12 @@ const AnalysisOverrideDialog = ({
 
     return (
         <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
-            <DialogTitle sx={{ fontSize: TYPE.heading, fontWeight: 600 }}>Override analysis selection</DialogTitle>
+            <DialogTitle sx={{ fontSize: TYPE_SCALE.heading, fontWeight: 600 }}>
+                Override analysis selection
+            </DialogTitle>
             <DialogContent>
-                <Typography sx={{ fontSize: TYPE.body, fontWeight: 500, mb: 0.5 }}>{row.analysis}</Typography>
-                <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary', mb: 2 }}>
+                <Typography sx={{ fontSize: TYPE_SCALE.body, fontWeight: 500, mb: 0.5 }}>{row.analysis}</Typography>
+                <Typography sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary', mb: 2 }}>
                     Meta-analysis: {row.target} · Currently: {row.currentUsed ? 'Used' : 'Not used'}
                 </Typography>
 
@@ -991,7 +1006,7 @@ const AnalysisOverrideDialog = ({
                         sx={{
                             '& .MuiToggleButton-root': {
                                 textTransform: 'none',
-                                fontSize: TYPE.meta,
+                                fontSize: TYPE_SCALE.meta,
                                 fontWeight: 600,
                                 px: 2,
                             },
@@ -1009,13 +1024,13 @@ const AnalysisOverrideDialog = ({
                         placeholder="Why are you overriding this selection?"
                         value={note}
                         onChange={(e) => setNote(e.target.value)}
-                        InputProps={{ sx: { fontSize: TYPE.meta } }}
-                        InputLabelProps={{ sx: { fontSize: TYPE.meta } }}
+                        InputProps={{ sx: { fontSize: TYPE_SCALE.meta } }}
+                        InputLabelProps={{ sx: { fontSize: TYPE_SCALE.meta } }}
                     />
                 </Stack>
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2 }}>
-                <Button onClick={onClose} size="small" sx={{ textTransform: 'none', fontSize: TYPE.meta }}>
+                <Button onClick={onClose} size="small" sx={{ textTransform: 'none', fontSize: TYPE_SCALE.meta }}>
                     Cancel
                 </Button>
                 <Button
@@ -1023,7 +1038,7 @@ const AnalysisOverrideDialog = ({
                     disableElevation
                     size="small"
                     onClick={() => onSubmit(nextUsed, note)}
-                    sx={{ textTransform: 'none', fontSize: TYPE.meta, fontWeight: 600 }}
+                    sx={{ textTransform: 'none', fontSize: TYPE_SCALE.meta, fontWeight: 600 }}
                 >
                     Save override
                 </Button>
@@ -1090,7 +1105,7 @@ const UnifiedScreeningList = ({
                     sx={{
                         '& .MuiToggleButton-root': {
                             textTransform: 'none',
-                            fontSize: TYPE.meta,
+                            fontSize: TYPE_SCALE.meta,
                             fontWeight: 500,
                             px: 1.5,
                             fontVariantNumeric: 'tabular-nums',
@@ -1134,7 +1149,7 @@ const UnifiedScreeningList = ({
                                 <Search sx={{ fontSize: '1.05rem', color: 'text.secondary' }} />
                             </InputAdornment>
                         ),
-                        sx: { fontSize: TYPE.meta },
+                        sx: { fontSize: TYPE_SCALE.meta },
                     }}
                     sx={{ flexGrow: 1, minWidth: 220 }}
                 />
@@ -1142,7 +1157,7 @@ const UnifiedScreeningList = ({
                 {filtered.length > 0 && (
                     <Typography
                         sx={{
-                            fontSize: TYPE.meta,
+                            fontSize: TYPE_SCALE.meta,
                             color: 'text.secondary',
                             fontVariantNumeric: 'tabular-nums',
                             whiteSpace: 'nowrap',
@@ -1205,7 +1220,7 @@ const UnifiedScreeningList = ({
                                     >
                                         <StatusCell status={row.currentStatus} reason={row.currentReason} />
                                         {row.originalLabel && (
-                                            <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary' }}>
+                                            <Typography sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary' }}>
                                                 {row.originalLabel}
                                             </Typography>
                                         )}
@@ -1220,7 +1235,7 @@ const UnifiedScreeningList = ({
                                         ) : row.agreedRecord ? (
                                             <AgreedMark record={row.agreedRecord} currentUserSub={currentUserSub} />
                                         ) : (
-                                            <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary' }}>
+                                            <Typography sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary' }}>
                                                 Decided by {row.decidedBy}
                                             </Typography>
                                         )}
@@ -1228,7 +1243,7 @@ const UnifiedScreeningList = ({
 
                                     <Typography
                                         sx={{
-                                            fontSize: TYPE.body,
+                                            fontSize: TYPE_SCALE.body,
                                             fontWeight: 500,
                                             color: 'text.primary',
                                             lineHeight: 1.4,
@@ -1243,7 +1258,9 @@ const UnifiedScreeningList = ({
                                         ) : null}
                                     </Typography>
                                     {row.journal && (
-                                        <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary', mt: 0.15 }}>
+                                        <Typography
+                                            sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary', mt: 0.15 }}
+                                        >
                                             {row.journal}
                                         </Typography>
                                     )}
@@ -1278,7 +1295,7 @@ const UnifiedScreeningList = ({
                                                     onClick={() => onAgree(row)}
                                                     sx={{
                                                         textTransform: 'none',
-                                                        fontSize: TYPE.meta,
+                                                        fontSize: TYPE_SCALE.meta,
                                                         minWidth: 0,
                                                         px: 1,
                                                         py: 0.25,
@@ -1295,7 +1312,7 @@ const UnifiedScreeningList = ({
                                                 onClick={() => onOverrideClick(row)}
                                                 sx={{
                                                     textTransform: 'none',
-                                                    fontSize: TYPE.meta,
+                                                    fontSize: TYPE_SCALE.meta,
                                                     minWidth: 0,
                                                     px: 1,
                                                     py: 0.25,
@@ -1322,7 +1339,7 @@ const UnifiedScreeningList = ({
                                     <Box>
                                         <Typography
                                             sx={{
-                                                fontSize: TYPE.meta,
+                                                fontSize: TYPE_SCALE.meta,
                                                 fontWeight: 600,
                                                 color: 'text.primary',
                                                 mb: 0.5,
@@ -1331,7 +1348,7 @@ const UnifiedScreeningList = ({
                                             Current decision
                                         </Typography>
                                         <Typography
-                                            sx={{ fontSize: TYPE.body, color: 'text.primary', lineHeight: 1.5 }}
+                                            sx={{ fontSize: TYPE_SCALE.body, color: 'text.primary', lineHeight: 1.5 }}
                                         >
                                             {row.override.record?.note ||
                                                 (row.currentStatus === 'exclude' && row.currentReason
@@ -1348,7 +1365,7 @@ const UnifiedScreeningList = ({
                                                 pt: 1.25,
                                                 '& summary': {
                                                     cursor: 'pointer',
-                                                    fontSize: TYPE.meta,
+                                                    fontSize: TYPE_SCALE.meta,
                                                     fontWeight: 500,
                                                     color: 'primary.main',
                                                     userSelect: 'none',
@@ -1360,7 +1377,7 @@ const UnifiedScreeningList = ({
                                                 {row.agentReason && (
                                                     <Typography
                                                         sx={{
-                                                            fontSize: TYPE.body,
+                                                            fontSize: TYPE_SCALE.body,
                                                             color: 'text.secondary',
                                                             lineHeight: 1.55,
                                                             maxWidth: '72ch',
@@ -1379,7 +1396,7 @@ const UnifiedScreeningList = ({
                                     {row.agentReason ? (
                                         <Typography
                                             sx={{
-                                                fontSize: TYPE.body,
+                                                fontSize: TYPE_SCALE.body,
                                                 color: 'text.primary',
                                                 lineHeight: 1.55,
                                                 maxWidth: '72ch',
@@ -1389,14 +1406,14 @@ const UnifiedScreeningList = ({
                                         </Typography>
                                     ) : row.currentReason ? (
                                         <Typography
-                                            sx={{ fontSize: TYPE.body, color: 'text.primary', lineHeight: 1.5 }}
+                                            sx={{ fontSize: TYPE_SCALE.body, color: 'text.primary', lineHeight: 1.5 }}
                                         >
                                             Excluded: {row.currentReason}
                                         </Typography>
                                     ) : row.abstractText ? (
                                         <Typography
                                             sx={{
-                                                fontSize: TYPE.meta,
+                                                fontSize: TYPE_SCALE.meta,
                                                 color: 'text.secondary',
                                                 lineHeight: 1.55,
                                                 maxWidth: '72ch',
@@ -1426,14 +1443,14 @@ const UnifiedScreeningList = ({
                         variant="outlined"
                         size="small"
                         onClick={() => setShown((n) => n + DECISIONS_PAGE)}
-                        sx={{ textTransform: 'none', fontSize: TYPE.meta, fontWeight: 500 }}
+                        sx={{ textTransform: 'none', fontSize: TYPE_SCALE.meta, fontWeight: 500 }}
                     >
                         Show {formatCount(filtered.length - shown)} more
                     </Button>
                 </Box>
             )}
             {!filtered.length && (
-                <Typography sx={{ fontSize: TYPE.body, color: 'text.secondary', py: 3, textAlign: 'center' }}>
+                <Typography sx={{ fontSize: TYPE_SCALE.body, color: 'text.secondary', py: 3, textAlign: 'center' }}>
                     No matching decisions.
                 </Typography>
             )}
@@ -1493,11 +1510,11 @@ const SelectionDecisionsList = ({
                         setShown(DECISIONS_PAGE);
                     }}
                     sx={{ minWidth: 220 }}
-                    InputProps={{ sx: { fontSize: TYPE.meta } }}
-                    InputLabelProps={{ sx: { fontSize: TYPE.meta } }}
+                    InputProps={{ sx: { fontSize: TYPE_SCALE.meta } }}
+                    InputLabelProps={{ sx: { fontSize: TYPE_SCALE.meta } }}
                 >
                     {review.targets.map((t) => (
-                        <MenuItem key={t.name} value={t.name} sx={{ fontSize: TYPE.meta }}>
+                        <MenuItem key={t.name} value={t.name} sx={{ fontSize: TYPE_SCALE.meta }}>
                             {t.name}
                         </MenuItem>
                     ))}
@@ -1516,7 +1533,7 @@ const SelectionDecisionsList = ({
                     sx={{
                         '& .MuiToggleButton-root': {
                             textTransform: 'none',
-                            fontSize: TYPE.meta,
+                            fontSize: TYPE_SCALE.meta,
                             fontWeight: 500,
                             px: 1.5,
                         },
@@ -1536,7 +1553,7 @@ const SelectionDecisionsList = ({
 
                 <Typography
                     sx={{
-                        fontSize: TYPE.meta,
+                        fontSize: TYPE_SCALE.meta,
                         color: 'text.secondary',
                         fontVariantNumeric: 'tabular-nums',
                         ml: { sm: 'auto' },
@@ -1548,7 +1565,13 @@ const SelectionDecisionsList = ({
 
             {description && (
                 <Typography
-                    sx={{ fontSize: TYPE.body, color: 'text.secondary', lineHeight: 1.5, maxWidth: '70ch', mb: 2 }}
+                    sx={{
+                        fontSize: TYPE_SCALE.body,
+                        color: 'text.secondary',
+                        lineHeight: 1.5,
+                        maxWidth: '70ch',
+                        mb: 2,
+                    }}
                 >
                     {description}
                 </Typography>
@@ -1603,7 +1626,7 @@ const SelectionDecisionsList = ({
                                             borderRadius: 1,
                                             backgroundColor: nUsed > 0 ? 'rgba(76, 175, 80, 0.12)' : '#f1f5f9',
                                             color: nUsed > 0 ? '#2e7d32' : '#475569',
-                                            fontSize: TYPE.meta,
+                                            fontSize: TYPE_SCALE.meta,
                                             fontWeight: 600,
                                             fontVariantNumeric: 'tabular-nums',
                                             minWidth: 72,
@@ -1612,13 +1635,15 @@ const SelectionDecisionsList = ({
                                     >
                                         {nUsed} of {analyses.length}
                                     </Box>
-                                    <Typography sx={{ fontSize: TYPE.body, fontWeight: 500, color: 'text.primary' }}>
+                                    <Typography
+                                        sx={{ fontSize: TYPE_SCALE.body, fontWeight: 500, color: 'text.primary' }}
+                                    >
                                         {review.studies[pmid] || `PMID ${pmid}`}
                                     </Typography>
                                     {nOverridden > 0 && (
                                         <Typography
                                             sx={{
-                                                fontSize: TYPE.meta,
+                                                fontSize: TYPE_SCALE.meta,
                                                 color: 'warning.dark',
                                                 ml: 'auto',
                                                 flexShrink: 0,
@@ -1664,7 +1689,7 @@ const SelectionDecisionsList = ({
                                                     <StatusCell status={a.currentUsed ? 'used' : 'not_used'} />
                                                     <Typography
                                                         sx={{
-                                                            fontSize: TYPE.body,
+                                                            fontSize: TYPE_SCALE.body,
                                                             fontWeight: 600,
                                                             color: 'text.primary',
                                                         }}
@@ -1673,7 +1698,7 @@ const SelectionDecisionsList = ({
                                                     </Typography>
                                                     {a.originalLabel && (
                                                         <Typography
-                                                            sx={{ fontSize: TYPE.meta, color: 'text.secondary' }}
+                                                            sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary' }}
                                                         >
                                                             {a.originalLabel}
                                                         </Typography>
@@ -1709,7 +1734,7 @@ const SelectionDecisionsList = ({
                                                                 onClick={() => onAgree(a)}
                                                                 sx={{
                                                                     textTransform: 'none',
-                                                                    fontSize: TYPE.meta,
+                                                                    fontSize: TYPE_SCALE.meta,
                                                                     minWidth: 0,
                                                                     px: 1,
                                                                     py: 0.25,
@@ -1730,7 +1755,7 @@ const SelectionDecisionsList = ({
                                                             onClick={() => onOverrideClick(a)}
                                                             sx={{
                                                                 textTransform: 'none',
-                                                                fontSize: TYPE.meta,
+                                                                fontSize: TYPE_SCALE.meta,
                                                                 minWidth: 0,
                                                                 px: 1,
                                                                 py: 0.25,
@@ -1745,7 +1770,9 @@ const SelectionDecisionsList = ({
                                             {a.override ? (
                                                 <Stack spacing={1} sx={{ mt: 1 }}>
                                                     {a.override.record?.note && (
-                                                        <Typography sx={{ fontSize: TYPE.body, color: 'text.primary' }}>
+                                                        <Typography
+                                                            sx={{ fontSize: TYPE_SCALE.body, color: 'text.primary' }}
+                                                        >
                                                             {a.override.record.note}
                                                         </Typography>
                                                     )}
@@ -1755,7 +1782,7 @@ const SelectionDecisionsList = ({
                                                             sx={{
                                                                 '& summary': {
                                                                     cursor: 'pointer',
-                                                                    fontSize: TYPE.meta,
+                                                                    fontSize: TYPE_SCALE.meta,
                                                                     fontWeight: 500,
                                                                     color: 'primary.main',
                                                                     userSelect: 'none',
@@ -1767,7 +1794,7 @@ const SelectionDecisionsList = ({
                                                                 {a.agentReason && (
                                                                     <Typography
                                                                         sx={{
-                                                                            fontSize: TYPE.body,
+                                                                            fontSize: TYPE_SCALE.body,
                                                                             color: 'text.secondary',
                                                                             lineHeight: 1.5,
                                                                             maxWidth: '72ch',
@@ -1786,7 +1813,7 @@ const SelectionDecisionsList = ({
                                                     {a.agentReason && (
                                                         <Typography
                                                             sx={{
-                                                                fontSize: TYPE.body,
+                                                                fontSize: TYPE_SCALE.body,
                                                                 color: 'text.primary',
                                                                 lineHeight: 1.5,
                                                                 maxWidth: '72ch',
@@ -1817,7 +1844,7 @@ const SelectionDecisionsList = ({
                         variant="outlined"
                         size="small"
                         onClick={() => setShown((n) => n + DECISIONS_PAGE)}
-                        sx={{ textTransform: 'none', fontSize: TYPE.meta, fontWeight: 500 }}
+                        sx={{ textTransform: 'none', fontSize: TYPE_SCALE.meta, fontWeight: 500 }}
                     >
                         Show {formatCount(byStudy.length - shown)} more
                     </Button>
@@ -1825,7 +1852,7 @@ const SelectionDecisionsList = ({
             )}
 
             {!byStudy.length && (
-                <Typography sx={{ fontSize: TYPE.body, color: 'text.secondary', py: 3, textAlign: 'center' }}>
+                <Typography sx={{ fontSize: TYPE_SCALE.body, color: 'text.secondary', py: 3, textAlign: 'center' }}>
                     No matching analyses.
                 </Typography>
             )}
@@ -2360,7 +2387,7 @@ const ProjectReview = () => {
                                 onClick={handleSyncStudyset}
                                 sx={{
                                     textTransform: 'none',
-                                    fontSize: TYPE.meta,
+                                    fontSize: TYPE_SCALE.meta,
                                     fontWeight: 600,
                                     whiteSpace: 'nowrap',
                                 }}
@@ -2369,7 +2396,7 @@ const ProjectReview = () => {
                             </Button>
                         ) : undefined
                     }
-                    sx={{ alignItems: 'center', fontSize: TYPE.meta }}
+                    sx={{ alignItems: 'center', fontSize: TYPE_SCALE.meta }}
                 >
                     {studysetSyncMessage}
                 </Alert>
@@ -2397,7 +2424,7 @@ const ProjectReview = () => {
                         <Typography
                             component="h2"
                             sx={{
-                                fontSize: TYPE.heading,
+                                fontSize: TYPE_SCALE.heading,
                                 fontWeight: 600,
                                 letterSpacing: '-0.015em',
                                 color: 'text.primary',
@@ -2408,7 +2435,7 @@ const ProjectReview = () => {
                         {review?.objective && (
                             <Typography
                                 sx={{
-                                    fontSize: TYPE.body,
+                                    fontSize: TYPE_SCALE.body,
                                     color: 'text.secondary',
                                     lineHeight: 1.5,
                                     maxWidth: '68ch',
@@ -2429,7 +2456,7 @@ const ProjectReview = () => {
                                     : `/projects/${projectId}/project`
                             }
                             sx={{
-                                fontSize: TYPE.meta,
+                                fontSize: TYPE_SCALE.meta,
                                 fontWeight: 600,
                                 color: 'primary.main',
                                 textDecoration: 'none',
@@ -2481,7 +2508,7 @@ const ProjectReview = () => {
                                     >
                                         <Typography
                                             sx={{
-                                                fontSize: TYPE.body,
+                                                fontSize: TYPE_SCALE.body,
                                                 fontWeight: 600,
                                                 color: 'text.primary',
                                                 overflow: 'hidden',
@@ -2500,7 +2527,7 @@ const ProjectReview = () => {
                                     {ma.description && (
                                         <Typography
                                             sx={{
-                                                fontSize: TYPE.meta,
+                                                fontSize: TYPE_SCALE.meta,
                                                 color: 'text.secondary',
                                                 lineHeight: 1.45,
                                                 display: '-webkit-box',
@@ -2524,7 +2551,7 @@ const ProjectReview = () => {
                                     >
                                         <Typography
                                             sx={{
-                                                fontSize: TYPE.meta,
+                                                fontSize: TYPE_SCALE.meta,
                                                 color: 'text.secondary',
                                                 fontVariantNumeric: 'tabular-nums',
                                             }}
@@ -2540,7 +2567,7 @@ const ProjectReview = () => {
                                                 component={RouterLink}
                                                 to={`/projects/${projectId}/meta-analyses/${ma.id}`}
                                                 sx={{
-                                                    fontSize: TYPE.meta,
+                                                    fontSize: TYPE_SCALE.meta,
                                                     fontWeight: 600,
                                                     color: 'primary.main',
                                                     textDecoration: 'none',
@@ -2567,12 +2594,12 @@ const ProjectReview = () => {
                         }}
                     >
                         <Box>
-                            <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary', mb: 0.25 }}>
+                            <Typography sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary', mb: 0.25 }}>
                                 Curation
                             </Typography>
                             <Typography
                                 sx={{
-                                    fontSize: TYPE.body,
+                                    fontSize: TYPE_SCALE.body,
                                     fontWeight: 600,
                                     color: 'text.primary',
                                     fontVariantNumeric: 'tabular-nums',
@@ -2586,12 +2613,12 @@ const ProjectReview = () => {
                             </Typography>
                         </Box>
                         <Box>
-                            <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary', mb: 0.25 }}>
+                            <Typography sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary', mb: 0.25 }}>
                                 Extraction
                             </Typography>
                             <Typography
                                 sx={{
-                                    fontSize: TYPE.body,
+                                    fontSize: TYPE_SCALE.body,
                                     fontWeight: 600,
                                     color: 'text.primary',
                                     fontVariantNumeric: 'tabular-nums',
@@ -2605,10 +2632,10 @@ const ProjectReview = () => {
                             </Typography>
                         </Box>
                         <Box>
-                            <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary', mb: 0.25 }}>
+                            <Typography sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary', mb: 0.25 }}>
                                 Meta-analyses
                             </Typography>
-                            <Typography sx={{ fontSize: TYPE.body, fontWeight: 600, color: 'text.primary' }}>
+                            <Typography sx={{ fontSize: TYPE_SCALE.body, fontWeight: 600, color: 'text.primary' }}>
                                 {review?.targets.length
                                     ? `${formatCount(review.targets.length)} planned`
                                     : 'None created yet'}
@@ -2633,7 +2660,7 @@ const ProjectReview = () => {
                         <Typography
                             component="h2"
                             sx={{
-                                fontSize: TYPE.heading,
+                                fontSize: TYPE_SCALE.heading,
                                 fontWeight: 600,
                                 letterSpacing: '-0.015em',
                                 color: 'text.primary',
@@ -2642,7 +2669,7 @@ const ProjectReview = () => {
                             Study selection
                         </Typography>
                         {funnel.workflow !== 'empty' && (
-                            <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary' }}>
+                            <Typography sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary' }}>
                                 {funnel.workflow === 'simple' ? 'Single-stage workflow' : 'PRISMA workflow'}
                             </Typography>
                         )}
@@ -2653,7 +2680,7 @@ const ProjectReview = () => {
                             <Typography
                                 data-testid="funnel-override-note"
                                 sx={{
-                                    fontSize: TYPE.meta,
+                                    fontSize: TYPE_SCALE.meta,
                                     color: 'warning.dark',
                                     fontWeight: 500,
                                     fontVariantNumeric: 'tabular-nums',
@@ -2669,7 +2696,7 @@ const ProjectReview = () => {
                         {funnel.totalRecords > 0 && (
                             <Typography
                                 sx={{
-                                    fontSize: TYPE.meta,
+                                    fontSize: TYPE_SCALE.meta,
                                     color: 'text.secondary',
                                     fontVariantNumeric: 'tabular-nums',
                                 }}
@@ -2693,7 +2720,7 @@ const ProjectReview = () => {
                         ))}
                     </Box>
                 ) : (
-                    <Typography sx={{ fontSize: TYPE.body, color: 'text.secondary' }}>
+                    <Typography sx={{ fontSize: TYPE_SCALE.body, color: 'text.secondary' }}>
                         This project has no curated studies yet.{' '}
                         {projectId && (
                             <Link component={RouterLink} to={`/projects/${projectId}/project`}>
@@ -2727,7 +2754,7 @@ const ProjectReview = () => {
                                         <Search sx={{ fontSize: '1.05rem', color: 'text.secondary' }} />
                                     </InputAdornment>
                                 ),
-                                sx: { fontSize: TYPE.meta },
+                                sx: { fontSize: TYPE_SCALE.meta },
                             }}
                             sx={{ flexGrow: 1, minWidth: 220 }}
                         />
@@ -2735,7 +2762,7 @@ const ProjectReview = () => {
                             <Link
                                 component={RouterLink}
                                 to={`/projects/${projectId}/curation`}
-                                sx={{ fontSize: TYPE.meta, fontWeight: 500, textDecoration: 'none' }}
+                                sx={{ fontSize: TYPE_SCALE.meta, fontWeight: 500, textDecoration: 'none' }}
                             >
                                 Open curation board
                             </Link>
@@ -2759,7 +2786,9 @@ const ProjectReview = () => {
                                 }}
                             >
                                 <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-                                    <Typography sx={{ fontSize: TYPE.body, fontWeight: 500, color: 'text.primary' }}>
+                                    <Typography
+                                        sx={{ fontSize: TYPE_SCALE.body, fontWeight: 500, color: 'text.primary' }}
+                                    >
                                         {s.title}
                                         {s.year ? (
                                             <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}>
@@ -2769,7 +2798,9 @@ const ProjectReview = () => {
                                         ) : null}
                                     </Typography>
                                     {(s.authors || s.journal) && (
-                                        <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary', mt: 0.25 }}>
+                                        <Typography
+                                            sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary', mt: 0.25 }}
+                                        >
                                             {[s.authors, s.journal].filter(Boolean).join(' · ')}
                                         </Typography>
                                     )}
@@ -2785,7 +2816,7 @@ const ProjectReview = () => {
                                 variant="outlined"
                                 size="small"
                                 onClick={() => setIncludedShown((n) => n + STUDIES_PAGE)}
-                                sx={{ textTransform: 'none', fontSize: TYPE.meta, fontWeight: 500 }}
+                                sx={{ textTransform: 'none', fontSize: TYPE_SCALE.meta, fontWeight: 500 }}
                             >
                                 Show {formatCount(filteredIncluded.length - includedShown)} more
                             </Button>
@@ -2812,7 +2843,7 @@ const ProjectReview = () => {
                                         openDecisionsWithFilter(firstStage, 'needs_look');
                                     }}
                                     sx={{
-                                        fontSize: TYPE.meta,
+                                        fontSize: TYPE_SCALE.meta,
                                         fontWeight: 600,
                                         color: 'primary.main',
                                         textDecoration: 'none',
@@ -2835,7 +2866,7 @@ const ProjectReview = () => {
                                         openDecisionsWithFilter(firstStage, 'overridden');
                                     }}
                                     sx={{
-                                        fontSize: TYPE.meta,
+                                        fontSize: TYPE_SCALE.meta,
                                         fontWeight: 600,
                                         color: 'warning.dark',
                                         textDecoration: 'none',
@@ -2864,7 +2895,7 @@ const ProjectReview = () => {
                                     minHeight: 40,
                                     '& .MuiTab-root': {
                                         textTransform: 'none',
-                                        fontSize: TYPE.body,
+                                        fontSize: TYPE_SCALE.body,
                                         fontWeight: 500,
                                         minHeight: 40,
                                         px: 2,
@@ -2953,12 +2984,14 @@ const ProjectReview = () => {
                             >
                                 {methodMetadata.map(({ label, value }) => (
                                     <Box key={label}>
-                                        <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary', mb: 0.25 }}>
+                                        <Typography
+                                            sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary', mb: 0.25 }}
+                                        >
                                             {label}
                                         </Typography>
                                         <Typography
                                             sx={{
-                                                fontSize: TYPE.meta,
+                                                fontSize: TYPE_SCALE.meta,
                                                 fontWeight: 600,
                                                 color: 'text.primary',
                                                 fontVariantNumeric: 'tabular-nums',
@@ -2991,7 +3024,7 @@ const ProjectReview = () => {
                                         }}
                                     >
                                         <Typography
-                                            sx={{ fontSize: TYPE.meta, fontWeight: 500, color: 'text.secondary' }}
+                                            sx={{ fontSize: TYPE_SCALE.meta, fontWeight: 500, color: 'text.secondary' }}
                                         >
                                             Search query
                                         </Typography>
@@ -3014,7 +3047,7 @@ const ProjectReview = () => {
                                         component="code"
                                         sx={{
                                             display: 'block',
-                                            fontSize: TYPE.meta,
+                                            fontSize: TYPE_SCALE.meta,
                                             lineHeight: 1.5,
                                             color: 'text.primary',
                                             wordBreak: 'break-word',
@@ -3027,7 +3060,7 @@ const ProjectReview = () => {
 
                             <Box>
                                 <Typography
-                                    sx={{ fontSize: TYPE.meta, fontWeight: 600, color: 'text.secondary', mb: 1 }}
+                                    sx={{ fontSize: TYPE_SCALE.meta, fontWeight: 600, color: 'text.secondary', mb: 1 }}
                                 >
                                     Abstract screening criteria
                                 </Typography>
@@ -3035,7 +3068,7 @@ const ProjectReview = () => {
                             </Box>
                             <Box>
                                 <Typography
-                                    sx={{ fontSize: TYPE.meta, fontWeight: 600, color: 'text.secondary', mb: 1 }}
+                                    sx={{ fontSize: TYPE_SCALE.meta, fontWeight: 600, color: 'text.secondary', mb: 1 }}
                                 >
                                     Full-text screening criteria
                                 </Typography>
@@ -3062,7 +3095,7 @@ const ProjectReview = () => {
                                 >
                                     <Box>
                                         <Typography
-                                            sx={{ fontSize: TYPE.body, fontWeight: 500, color: 'text.primary' }}
+                                            sx={{ fontSize: TYPE_SCALE.body, fontWeight: 500, color: 'text.primary' }}
                                         >
                                             {imp.name}
                                         </Typography>
@@ -3071,7 +3104,7 @@ const ProjectReview = () => {
                                                 component="code"
                                                 sx={{
                                                     display: 'block',
-                                                    fontSize: TYPE.meta,
+                                                    fontSize: TYPE_SCALE.meta,
                                                     color: 'text.secondary',
                                                     mt: 0.25,
                                                 }}
@@ -3082,7 +3115,7 @@ const ProjectReview = () => {
                                     </Box>
                                     <Typography
                                         sx={{
-                                            fontSize: TYPE.meta,
+                                            fontSize: TYPE_SCALE.meta,
                                             color: 'text.secondary',
                                             fontVariantNumeric: 'tabular-nums',
                                         }}

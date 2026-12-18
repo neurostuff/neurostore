@@ -20,4 +20,11 @@ const GlobalStyles: Style = {
     },
 };
 
+export const TYPE_SCALE = {
+    title: '1.125rem',
+    heading: '1.0625rem',
+    body: '0.9375rem',
+    meta: '0.8125rem',
+} as const;
+
 export default GlobalStyles;

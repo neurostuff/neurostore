@@ -1,13 +1,12 @@
 import { Style } from 'index';
 
+export const NAVBAR_CONTENT_WIDTH = { xs: '90%', md: '80%' } as const;
+
 const NavbarStyles: Style = {
     toolbar: {
         display: 'flex',
         justifyContent: 'space-between',
-        width: {
-            xs: '90%',
-            md: '80%',
-        },
+        width: NAVBAR_CONTENT_WIDTH,
         margin: '0 auto',
     },
     mdDown: {

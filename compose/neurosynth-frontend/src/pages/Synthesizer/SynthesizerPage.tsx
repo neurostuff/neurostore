@@ -16,6 +16,8 @@ import {
 } from '@mui/material';
 import CodeSnippet from 'components/CodeSnippet/CodeSnippet';
 import { SYNTHESIZER_TINT } from 'components/Hub/Hub.consts';
+import { NAVBAR_CONTENT_WIDTH } from 'components/Navbar/Navbar.styles';
+import { TYPE_SCALE } from 'global.styles';
 import useAuthenticate from 'hooks/useAuthenticate';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -31,19 +33,15 @@ const REPO_URL = 'https://github.com/neurostuff/synthesizer';
 const VIDEO_URL = `${DOCS_URL}assets/synthesizer-intro.mp4`;
 const VIDEO_POSTER_URL = `${DOCS_URL}assets/synthesizer-intro-poster.png`;
 
-const CONTENT_WIDTH = { width: { xs: '90%', md: '80%' }, marginX: 'auto' } as const;
-
-const TYPE = {
-    heading: '1.125rem',
-    body: '0.9375rem',
-    meta: '0.8125rem',
-} as const;
+const CONTENT_WIDTH = { width: NAVBAR_CONTENT_WIDTH, marginX: 'auto' } as const;
 
 const TRANSITION_INTERACTIVE = {
     transition:
         'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms cubic-bezier(0.22, 1, 0.36, 1)',
     '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
 };
+
+const isPrerendering = () => navigator.webdriver;
 
 const introSeen = () => {
     try {
@@ -63,7 +61,7 @@ const markIntroSeen = () => {
 
 const IntroVideoDialog = ({ open, onClose }: { open: boolean; onClose: () => void }) => (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth aria-labelledby="synthesizer-intro-title">
-        <DialogTitle id="synthesizer-intro-title" sx={{ paddingRight: 6, fontSize: TYPE.heading, fontWeight: 600 }}>
+        <DialogTitle id="synthesizer-intro-title" sx={{ paddingRight: 6, fontSize: TYPE_SCALE.title, fontWeight: 600 }}>
             Synthesizer overview
             <IconButton aria-label="Close" onClick={onClose} sx={{ position: 'absolute', right: 8, top: 8 }}>
                 <Close />
@@ -180,7 +178,7 @@ const StepSection = ({
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    fontSize: TYPE.meta,
+                    fontSize: TYPE_SCALE.meta,
                     fontWeight: 700,
                     fontVariantNumeric: 'tabular-nums',
                     flexShrink: 0,
@@ -191,7 +189,7 @@ const StepSection = ({
             <Typography
                 component="h2"
                 sx={{
-                    fontSize: TYPE.heading,
+                    fontSize: TYPE_SCALE.title,
                     fontWeight: 600,
                     letterSpacing: '-0.015em',
                     color: 'text.primary',
@@ -219,7 +217,7 @@ const SynthesizerPage = () => {
     const { handleLogin } = useAuthenticate();
     const navigate = useNavigate();
 
-    const [videoOpen, setVideoOpen] = useState(() => !introSeen() && !navigator.webdriver);
+    const [videoOpen, setVideoOpen] = useState(() => !introSeen() && !isPrerendering());
     const closeVideo = () => {
         markIntroSeen();
         setVideoOpen(false);
@@ -284,7 +282,7 @@ const SynthesizerPage = () => {
                                     color: 'primary.dark',
                                     fontWeight: 600,
                                     textTransform: 'none',
-                                    fontSize: TYPE.body,
+                                    fontSize: TYPE_SCALE.body,
                                     px: 2.5,
                                     '&:hover': { backgroundColor: '#f1f5f9' },
                                 }}
@@ -301,7 +299,7 @@ const SynthesizerPage = () => {
                                     borderColor: 'rgba(255, 255, 255, 0.6)',
                                     fontWeight: 500,
                                     textTransform: 'none',
-                                    fontSize: TYPE.body,
+                                    fontSize: TYPE_SCALE.body,
                                     px: 2.25,
                                     '&:hover': {
                                         borderColor: 'common.white',
@@ -396,7 +394,7 @@ const SynthesizerPage = () => {
                             py: 1.5,
                         }}
                     >
-                        <Typography sx={{ fontSize: TYPE.body, color: 'text.primary', lineHeight: 1.55 }}>
+                        <Typography sx={{ fontSize: TYPE_SCALE.body, color: 'text.primary', lineHeight: 1.55 }}>
                             You need a coding agent you are signed in to, not a plain chat window. Judges run on your
                             existing subscription, so you need no API key. Synthesizer sets up its Python environment
                             the first time it runs.
@@ -404,7 +402,9 @@ const SynthesizerPage = () => {
                     </Box>
 
                     <StepSection stepNumber={1} title="Install Synthesizer">
-                        <Typography sx={{ fontSize: TYPE.body, color: 'text.secondary', mb: 2, maxWidth: '65ch' }}>
+                        <Typography
+                            sx={{ fontSize: TYPE_SCALE.body, color: 'text.secondary', mb: 2, maxWidth: '65ch' }}
+                        >
                             Choose your coding agent. We test Synthesizer most on Claude and Codex.
                         </Typography>
                         <Tabs
@@ -417,7 +417,7 @@ const SynthesizerPage = () => {
                                 mb: 2,
                                 '& .MuiTab-root': {
                                     textTransform: 'none',
-                                    fontSize: TYPE.body,
+                                    fontSize: TYPE_SCALE.body,
                                     fontWeight: 500,
                                     minHeight: 40,
                                     px: 2,
@@ -436,7 +436,9 @@ const SynthesizerPage = () => {
 
                         <CodeSnippet title={install.snippetTitle} linesOfCode={install.lines} />
 
-                        <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary', mt: 1.5, lineHeight: 1.5 }}>
+                        <Typography
+                            sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary', mt: 1.5, lineHeight: 1.5 }}
+                        >
                             {install.installNote}
                         </Typography>
 
@@ -445,7 +447,7 @@ const SynthesizerPage = () => {
                                 severity="info"
                                 sx={{
                                     mt: 2,
-                                    fontSize: TYPE.meta,
+                                    fontSize: TYPE_SCALE.meta,
                                     alignItems: 'flex-start',
                                     '& .MuiAlert-message': { py: 0.25 },
                                 }}
@@ -462,14 +464,16 @@ const SynthesizerPage = () => {
                     </StepSection>
 
                     <StepSection stepNumber={2} title="Open a folder and describe your topic">
-                        <Typography sx={{ fontSize: TYPE.body, color: 'text.primary', mb: 1.5, maxWidth: '65ch' }}>
+                        <Typography
+                            sx={{ fontSize: TYPE_SCALE.body, color: 'text.primary', mb: 1.5, maxWidth: '65ch' }}
+                        >
                             {install.openFolderTip} Then describe the meta-analysis you want to run. Name the{' '}
                             <code>cbma-review</code> skill so your agent loads Synthesizer:
                         </Typography>
 
                         <CodeSnippet title="Prompt to your agent" linesOfCode={[ASK]} />
 
-                        <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary', mt: 1.25 }}>
+                        <Typography sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary', mt: 1.25 }}>
                             Your agent creates a project folder, such as <code>emotion_regulation/</code>, and records
                             each step there.
                         </Typography>
@@ -489,7 +493,7 @@ const SynthesizerPage = () => {
                                 <Box key={stage.title}>
                                     <Typography
                                         sx={{
-                                            fontSize: TYPE.body,
+                                            fontSize: TYPE_SCALE.body,
                                             fontWeight: 600,
                                             color: 'text.primary',
                                             mb: 0.5,
@@ -497,7 +501,9 @@ const SynthesizerPage = () => {
                                     >
                                         {stage.title}
                                     </Typography>
-                                    <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary', lineHeight: 1.55 }}>
+                                    <Typography
+                                        sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary', lineHeight: 1.55 }}
+                                    >
                                         {stage.detail}
                                     </Typography>
                                 </Box>
@@ -507,7 +513,7 @@ const SynthesizerPage = () => {
 
                     <StepSection stepNumber={3} title="Push to Neurosynth">
                         <Typography
-                            sx={{ fontSize: TYPE.body, color: 'text.primary', lineHeight: 1.6, maxWidth: '65ch' }}
+                            sx={{ fontSize: TYPE_SCALE.body, color: 'text.primary', lineHeight: 1.6, maxWidth: '65ch' }}
                         >
                             When your review finishes, ask your agent to push it to Neurosynth, then sign in to your
                             account. The project is private until you publish it. It has a Synthesizer badge, and its
@@ -520,7 +526,7 @@ const SynthesizerPage = () => {
                                     variant="contained"
                                     disableElevation
                                     onClick={() => navigate('/projects')}
-                                    sx={{ textTransform: 'none', fontSize: TYPE.body, fontWeight: 600, px: 2.5 }}
+                                    sx={{ textTransform: 'none', fontSize: TYPE_SCALE.body, fontWeight: 600, px: 2.5 }}
                                 >
                                     Go to my projects
                                 </Button>
@@ -529,7 +535,7 @@ const SynthesizerPage = () => {
                                     variant="contained"
                                     disableElevation
                                     onClick={() => handleLogin()}
-                                    sx={{ textTransform: 'none', fontSize: TYPE.body, fontWeight: 600, px: 2.5 }}
+                                    sx={{ textTransform: 'none', fontSize: TYPE_SCALE.body, fontWeight: 600, px: 2.5 }}
                                 >
                                     Sign in or create an account
                                 </Button>
@@ -549,14 +555,14 @@ const SynthesizerPage = () => {
                             borderColor: 'divider',
                         }}
                     >
-                        <Typography sx={{ fontSize: TYPE.meta, color: 'text.secondary' }}>
+                        <Typography sx={{ fontSize: TYPE_SCALE.meta, color: 'text.secondary' }}>
                             Our{' '}
                             <Link href={PREPRINT_URL} target="_blank" rel="noreferrer">
                                 bioRxiv preprint
                             </Link>{' '}
                             tests Synthesizer against 27 published neuroimaging meta-analyses.
                         </Typography>
-                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2.5, fontSize: TYPE.meta }}>
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2.5, fontSize: TYPE_SCALE.meta }}>
                             <Link href={DOCS_URL} target="_blank" rel="noreferrer">
                                 Documentation <OpenInNew sx={{ fontSize: '0.85rem', verticalAlign: 'middle' }} />
                             </Link>
