@@ -4,7 +4,7 @@ import API from 'api/api.config';
 import { SaveQueue, SaveQueueError, SaveQueueErrorClass } from 'helpers/SaveQueue';
 import { setUnloadHandler, unsetUnloadHandler } from 'helpers/BeforeUnload.helpers';
 import { INeurosynthProject, INeurosynthProjectReturn, IProvenance } from 'hooks/projects/Project.types';
-import { coalesce, nextBatch, toChangeset, TSaveOp } from 'stores/projects/ProjectStore.saveOps';
+import { coalesce, nextBatch, toChangeset, TSaveOp, TStubOp } from 'stores/projects/ProjectStore.saveOps';
 import { TProjectStore } from 'stores/projects/ProjectStore.types';
 
 export type TProjectStoreAccess = {
@@ -75,7 +75,7 @@ const sendSettings = async (projectId: string, { get }: TProjectStoreAccess) => 
     return res.data.updated_at;
 };
 
-const sendStubChanges = async (projectId: string, ops: TSaveOp[], { get }: TProjectStoreAccess) => {
+const sendStubChanges = async (projectId: string, ops: TStubOp[], { get }: TProjectStoreAccess) => {
     const changeset = toChangeset(ops, get().updated_at ?? null);
     const res = await API.NeurosynthServices.ProjectsService.projectsIdCurationStubsPost(projectId, changeset);
     return res.data.updated_at;
@@ -88,7 +88,11 @@ const sendProjectSave = async (projectId: string, ops: TSaveOp[], access: TProje
     const updatedAt =
         ops[0]?.kind === 'settings'
             ? await sendSettings(projectId, access)
-            : await sendStubChanges(projectId, ops, access);
+            : await sendStubChanges(
+                  projectId,
+                  ops.filter((op): op is TStubOp => op.kind !== 'settings'),
+                  access
+              );
 
     if (get().id !== projectId) {
         get().metadata.queryClient?.invalidateQueries({ queryKey: ['projects'] });

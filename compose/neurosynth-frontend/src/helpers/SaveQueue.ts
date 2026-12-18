@@ -6,7 +6,6 @@
  * - `flush()` sends everything now and returns a promise that resolves once the queue is empty. Concurrent calls
  *   share one promise. It rejects with a SaveQueueError if the queue cannot be emptied.
  * - Only one send is in flight at a time. Ops enqueued during a send are sent afterwards, in the same flush.
- * - `nextBatch` can cut the pending ops into several sends, made one after another in the same flush.
  * - A failed batch is never dropped: it is put back in front of newer ops, and the next edit or flush retries it.
  */
 

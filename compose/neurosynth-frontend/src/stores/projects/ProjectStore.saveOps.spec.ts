@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { ICurationStubStudy } from 'pages/Curation/Curation.types';
-import { coalesce, nextBatch, TSaveOp, toChangeset } from 'stores/projects/ProjectStore.saveOps';
+import { coalesce, nextBatch, TSaveOp, TStubOp, toChangeset } from 'stores/projects/ProjectStore.saveOps';
 
 const stub = (id: string) => ({ id, title: `title ${id}` }) as ICurationStubStudy;
 
 const settings: TSaveOp = { kind: 'settings' };
-const remove = (id: string): TSaveOp => ({ kind: 'remove', id });
-const add = (id: string, index?: number): TSaveOp => ({ kind: 'add', stub: stub(id), columnId: 'c1', index });
-const update = (id: string, fields: Partial<ICurationStubStudy>): TSaveOp => ({ kind: 'update', id, fields });
-const move = (id: string, index: number): TSaveOp => ({ kind: 'move', id, columnId: 'c2', index });
+const remove = (id: string): TStubOp => ({ kind: 'remove', id });
+const add = (id: string, index?: number): TStubOp => ({ kind: 'add', stub: stub(id), columnId: 'c1', index });
+const update = (id: string, fields: Partial<ICurationStubStudy>): TStubOp => ({ kind: 'update', id, fields });
+const move = (id: string, index: number): TStubOp => ({ kind: 'move', id, columnId: 'c2', index });
 
 describe('coalesce', () => {
     it('drops a settings op that follows a pending settings op', () => {
@@ -126,9 +126,10 @@ describe('toChangeset', () => {
     });
 
     it('puts nothing in move for ops that are not moves', () => {
-        expect(toChangeset([settings, remove('a')], '2026-12-04T10:00:00Z')).toStrictEqual({
+        expect(toChangeset([remove('a'), update('b', { title: 'x' })], '2026-12-04T10:00:00Z')).toStrictEqual({
             updated_at: '2026-12-04T10:00:00Z',
             remove: ['a'],
+            update: [{ id: 'b', title: 'x' }],
         });
     });
 });
