@@ -122,27 +122,42 @@ gets "Hi,".
 
 ## Before real sends
 
-- [ ] Sending domain `news.neurosynth.org`. neurosynth.org's DNS is hosted at
-      DreamHost, and `mail.neurosynth.org` is already DreamHost's mail host for
-      the domain, so leave that name alone. Whoever has the DreamHost account
-      adds six records: SES's three DKIM CNAMEs, an MX and an SPF TXT for a
-      custom MAIL FROM such as `bounce.news.neurosynth.org`, and a DMARC TXT at
-      `_dmarc.news.neurosynth.org` (start with `p=none`). Alternatively, if
-      DreamHost allows NS records, delegate `news.neurosynth.org` to a Route 53
-      zone and add them there. Until then, test the same setup on a subdomain
-      of `neurostore.xyz` (Namecheap), but don't send the real newsletter from
-      `.xyz`.
-- [ ] Replies: `news.neurosynth.org` receives no mail, so set a `Reply-To` to a
-      real inbox (the SMTP entry's custom headers, or per campaign).
-- [ ] Amazon SES: verify the domain, request production access, and set up an
-      SNS topic for bounces and complaints pointed at `/webhooks/service/ses`
-      (listmonk Settings → Bounces, with the topic ARN allowed).
-- [ ] Point the SMTP settings at SES: host, port, SMTP credentials and TLS.
-      `bootstrap.py` only knows Mailpit's no-auth, no-TLS settings today, so
-      extend it or set them in the admin UI.
-- [ ] Deploy listmonk behind nginx with HTTPS. The public pages (`/subscription`,
-      `/campaign`, `/archive`, `/webhooks`) must be reachable; restrict `/admin`.
-      Set `LISTMONK_PUBLIC_URL` to the public address so links in emails work.
+- [ ] Sending domain `news.neurosynth.org`, verified in SES (us-east-1) with
+      Easy DKIM and a custom MAIL FROM of `bounce.news.neurosynth.org`. The
+      records go in neurosynth.org's DNS, now on Cloudflare (see "DNS records
+      for SES" below). `news.` is for the newsletter only; `mail.neurosynth.org`
+      is kept for transactional email (Auth0, product emails) later, so the two
+      build separate sending reputations.
+- [ ] Replies: turn on Cloudflare Email Routing for `news.neurosynth.org`
+      (Email → Email Routing → Settings → Add subdomain; Cloudflare adds the MX
+      and SPF records) and forward `hello@` to the team inbox. Replies then go
+      to the From address, so `REPLY_TO` stays unset. Add the forwarding rule
+      before the MX records go live: mail to an address with no rule is
+      rejected. listmonk itself can't receive mail; it only takes bounces and
+      complaints, through the SES webhook.
+- [x] neurosynth.org itself: Cloudflare Email Routing forwards
+      `help@neurosynth.org` to the team inbox, so the root keeps Cloudflare's
+      MX records and SPF `v=spf1 include:_spf.mx.cloudflare.net ~all`. Don't
+      replace that with `v=spf1 -all`: forwarded mail is sent as
+      `@neurosynth.org` and would then fail SPF. Nothing else sends as
+      `@neurosynth.org`, so the root DMARC is `p=reject`; answer help@ mail from
+      the team inbox's own address, never Gmail's "Send mail as" an
+      `@neurosynth.org` address.
+- [ ] Later: Auth0's sign-up emails, the only transactional mail today, come
+      from its built-in provider (`no-reply@auth0user.net`). Move them to SES
+      on `mail.neurosynth.org` (Auth0 supports SES as a custom email provider),
+      then add the other transactional emails there.
+- [ ] Amazon SES: request production access, and set up an SNS topic for
+      bounces and complaints pointed at `/webhooks/service/ses` (listmonk
+      Settings → Bounces, with the topic ARN allowed). The webhook needs the
+      public deployment.
+- [ ] SMTP: create SES SMTP credentials, put them and the SES host in `.env`
+      (see `.env.example`), and re-run `bootstrap.py`.
+- [ ] Deploy listmonk behind nginx with HTTPS, e.g. at
+      `https://news.neurosynth.org` so links match the sending domain. The
+      public pages (`/subscription`, `/campaign`, `/archive`, `/webhooks`) must
+      be reachable; restrict `/admin`. Set `LISTMONK_PUBLIC_URL` to that address:
+      unsubscribe links point there, so no real send before this is done.
 - [ ] Add listmonk's database to the backups.
 - [x] Postal address in the template footer (CAN-SPAM): UT Psychology,
       108 E Dean Keeton St, Austin, TX 78712.
@@ -152,3 +167,22 @@ gets "Hi,".
 - [ ] Remove or repoint any Auth0 Action that still posts sign-ups to Mailjet.
 - [ ] First send in waves: the most active ~500 first, then the rest once the
       bounce rate is under ~2%.
+
+## DNS records for SES
+
+In the SES console (us-east-1): Identities → Create identity → Domain,
+`news.neurosynth.org`. Keep Easy DKIM (RSA 2048), and tick "Use a custom MAIL
+FROM domain" with `bounce`, giving `bounce.news.neurosynth.org`. SES then lists
+the records to add in Cloudflare (neurosynth.org → DNS → Records):
+
+| Type | Name in Cloudflare | Content |
+| --- | --- | --- |
+| CNAME (×3, from SES) | `<token>._domainkey.news` | `<token>.dkim.amazonses.com` |
+| MX | `bounce.news` | `feedback-smtp.us-east-1.amazonses.com`, priority 10 |
+| TXT | `bounce.news` | `v=spf1 include:amazonses.com ~all` |
+| TXT | `_dmarc.news` | `v=DMARC1; p=none` (add `rua=mailto:...` for reports) |
+
+Set the three CNAMEs to **DNS only** (grey cloud). Cloudflare proxies new
+CNAMEs by default, and a proxied DKIM record never verifies. SES checks the
+records on its own and shows the domain as verified once they resolve. Raise
+DMARC from `p=none` after a few clean sends.

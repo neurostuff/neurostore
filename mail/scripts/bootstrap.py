@@ -2,8 +2,9 @@
 
 1. Logs in as the super admin from mail/.env and creates the API user the other
    scripts use, saving its token in mail/.listmonk-token.
-2. Points listmonk's mail server at SMTP_HOST:SMTP_PORT (Mailpit by default) and
-   sets the sender, site name and privacy defaults.
+2. Points listmonk's mail server at SMTP_HOST:SMTP_PORT (Mailpit by default; see
+   .env.example for Amazon SES) and sets the sender, site name and privacy
+   defaults.
 3. Creates the lists, uploads templates/newsletter.html as the newsletter
    template, and adds TEST_EMAILS to the team list so test sends can reach them.
 
@@ -33,7 +34,16 @@ from lm import (
 FROM_EMAIL = os.environ.get("FROM_EMAIL", "Neurosynth <hello@news.neurosynth.org>")
 SMTP_HOST = os.environ.get("SMTP_HOST", "mailpit")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "1025"))
+SMTP_TLS = os.environ.get("SMTP_TLS", "none")  # none, STARTTLS or TLS
+SMTP_USERNAME = os.environ.get("SMTP_USERNAME", "")
+# Empty keeps the password listmonk already has stored.
+SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
+REPLY_TO = os.environ.get("REPLY_TO", "")
 ROOT_URL = os.environ.get("LISTMONK_PUBLIC_URL", BASE_URL)
+
+# listmonk returns every stored secret as this character repeated, and on save
+# keeps the stored secret only when the field comes back empty.
+SECRET_MASK = "•"
 
 LISTS = [
     {
@@ -111,8 +121,23 @@ def ensure_api_user():
     return Listmonk(token=f"{API_USER}:{token}")
 
 
+def blank_masked_secrets(value):
+    """Turn listmonk's '•••' placeholders into empty strings.
+
+    Sent back as they are, the placeholders would be saved as the secrets
+    themselves, replacing the SES password, for one.
+    """
+    if isinstance(value, dict):
+        return {key: blank_masked_secrets(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [blank_masked_secrets(item) for item in value]
+    if isinstance(value, str) and value and set(value) == {SECRET_MASK}:
+        return ""
+    return value
+
+
 def configure_settings(lm):
-    settings = lm.get("/api/settings")
+    settings = blank_masked_secrets(lm.get("/api/settings"))
     settings["app.site_name"] = "Neurosynth"
     settings["app.root_url"] = ROOT_URL
     settings["app.from_email"] = FROM_EMAIL
@@ -137,9 +162,12 @@ def configure_settings(lm):
             "enabled": True,
             "host": SMTP_HOST,
             "port": SMTP_PORT,
-            "auth_protocol": "none",
-            "username": "",
-            "tls_type": "none",
+            # SES's SMTP interface takes AUTH LOGIN; Mailpit needs no auth.
+            "auth_protocol": "login" if SMTP_USERNAME else "none",
+            "username": SMTP_USERNAME,
+            "password": SMTP_PASSWORD,
+            "tls_type": SMTP_TLS,
+            "email_headers": [{"Reply-To": REPLY_TO}] if REPLY_TO else [],
             "max_conns": 4,
             "max_msg_retries": 2,
         }
@@ -147,7 +175,9 @@ def configure_settings(lm):
     smtp["msg_retry_delay"] = smtp.get("msg_retry_delay") or "1s"
     settings["smtp"] = [smtp] + [{**s, "enabled": False} for s in settings["smtp"][1:]]
     lm.put("/api/settings", json=settings)
-    print(f"settings saved: mail goes to {SMTP_HOST}:{SMTP_PORT}, from {FROM_EMAIL}")
+    auth = f", {SMTP_TLS}, as {SMTP_USERNAME}" if SMTP_USERNAME else ""
+    reply = f", replies to {REPLY_TO}" if REPLY_TO else ""
+    print(f"settings saved: mail goes to {SMTP_HOST}:{SMTP_PORT}{auth}, from {FROM_EMAIL}{reply}")
     # listmonk restarts itself to apply settings.
     wait_until_up(settle=3)
 
