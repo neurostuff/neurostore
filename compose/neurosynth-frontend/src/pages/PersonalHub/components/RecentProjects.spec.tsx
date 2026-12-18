@@ -52,6 +52,7 @@ describe('RecentProjects', () => {
                 ({
                     activeStep: ACTIVE_STEPS[(p as INeurosynthProjectReturn).id || ''],
                     metaAnalyses: META_ANALYSES[(p as INeurosynthProjectReturn).id || ''] || [],
+                    metaAnalysesWithResults: [],
                 }) as unknown as ReturnType<typeof useProjectActiveStep>
         );
     });

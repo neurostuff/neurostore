@@ -14,18 +14,22 @@ const stepStatus = (stepIndex: number, activeStep: number) => {
 };
 
 const ProjectStepIndicator = ({ project }: { project: INeurosynthProjectReturn }) => {
-    const { activeStep, metaAnalyses } = useProjectActiveStep(project);
+    const { activeStep, metaAnalyses, metaAnalysesWithResults } = useProjectActiveStep(project);
+    // A project built outside the curation flow, through the API, can have results with no
+    // curation or extraction behind them: its results still finish the meta-analyses step.
+    const statusOf = (index: number) =>
+        index === META_ANALYSES_STEP && metaAnalysesWithResults.length > 0 ? 'done' : stepStatus(index, activeStep);
 
     return (
         <Stepper orientation="vertical" activeStep={activeStep} sx={ProjectStepIndicatorStyles.stepper}>
             {PROJECT_STEPS.map((title, index) => (
-                <Step key={title}>
+                <Step key={title} completed={statusOf(index) === 'done'}>
                     <StepLabel>
                         {title}
                         {/* The project's meta-analyses, which the hub no longer lists in a row of their own. */}
                         {index === META_ANALYSES_STEP && metaAnalyses.length > 0 && ` (${metaAnalyses.length})`}
                         <Box component="span" sx={visuallyHidden}>
-                            , {stepStatus(index, activeStep)}
+                            , {statusOf(index)}
                         </Box>
                     </StepLabel>
                 </Step>
