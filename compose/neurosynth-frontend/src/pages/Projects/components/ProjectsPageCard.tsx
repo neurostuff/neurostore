@@ -71,7 +71,7 @@ const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
         studyset?.studies,
     ]);
 
-    const { activeStep, metaAnalyses, metaAnalysesWithResults } = useProjectActiveStep(props);
+    const { activeStep, curationSkipped, metaAnalyses, metaAnalysesWithResults } = useProjectActiveStep(props);
 
     const metaAnalysisOptionalText = useMemo(() => {
         if (metaAnalyses.length === 0) {
@@ -109,8 +109,18 @@ const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
                 >
                     <ProjectsPageCardStep
                         title="Curation"
-                        optionalText={activeStep < 0 ? 'Not started' : activeStep === 0 ? 'In progress' : ''}
+                        optionalText={
+                            curationSkipped
+                                ? 'Skipped'
+                                : activeStep < 0
+                                  ? 'Not started'
+                                  : activeStep === 0
+                                    ? 'In progress'
+                                    : ''
+                        }
                         isActive={activeStep === 0}
+                        // Left undefined, the stepper marks every step before the active one done.
+                        completed={curationSkipped ? false : undefined}
                     />
                     <ProjectsPageCardStep
                         title="Extraction"
