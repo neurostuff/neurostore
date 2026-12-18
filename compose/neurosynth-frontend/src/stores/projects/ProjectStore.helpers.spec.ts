@@ -14,6 +14,7 @@ import {
     getNextUntitledProjectName,
     handleDragEndHelper,
     initCurationHelper,
+    normalizeProvenance,
     promoteAllUncategorizedHelper,
     promoteStubHelper,
     removeTagFromStubHelper,
@@ -674,5 +675,37 @@ describe('generateNewProjectData', () => {
         expect(project.provenance?.type).toBe(IBMA);
         expect(project.name).toBe('');
         expect(project.description).toBe('');
+    });
+});
+
+describe('normalizeProvenance', () => {
+    it('returns empty provenance when provenance is null', () => {
+        const result = normalizeProvenance(null);
+        expect(result.extractionMetadata).toEqual({
+            studysetId: undefined,
+            annotationId: undefined,
+            studyStatusList: [],
+        });
+        expect(result.curationMetadata.columns).toEqual([]);
+        expect(result.metaAnalysisMetadata.canEditMetaAnalyses).toBe(false);
+    });
+
+    it('fills in missing sections of a partial provenance', () => {
+        const result = normalizeProvenance({
+            extractionMetadata: { studysetId: 'abc', annotationId: 'def', studyStatusList: [] },
+        } as Partial<IProvenance>);
+        expect(result.extractionMetadata.studysetId).toBe('abc');
+        expect(result.curationMetadata.prismaConfig.isPrisma).toBe(false);
+        expect(result.metaAnalysisMetadata).toEqual({ canEditMetaAnalyses: false });
+    });
+
+    it('preserves existing values', () => {
+        const result = normalizeProvenance({
+            type: IBMA,
+            curationMetadata: { columns: [makeColumn('c1', [])] } as unknown as IProvenance['curationMetadata'],
+        });
+        expect(result.type).toBe(IBMA);
+        expect(result.curationMetadata.columns).toHaveLength(1);
+        expect(result.curationMetadata.infoTags).toEqual([]);
     });
 });

@@ -13,6 +13,62 @@ import { ICurationColumn, ICurationMetadata, ICurationStubStudy } from 'pages/Cu
 import { EAnalysisType } from 'hooks/projects/Project.types';
 import { ProjectReturnTypeEnum } from 'neurosynth-compose-typescript-sdk';
 
+export const createEmptyProvenance = (): IProvenance => ({
+    type: EAnalysisType.CBMA,
+    curationMetadata: {
+        columns: [],
+        prismaConfig: {
+            isPrisma: false,
+            identification: {
+                exclusionTags: [],
+            },
+            screening: {
+                exclusionTags: [],
+            },
+            eligibility: {
+                exclusionTags: [],
+            },
+        },
+        infoTags: [],
+        exclusionTags: [],
+        identificationSources: [],
+        imports: [],
+    },
+    extractionMetadata: {
+        studysetId: undefined,
+        annotationId: undefined,
+        studyStatusList: [],
+    },
+    metaAnalysisMetadata: {
+        canEditMetaAnalyses: false,
+    },
+});
+
+export const normalizeProvenance = (provenance: Partial<IProvenance> | null | undefined): IProvenance => {
+    const empty = createEmptyProvenance();
+    if (!provenance) return empty;
+    return {
+        ...empty,
+        ...provenance,
+        curationMetadata: {
+            ...empty.curationMetadata,
+            ...(provenance.curationMetadata || {}),
+            prismaConfig: {
+                ...empty.curationMetadata.prismaConfig,
+                ...(provenance.curationMetadata?.prismaConfig || {}),
+            },
+        },
+        extractionMetadata: {
+            ...empty.extractionMetadata,
+            ...(provenance.extractionMetadata || {}),
+        },
+        metaAnalysisMetadata: {
+            ...empty.metaAnalysisMetadata,
+            ...(provenance.metaAnalysisMetadata || {}),
+        },
+    };
+};
+
 export const handleDragEndHelper = (
     state: ICurationColumn[],
     result: DropResult,
