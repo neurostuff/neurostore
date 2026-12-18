@@ -32,6 +32,9 @@ import yaml
 
 from lm import BASE_URL, NEWSLETTER_LIST, NEWSLETTER_TEMPLATE, TEAM_LIST, Listmonk, ListmonkError
 
+HTML_LINK = re.compile(r'<a\b[^>]*href="([^"]+)"[^>]*>(.*?)</a>', re.S)
+HTML_TAG_WITHOUT_TEMPLATE_ACTION = re.compile(r"<[^>{}]+>")
+
 
 def read_issue(path: Path):
     text = path.read_text()
@@ -45,15 +48,8 @@ def read_issue(path: Path):
 
 
 def plain_text(body):
-    """The plain-text part sent alongside the HTML: the Markdown, minus its HTML.
-
-    Spam filters prefer messages with both parts, and Markdown already reads
-    well as text. Links written as HTML become "label: url"; tables and
-    Markdown links are left as written. Go template tags are kept, so the
-    greeting is personalised in both parts.
-    """
-    text = re.sub(r'<a\b[^>]*href="([^"]+)"[^>]*>(.*?)</a>', r"\2: \1", body, flags=re.S)
-    text = re.sub(r"<[^>{}]+>", "", text)
+    text = HTML_LINK.sub(r"\2: \1", body)
+    text = HTML_TAG_WITHOUT_TEMPLATE_ACTION.sub("", text)
     return html.unescape(text).strip() + "\n\n--\nUnsubscribe: {{ UnsubscribeURL }}\n"
 
 

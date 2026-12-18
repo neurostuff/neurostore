@@ -1,10 +1,3 @@
-"""A small client for listmonk's HTTP API, shared by the scripts in this folder.
-
-Settings come from mail/.env (or the environment): LISTMONK_URL, and for the
-one-time bootstrap, LISTMONK_ADMIN_USER and LISTMONK_ADMIN_PASSWORD. The API
-token bootstrap.py creates is kept in mail/.listmonk-token.
-"""
-
 from __future__ import annotations
 
 import os
@@ -23,7 +16,6 @@ NEWSLETTER_TEMPLATE = "Neurosynth newsletter"
 
 
 def load_env():
-    """Fill os.environ from mail/.env without overriding what is already set."""
     env_file = MAIL_DIR / ".env"
     if not env_file.exists():
         return
@@ -79,8 +71,6 @@ class Listmonk:
     def delete(self, path, **kwargs):
         return self.request("DELETE", path, **kwargs)
 
-    # Lookups by name, since names are what the scripts and front matter use.
-
     def lists_by_name(self):
         data = self.get("/api/lists", params={"per_page": "all", "minimal": "true"})
         results = data if isinstance(data, list) else data.get("results", [])
@@ -108,10 +98,7 @@ class Listmonk:
 
 
 def wait_until_up(seconds=90, settle=0):
-    """Wait for listmonk to answer; it restarts itself after settings change.
-
-    /api/health needs auth in v6, so the public login page is the probe.
-    """
+    """/api/health needs auth in v6, so the public login page is the probe."""
     time.sleep(settle)
     deadline = time.time() + seconds
     while time.time() < deadline:
@@ -119,8 +106,6 @@ def wait_until_up(seconds=90, settle=0):
             if requests.get(f"{BASE_URL}/admin/login", timeout=3).status_code == 200:
                 return
         except requests.RequestException:
-            # Not listening yet, or mid-restart after a settings change: retry
-            # until the deadline.
             pass
         time.sleep(1)
     raise SystemExit(f"listmonk did not come up at {BASE_URL}")

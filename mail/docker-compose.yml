@@ -1,15 +1,3 @@
-# Local prototype of the Neurosynth mail stack.
-#
-#   listmonk  newsletters, lists, unsubscribe pages, bounces   http://localhost:9000/admin
-#   db        listmonk's own Postgres
-#   mailpit   catches every email listmonk sends               http://localhost:8025
-#
-# listmonk's only mail server here is Mailpit, so nothing leaves this machine.
-# In production the SMTP setting points at Amazon SES instead (see README.md).
-#
-#   cp .env.example .env    # then set LISTMONK_ADMIN_PASSWORD
-#   docker compose up -d
-#   python3 scripts/bootstrap.py
 name: neurosynth-mail
 
 x-db-credentials: &db-credentials
@@ -19,7 +7,6 @@ x-db-credentials: &db-credentials
 
 services:
   listmonk:
-    # Latest stable release; v7 is still in beta.
     image: listmonk/listmonk:v6.2.0
     restart: unless-stopped
     ports:

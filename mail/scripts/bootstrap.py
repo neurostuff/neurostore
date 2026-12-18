@@ -1,16 +1,3 @@
-"""Set up a fresh listmonk for Neurosynth. Safe to run again: it updates what exists.
-
-1. Logs in as the super admin from mail/.env and creates the API user the other
-   scripts use, saving its token in mail/.listmonk-token.
-2. Points listmonk's mail server at SMTP_HOST:SMTP_PORT (Mailpit by default; see
-   .env.example for Amazon SES) and sets the sender, site name and privacy
-   defaults.
-3. Creates the lists, uploads templates/newsletter.html as the newsletter
-   template, and adds TEST_EMAILS to the team list so test sends can reach them.
-
-    python3 scripts/bootstrap.py
-"""
-
 from __future__ import annotations
 
 import os
@@ -36,10 +23,11 @@ SMTP_HOST = os.environ.get("SMTP_HOST", "mailpit")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "1025"))
 SMTP_TLS = os.environ.get("SMTP_TLS", "none")  # none, STARTTLS or TLS
 SMTP_USERNAME = os.environ.get("SMTP_USERNAME", "")
-# Empty keeps the password listmonk already has stored.
 SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
 REPLY_TO = os.environ.get("REPLY_TO", "")
 ROOT_URL = os.environ.get("LISTMONK_PUBLIC_URL", BASE_URL)
+SES_WARMUP_CONCURRENCY = 2
+SES_WARMUP_MESSAGES_PER_SECOND = 5
 
 # listmonk returns every stored secret as this character repeated, and on save
 # keeps the stored secret only when the field comes back empty.
@@ -89,7 +77,6 @@ def token_works(token):
 
 
 def ensure_api_user():
-    """Return a Listmonk client authenticated as the API user, creating it if needed."""
     if TOKEN_FILE.exists() and token_works(TOKEN_FILE.read_text().strip()):
         return Listmonk(token=TOKEN_FILE.read_text().strip())
 
@@ -122,11 +109,6 @@ def ensure_api_user():
 
 
 def blank_masked_secrets(value):
-    """Turn listmonk's '•••' placeholders into empty strings.
-
-    Sent back as they are, the placeholders would be saved as the secrets
-    themselves, replacing the SES password, for one.
-    """
     if isinstance(value, dict):
         return {key: blank_masked_secrets(item) for key, item in value.items()}
     if isinstance(value, list):
@@ -142,13 +124,10 @@ def configure_settings(lm):
     settings["app.root_url"] = ROOT_URL
     settings["app.from_email"] = FROM_EMAIL
     settings["app.check_updates"] = False
-    # Send gently: SES's default rate for new accounts is low, and a first
-    # newsletter from a new domain should not arrive all at once.
-    settings["app.concurrency"] = 2
-    settings["app.message_rate"] = 5
+    settings["app.concurrency"] = SES_WARMUP_CONCURRENCY
+    settings["app.message_rate"] = SES_WARMUP_MESSAGES_PER_SECOND
     # One-click List-Unsubscribe headers, which Gmail and Yahoo expect.
     settings["privacy.unsubscribe_header"] = True
-    # Count opens and clicks in aggregate only, never per person.
     settings["privacy.individual_tracking"] = False
     settings["privacy.allow_blocklist"] = True
     settings["privacy.allow_preferences"] = True
@@ -162,7 +141,6 @@ def configure_settings(lm):
             "enabled": True,
             "host": SMTP_HOST,
             "port": SMTP_PORT,
-            # SES's SMTP interface takes AUTH LOGIN; Mailpit needs no auth.
             "auth_protocol": "login" if SMTP_USERNAME else "none",
             "username": SMTP_USERNAME,
             "password": SMTP_PASSWORD,
@@ -200,12 +178,10 @@ def ensure_template(lm):
         lm.put(f"/api/templates/{template['id']}", json=payload)
     else:
         template = lm.post("/api/templates", json=payload)
-    # Campaigns made in the admin UI start from it too.
     lm.put(f"/api/templates/{template['id']}/default")
     print(f"template '{NEWSLETTER_TEMPLATE}' uploaded (id {template['id']}) and made the default")
 
 
-# What `listmonk --install` creates as examples. Removed by exact name only.
 SAMPLE_CAMPAIGNS = {"Test campaign"}
 SAMPLE_SUBSCRIBERS = {"john@example.com", "anon@example.com"}
 SAMPLE_LISTS = {"Default list", "Opt-in list"}

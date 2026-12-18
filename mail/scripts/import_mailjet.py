@@ -18,11 +18,11 @@ Rules, applied in this order so nothing is subscribed that should not be:
    temporary and don't count.
 2. Unsubscribed from the newsletter: unsubscribed=t in either contact list, or
    unsub > 0 in the stats file. They are created with an "unsubscribed"
-   subscription, so a later sync from Auth0 finds them and leaves them alone.
-   An unsubscribe always wins over a sign-up: the export has no unsubscribe
-   dates, so an unsubscribe in any file is treated as the person's last word.
+   subscription. An unsubscribe always wins over a sign-up: the export has no
+   unsubscribe dates, so an unsubscribe in any file is treated as the
+   person's last word.
 3. Subscribed to the newsletter: everyone else in all_contacts.csv or
-   ohbm-2026-contacts.csv (merged into the newsletter, Alejandro 2026-12-14).
+   ohbm-2026-contacts.csv.
    OHBM sign-ups carry an `ohbm_2026` attribute recording when they signed up.
 
 Addresses that only appear in the stats file with no bounce or unsubscribe are
@@ -102,7 +102,6 @@ def plan(folder: Path):
         email = norm(row["email"])
         if not email or email in blocked or email in unsubscribed:
             continue
-        # Someone on both lists keeps their newsletter history (opens, clicks).
         entry = newsletter.setdefault(email, attributes(row))
         entry["ohbm_2026"] = {"signed_up_at": row.get("subscribedat") or None}
 
@@ -126,8 +125,6 @@ def to_csv(rows):
     writer = csv.writer(out)
     writer.writerow(["email", "name", "attributes"])
     for email, attribs in rows.items():
-        # Leave the name empty: listmonk falls back to the address's local part,
-        # so templates greet by Attribs.first_name, which only a real source sets.
         writer.writerow([email, "", json.dumps(attribs)])
     return out.getvalue().encode()
 
