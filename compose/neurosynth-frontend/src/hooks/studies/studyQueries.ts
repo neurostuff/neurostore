@@ -27,7 +27,7 @@ const studyQueries = {
         byIdNested: (studyId: string | undefined | null): UseQueryOptions<StudyReturnNested> => ({
             queryKey: [...studyQueries.studies.details(), studyId, true] as const,
             queryFn: async (): Promise<StudyReturnNested> => {
-                const res = await API.NeurostoreServices.StudiesService.studiesIdGet(studyId || '', true);
+                const res = await API.NeurostoreServices.StudiesService.studiesIdGet(studyId || '', undefined, true);
                 return res.data as StudyReturnNested;
             },
             enabled: !!studyId,
@@ -37,7 +37,7 @@ const studyQueries = {
         byIdNonNested: (studyId: string | undefined | null): UseQueryOptions<StudyReturnNonNested> => ({
             queryKey: [...studyQueries.studies.details(), studyId, false] as const,
             queryFn: async () => {
-                const res = await API.NeurostoreServices.StudiesService.studiesIdGet(studyId || '', false);
+                const res = await API.NeurostoreServices.StudiesService.studiesIdGet(studyId || '', undefined, false);
                 return res.data as StudyReturnNonNested;
             },
             enabled: !!studyId,
@@ -57,6 +57,7 @@ const studyQueries = {
             queryFn: async () => {
                 const res = await API.NeurostoreServices.BaseStudiesService.baseStudiesIdGet(
                     baseStudyId || '',
+                    undefined,
                     false,
                     false,
                     true
@@ -72,6 +73,7 @@ const studyQueries = {
             queryFn: async () => {
                 const res = await API.NeurostoreServices.BaseStudiesService.baseStudiesIdGet(
                     baseStudyId || '',
+                    undefined,
                     false,
                     false,
                     false
@@ -87,6 +89,7 @@ const studyQueries = {
             queryFn: async () => {
                 const res = await API.NeurostoreServices.BaseStudiesService.baseStudiesIdGet(
                     baseStudyId || '',
+                    undefined,
                     true,
                     false,
                     false
@@ -102,6 +105,7 @@ const studyQueries = {
             queryFn: async () => {
                 const res = await API.NeurostoreServices.BaseStudiesService.baseStudiesIdGet(
                     baseStudyId || '',
+                    undefined,
                     false,
                     true,
                     false
