@@ -65,7 +65,7 @@ describe('LandingHero', () => {
         render(<LandingHero />);
 
         expect(screen.getByRole('button', { name: /compose it yourself/i })).toBeEnabled();
-        ['Explore meta-analyses', 'Build one with Synthesizer'].forEach((label) => {
+        ['Meta-analyses', 'Build one with Synthesizer'].forEach((label) => {
             const destination = screen.getByRole('button', { name: new RegExp(label, 'i') });
             expect(destination).toBeDisabled();
             expect(destination).toHaveTextContent(/coming soon/i);

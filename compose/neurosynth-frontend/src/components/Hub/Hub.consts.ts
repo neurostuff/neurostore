@@ -9,7 +9,7 @@ export const EXPLORE_SEARCH_ENABLED = false;
 
 const EXPLORE_DESTINATION: HubDestination = {
     id: 'explore',
-    label: 'Explore meta-analyses',
+    label: 'Meta-analyses',
     description: 'Search by concept or term',
     Icon: SearchIcon,
     tint: '#8ed6ff',
@@ -38,7 +38,7 @@ const COMPOSE_WITH_AGENT_DESTINATION: HubDestination = {
 
 export const HUB_SECTIONS: HubSection[] = [
     // Broader than its one destination: decoding and location search will join it.
-    { id: 'explore', title: 'Explore the literature', tint: '#8ed6ff', destinations: [EXPLORE_DESTINATION] },
+    { id: 'explore', title: 'Explore', tint: '#8ed6ff', destinations: [EXPLORE_DESTINATION] },
     {
         id: 'create',
         title: 'Create a meta-analysis',
