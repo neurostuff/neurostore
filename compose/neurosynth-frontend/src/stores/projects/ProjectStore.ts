@@ -449,11 +449,11 @@ export const useProjectStore = create<TProjectStore>()((set, get) => {
             const [first, second] = before;
             const promoted = first.stubStudies.filter((stub) => stub.exclusionTag === null);
             save(
-                ...promoted.map((stub, k): TSaveOp => ({
+                ...promoted.map((stub, index): TSaveOp => ({
                     kind: 'move',
                     id: stub.id,
                     columnId: second.id,
-                    index: second.stubStudies.length + k,
+                    index: second.stubStudies.length + index,
                 }))
             );
         },
