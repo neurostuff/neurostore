@@ -228,7 +228,8 @@ carries a large body; reads do not change.
   `settings` and its stubs as `add`; deleting an import enqueues `remove` for its stubs and `settings`.
 - The queue sends one request at a time, in order. A batch is the longest run of ops whose kinds follow the
   server's order (remove, add, update, move); a `settings` op goes alone, and settings in a row are one PUT.
-  Updates to one stub in a batch merge. A request holds at most 15,000 stubs.
+  An update merges into an earlier pending update of the same stub, unless a settings op or an add or remove
+  of that stub sits between them. A request holds at most 15,000 stubs.
 - Stub ops go to `POST /projects/{id}/curation-stubs` with the held `updated_at`, with no GET first.
   `settings` goes to `PUT /projects/{id}?keep_stubs=true` with the stub-less document, after
   `GET ?include_provenance=false` to compare `updated_at`. A 409 or a mismatch shows the out-of-sync message

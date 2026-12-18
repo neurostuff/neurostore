@@ -18,15 +18,16 @@ included, keeps reading the store.
 
 - **One queue per project.** Both routes bump `projects.updated_at`, and a changeset is refused when the
   `updated_at` it carries is stale. Two saves in flight at once would refuse each other, so every save goes
-  through PR 1's single-flight `SaveQueue`, one request at a time, in the order the user made the edits.
+  through the project's single-flight save queue (`src/helpers/SaveQueue.ts`), one request at a time, in the order the user made the edits.
 - **Each store action enqueues the op it made.** A stub edit enqueues `remove`, `add`, `update` or `move`; a
   drag's `move` carries the destination index in the fully loaded column. Any other change enqueues
   `settings`. The action also applies the change to the store at once, as before. The store is not diffed.
 - **Batches keep the user's order.** The server applies a changeset as remove, then add, then update, then
   move. A batch is the longest run from the front of the queue whose kinds never go backwards in that order;
   the next run is the next request. A `settings` op is a request of its own, and settings ops in a row become
-  one PUT of the latest state. An `update` merges into an earlier `update` of the same stub in the same batch.
-  Moves are never merged, since each index depends on the moves before it.
+  one PUT of the latest state. An `update` merges into an earlier pending `update` of the same stub, unless a
+  `settings` op or an `add` or `remove` of that stub sits between them. Moves are never merged, since each
+  index depends on the moves before it.
 - **A request holds at most 15,000 stubs.** Stubs in the largest project average 2.4 KB (105 MB over 43,343
   stubs), so 15,000 is about 36 MB, and still about 75 MB if every stub were 5 KB. Almost every import is one
   request; only an import of more than 15,000 stubs is split.
