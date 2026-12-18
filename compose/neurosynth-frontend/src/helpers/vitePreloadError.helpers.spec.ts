@@ -1,4 +1,9 @@
-import { CHUNK_RELOAD_AT_KEY, handleVitePreloadError, installVitePreloadErrorHandler } from './vitePreloadError.helpers';
+import {
+    CHUNK_RELOAD_AT_KEY,
+    handleVitePreloadError,
+    installVitePreloadErrorHandler,
+    resolveLazyModule,
+} from './vitePreloadError.helpers';
 
 function createPreloadErrorEvent(): Event {
     return new Event('vite:preloadError', { cancelable: true });
@@ -67,5 +72,22 @@ describe('vite preload error', () => {
         expect(reload).toHaveBeenCalledOnce();
         expect(secondEvent.defaultPrevented).toBe(false);
         vi.unstubAllGlobals();
+    });
+});
+
+describe('resolveLazyModule', () => {
+    it('resolves with the module when the dynamic import succeeded', async () => {
+        const moduleObject = { default: () => null };
+
+        await expect(resolveLazyModule(moduleObject)).resolves.toBe(moduleObject);
+    });
+
+    it('stays pending when a cancelled preload error resolved the import with undefined', async () => {
+        const onSettled = vi.fn();
+        resolveLazyModule(undefined).then(onSettled, onSettled);
+
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(onSettled).not.toHaveBeenCalled();
     });
 });

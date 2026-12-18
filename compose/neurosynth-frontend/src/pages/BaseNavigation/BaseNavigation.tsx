@@ -16,24 +16,25 @@ import ProjectsPage from 'pages/Projects/ProjectsPage';
 import BaseStudyPage from 'pages/Study/BaseStudyPage';
 import TermsAndConditions from 'pages/TermsAndConditions/TermsAndConditions';
 import UserProfilePage from 'pages/UserProfile/UserProfilePage';
-import React, { Suspense } from 'react';
+import { Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import LandingPage from '../LandingPage/LandingPage';
 import BaseNavigationStyles from './BaseNavigation.styles';
 import ProtectedRoute from './components/ProtectedRoute';
 import { CurationBoardGroupsProvider } from 'pages/Curation/context/CurationBoardGroupsContext';
 import AnnotationGuard from './components/AnnotationGuard';
+import { lazyWithReload } from 'helpers/vitePreloadError.helpers';
 
-const EditStudyPage = React.lazy(() => import('pages/Study/EditStudyPage'));
-const ProjectStudyPage = React.lazy(() => import('pages/Study/ProjectStudyPage'));
-const StudiesPage = React.lazy(() => import('pages/Studies/StudiesPage'));
+const EditStudyPage = lazyWithReload(() => import('pages/Study/EditStudyPage'));
+const ProjectStudyPage = lazyWithReload(() => import('pages/Study/ProjectStudyPage'));
+const StudiesPage = lazyWithReload(() => import('pages/Studies/StudiesPage'));
 
-const MetaAnalysesPage = React.lazy(() => import('pages/MetaAnalyses/MetaAnalysesPage'));
-const MetaAnalysisPage = React.lazy(() => import('pages/MetaAnalysis/MetaAnalysisPage'));
+const MetaAnalysesPage = lazyWithReload(() => import('pages/MetaAnalyses/MetaAnalysesPage'));
+const MetaAnalysisPage = lazyWithReload(() => import('pages/MetaAnalysis/MetaAnalysisPage'));
 
 // const ProjectsPage = React.lazy(() => import('pages/Projects/ProjectsPage'));
 
-const CurationPage = React.lazy(() => import('pages/Curation/CurationPage'));
+const CurationPage = lazyWithReload(() => import('pages/Curation/CurationPage'));
 
 const BaseNavigation = () => {
     return (
