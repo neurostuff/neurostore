@@ -20,7 +20,14 @@ import {
 } from 'hooks/projects/Project.types';
 import { ICurationColumn, ICurationStubStudy, IPRISMAConfig, ITag } from 'pages/Curation/Curation.types';
 import { ENeurosynthTagIds } from 'stores/projects/ProjectStore.consts';
-import { IReviewChange, PRISMA_COLUMNS, selectionKey, stageOutcome, TStage } from './ProjectReview.changes';
+import {
+    IReviewChange,
+    PRISMA_COLUMNS,
+    PRISMA_STAGE_INDEX,
+    selectionKey,
+    stageOutcome,
+    TStage,
+} from './ProjectReview.changes';
 
 const ELIGIBLE_NON_EXCLUSION_TAGS = new Set(['synthesizer_no_coordinates', 'synthesizer_fulltext_no_analysis']);
 
@@ -143,6 +150,208 @@ const sourceSummary = (columns: ICurationColumn[], fallbackSource?: string): str
     return fallbackSource ? `Retrieved from ${fallbackSource}` : undefined;
 };
 
+interface IBoard {
+    columns: ICurationColumn[];
+    total: number;
+    labels: Map<string, string>;
+}
+
+const prismaBoardFunnel = (
+    board: IBoard,
+    overrideCount: number,
+    review?: ISynthesizerReview
+): IStudySelectionFunnel => {
+    const { columns: cols, total: totalFromBoard, labels } = board;
+    const col0 = cols[0].stubStudies ?? [];
+    const col1 = cols[1].stubStudies ?? [];
+    const col2 = cols[2].stubStudies ?? [];
+    const col3 = cols[cols.length - 1].stubStudies ?? [];
+
+    const idExcluded = col0.filter((s) => !!s.exclusionTag);
+    const idPending = col0.length - idExcluded.length;
+    const idReasons = countByExclusionTag(idExcluded, labels);
+
+    const reachedScreening = totalFromBoard - col0.length;
+    const scrExcluded = col1.filter((s) => !!s.exclusionTag);
+    const scrPending = col1.length - scrExcluded.length;
+    const scrReasons = countByExclusionTag(scrExcluded, labels);
+
+    const reachedEligibility = reachedScreening - col1.length;
+    const notRetrieved = col2.filter(
+        (s) => s.exclusionTag === ENeurosynthTagIds.REPORTS_NOT_RETRIEVED_EXCLUSION_ID
+    ).length;
+    const noCoords = col2.filter((s) => !!s.exclusionTag && ELIGIBLE_NON_EXCLUSION_TAGS.has(s.exclusionTag)).length;
+    const eligSkip = new Set<string>([
+        ENeurosynthTagIds.REPORTS_NOT_RETRIEVED_EXCLUSION_ID,
+        ...ELIGIBLE_NON_EXCLUSION_TAGS,
+    ]);
+    const eligExcluded = col2.filter((s) => !!s.exclusionTag && !eligSkip.has(s.exclusionTag));
+    const eligPending = col2.filter((s) => !s.exclusionTag).length;
+    const eligReasons = countByExclusionTag(eligExcluded, labels, eligSkip);
+
+    const stages: IFunnelStage[] = [
+        {
+            key: 'records',
+            label: 'Records identified',
+            count: totalFromBoard,
+            branchTitle: idExcluded.length
+                ? `${idExcluded.length.toLocaleString()} removed before screening`
+                : undefined,
+            branchSubtitle: sourceSummary(
+                cols,
+                review ? (review.search.source === 'neurostore' ? 'NeuroStore' : 'PubMed') : undefined
+            ),
+            reasons: idReasons,
+            pendingCount: idPending,
+        },
+        {
+            key: 'abstract',
+            label: review ? 'Abstract screening' : cols[1].name || 'Screening',
+            count: reachedScreening,
+            branchTitle: scrExcluded.length
+                ? `${scrExcluded.length.toLocaleString()} excluded at ${review ? 'abstract screening' : 'screening'}`
+                : 'No records excluded at this stage',
+            reasons: scrReasons,
+            pendingCount: scrPending,
+        },
+        {
+            key: 'fulltext',
+            label: review ? 'Full-text screening' : cols[2].name || 'Eligibility',
+            count: reachedEligibility,
+            branchTitle: eligExcluded.length
+                ? `${eligExcluded.length.toLocaleString()} excluded at ${review ? 'full-text screening' : 'eligibility'}`
+                : notRetrieved || noCoords
+                  ? undefined
+                  : 'No records excluded at this stage',
+            reasons: eligReasons,
+            pendingCount: eligPending,
+            unavailableCount: notRetrieved,
+            noCoordsCount: noCoords,
+        },
+        {
+            key: 'included',
+            label: 'Included in studyset',
+            count: col3.length,
+            isFinal: true,
+            branchSubtitle: 'Studies passing all screening stages',
+            reasons: [],
+        },
+    ];
+
+    return {
+        workflow: 'prisma',
+        totalRecords: totalFromBoard,
+        includedCount: col3.length,
+        agentIncludedCount: review?.funnel?.included,
+        overrideCount,
+        stages,
+    };
+};
+
+const singleStageBoardFunnel = (board: IBoard, overrideCount: number): IStudySelectionFunnel => {
+    const { columns: cols, total: totalFromBoard, labels } = board;
+    const includedCol = cols[cols.length - 1].stubStudies ?? [];
+    const nonIncludedStubs = cols.slice(0, -1).flatMap((c) => c.stubStudies ?? []);
+    const excluded = nonIncludedStubs.filter((s) => !!s.exclusionTag);
+    const pending = nonIncludedStubs.length - excluded.length;
+    const reasons = countByExclusionTag(excluded, labels);
+
+    const stages: IFunnelStage[] = [
+        {
+            key: 'records',
+            label: 'Records identified',
+            count: totalFromBoard,
+            branchTitle: excluded.length ? `${excluded.length.toLocaleString()} excluded` : undefined,
+            branchSubtitle: sourceSummary(cols),
+            reasons,
+            pendingCount: pending,
+        },
+        {
+            key: 'included',
+            label: 'Included in studyset',
+            count: includedCol.length,
+            isFinal: true,
+            branchSubtitle: pending > 0 ? `${pending.toLocaleString()} pending` : 'Single-stage review complete',
+            reasons: [],
+        },
+    ];
+
+    return {
+        workflow: 'simple',
+        totalRecords: totalFromBoard,
+        includedCount: includedCol.length,
+        overrideCount,
+        stages,
+    };
+};
+
+const reviewSnapshotFunnel = (review: ISynthesizerReview, overrideCount: number): IStudySelectionFunnel => {
+    const total = review.funnel.records ?? 0;
+    const exclAbs = review.funnel.excluded_abstract ?? 0;
+    const notRetr = review.funnel.not_retrieved ?? 0;
+    const exclFt = review.funnel.excluded_fulltext ?? 0;
+    const noCoords = review.funnel.no_coordinates ?? 0;
+    const included = review.funnel.included ?? 0;
+    const reachedFt = Math.max(0, total - exclAbs);
+
+    const toReasons = (stage: 'abstract' | 'fulltext'): IFunnelReason[] => {
+        const criteria = review.criteria[stage] ?? {};
+        return (review.stages[stage]?.exclusions ?? [])
+            .filter((r) => r.excluded > 0)
+            .map((r) => ({
+                id: r.criterion,
+                label: r.criterion
+                    ? `${r.criterion}: ${criteria[r.criterion] || r.criterion}`
+                    : 'No specific criterion cited',
+                count: r.excluded,
+            }))
+            .sort((a, b) => b.count - a.count);
+    };
+
+    const stages: IFunnelStage[] = [
+        {
+            key: 'records',
+            label: 'Records identified',
+            count: total,
+            branchSubtitle: `Retrieved from ${review.search.source === 'neurostore' ? 'NeuroStore' : 'PubMed'}`,
+            reasons: [],
+        },
+        {
+            key: 'abstract',
+            label: 'Abstract screening',
+            count: total,
+            branchTitle: exclAbs ? `${exclAbs.toLocaleString()} excluded at abstract screening` : undefined,
+            reasons: toReasons('abstract'),
+        },
+        {
+            key: 'fulltext',
+            label: 'Full-text screening',
+            count: reachedFt,
+            branchTitle: exclFt ? `${exclFt.toLocaleString()} excluded at full-text screening` : undefined,
+            reasons: toReasons('fulltext'),
+            unavailableCount: notRetr,
+            noCoordsCount: noCoords,
+        },
+        {
+            key: 'included',
+            label: 'Included in studyset',
+            count: included,
+            isFinal: true,
+            branchSubtitle: 'Studies passing all screening stages',
+            reasons: [],
+        },
+    ];
+
+    return {
+        workflow: 'snapshot',
+        totalRecords: total,
+        includedCount: included,
+        agentIncludedCount: included,
+        overrideCount,
+        stages,
+    };
+};
+
 export const buildStudySelectionFunnel = ({
     review,
     columns,
@@ -168,196 +377,11 @@ export const buildStudySelectionFunnel = ({
     ]);
     const overrideCount = overriddenPmids.size;
     const totalFromBoard = cols.reduce((sum, col) => sum + (col.stubStudies?.length ?? 0), 0);
+    const board = { columns: cols, total: totalFromBoard, labels };
 
-    if (cols.length >= 4 && isPrisma && totalFromBoard > 0) {
-        const col0 = cols[0].stubStudies ?? [];
-        const col1 = cols[1].stubStudies ?? [];
-        const col2 = cols[2].stubStudies ?? [];
-        const col3 = cols[cols.length - 1].stubStudies ?? [];
-
-        const idExcluded = col0.filter((s) => !!s.exclusionTag);
-        const idPending = col0.length - idExcluded.length;
-        const idReasons = countByExclusionTag(idExcluded, labels);
-
-        const reachedScreening = totalFromBoard - col0.length;
-        const scrExcluded = col1.filter((s) => !!s.exclusionTag);
-        const scrPending = col1.length - scrExcluded.length;
-        const scrReasons = countByExclusionTag(scrExcluded, labels);
-
-        const reachedEligibility = reachedScreening - col1.length;
-        const notRetrieved = col2.filter(
-            (s) => s.exclusionTag === ENeurosynthTagIds.REPORTS_NOT_RETRIEVED_EXCLUSION_ID
-        ).length;
-        const noCoords = col2.filter((s) => !!s.exclusionTag && ELIGIBLE_NON_EXCLUSION_TAGS.has(s.exclusionTag)).length;
-        const eligSkip = new Set<string>([
-            ENeurosynthTagIds.REPORTS_NOT_RETRIEVED_EXCLUSION_ID,
-            ...ELIGIBLE_NON_EXCLUSION_TAGS,
-        ]);
-        const eligExcluded = col2.filter((s) => !!s.exclusionTag && !eligSkip.has(s.exclusionTag));
-        const eligPending = col2.filter((s) => !s.exclusionTag).length;
-        const eligReasons = countByExclusionTag(eligExcluded, labels, eligSkip);
-
-        const stages: IFunnelStage[] = [
-            {
-                key: 'records',
-                label: 'Records identified',
-                count: totalFromBoard,
-                branchTitle: idExcluded.length
-                    ? `${idExcluded.length.toLocaleString()} removed before screening`
-                    : undefined,
-                branchSubtitle: sourceSummary(
-                    cols,
-                    review ? (review.search.source === 'neurostore' ? 'NeuroStore' : 'PubMed') : undefined
-                ),
-                reasons: idReasons,
-                pendingCount: idPending,
-            },
-            {
-                key: 'abstract',
-                label: review ? 'Abstract screening' : cols[1].name || 'Screening',
-                count: reachedScreening,
-                branchTitle: scrExcluded.length
-                    ? `${scrExcluded.length.toLocaleString()} excluded at ${review ? 'abstract screening' : 'screening'}`
-                    : 'No records excluded at this stage',
-                reasons: scrReasons,
-                pendingCount: scrPending,
-            },
-            {
-                key: 'fulltext',
-                label: review ? 'Full-text screening' : cols[2].name || 'Eligibility',
-                count: reachedEligibility,
-                branchTitle: eligExcluded.length
-                    ? `${eligExcluded.length.toLocaleString()} excluded at ${review ? 'full-text screening' : 'eligibility'}`
-                    : notRetrieved || noCoords
-                      ? undefined
-                      : 'No records excluded at this stage',
-                reasons: eligReasons,
-                pendingCount: eligPending,
-                unavailableCount: notRetrieved,
-                noCoordsCount: noCoords,
-            },
-            {
-                key: 'included',
-                label: 'Included in studyset',
-                count: col3.length,
-                isFinal: true,
-                branchSubtitle: 'Studies passing all screening stages',
-                reasons: [],
-            },
-        ];
-
-        return {
-            workflow: 'prisma',
-            totalRecords: totalFromBoard,
-            includedCount: col3.length,
-            agentIncludedCount: review?.funnel?.included,
-            overrideCount,
-            stages,
-        };
-    }
-
-    if (cols.length >= 2 && !isPrisma && totalFromBoard > 0) {
-        const includedCol = cols[cols.length - 1].stubStudies ?? [];
-        const nonIncludedStubs = cols.slice(0, -1).flatMap((c) => c.stubStudies ?? []);
-        const excluded = nonIncludedStubs.filter((s) => !!s.exclusionTag);
-        const pending = nonIncludedStubs.length - excluded.length;
-        const reasons = countByExclusionTag(excluded, labels);
-
-        const stages: IFunnelStage[] = [
-            {
-                key: 'records',
-                label: 'Records identified',
-                count: totalFromBoard,
-                branchTitle: excluded.length ? `${excluded.length.toLocaleString()} excluded` : undefined,
-                branchSubtitle: sourceSummary(cols),
-                reasons,
-                pendingCount: pending,
-            },
-            {
-                key: 'included',
-                label: 'Included in studyset',
-                count: includedCol.length,
-                isFinal: true,
-                branchSubtitle: pending > 0 ? `${pending.toLocaleString()} pending` : 'Single-stage review complete',
-                reasons: [],
-            },
-        ];
-
-        return {
-            workflow: 'simple',
-            totalRecords: totalFromBoard,
-            includedCount: includedCol.length,
-            overrideCount,
-            stages,
-        };
-    }
-
-    if (review) {
-        const total = review.funnel.records ?? 0;
-        const exclAbs = review.funnel.excluded_abstract ?? 0;
-        const notRetr = review.funnel.not_retrieved ?? 0;
-        const exclFt = review.funnel.excluded_fulltext ?? 0;
-        const noCoords = review.funnel.no_coordinates ?? 0;
-        const included = review.funnel.included ?? 0;
-        const reachedFt = Math.max(0, total - exclAbs);
-
-        const toReasons = (stage: 'abstract' | 'fulltext'): IFunnelReason[] => {
-            const criteria = review.criteria[stage] ?? {};
-            return (review.stages[stage]?.exclusions ?? [])
-                .filter((r) => r.excluded > 0)
-                .map((r) => ({
-                    id: r.criterion,
-                    label: r.criterion
-                        ? `${r.criterion}: ${criteria[r.criterion] || r.criterion}`
-                        : 'No specific criterion cited',
-                    count: r.excluded,
-                }))
-                .sort((a, b) => b.count - a.count);
-        };
-
-        const stages: IFunnelStage[] = [
-            {
-                key: 'records',
-                label: 'Records identified',
-                count: total,
-                branchSubtitle: `Retrieved from ${review.search.source === 'neurostore' ? 'NeuroStore' : 'PubMed'}`,
-                reasons: [],
-            },
-            {
-                key: 'abstract',
-                label: 'Abstract screening',
-                count: total,
-                branchTitle: exclAbs ? `${exclAbs.toLocaleString()} excluded at abstract screening` : undefined,
-                reasons: toReasons('abstract'),
-            },
-            {
-                key: 'fulltext',
-                label: 'Full-text screening',
-                count: reachedFt,
-                branchTitle: exclFt ? `${exclFt.toLocaleString()} excluded at full-text screening` : undefined,
-                reasons: toReasons('fulltext'),
-                unavailableCount: notRetr,
-                noCoordsCount: noCoords,
-            },
-            {
-                key: 'included',
-                label: 'Included in studyset',
-                count: included,
-                isFinal: true,
-                branchSubtitle: 'Studies passing all screening stages',
-                reasons: [],
-            },
-        ];
-
-        return {
-            workflow: 'snapshot',
-            totalRecords: total,
-            includedCount: included,
-            agentIncludedCount: included,
-            overrideCount,
-            stages,
-        };
-    }
+    if (cols.length >= 4 && isPrisma && totalFromBoard > 0) return prismaBoardFunnel(board, overrideCount, review);
+    if (cols.length >= 2 && !isPrisma && totalFromBoard > 0) return singleStageBoardFunnel(board, overrideCount);
+    if (review) return reviewSnapshotFunnel(review, overrideCount);
 
     return {
         workflow: 'empty',
@@ -368,6 +392,8 @@ export const buildStudySelectionFunnel = ({
     };
 };
 
+const IN_SYNC: IStudysetSyncStatus = { isOutOfSync: false, excludedStillInStudyset: 0, includedNotInStudyset: 0 };
+
 export const computeStudysetSync = ({
     includedStubs,
     studysetStudies,
@@ -375,17 +401,14 @@ export const computeStudysetSync = ({
     includedStubs: ICurationStubStudy[];
     studysetStudies?: Array<{ id?: string; curation_stub_uuid?: string | null }>;
 }): IStudysetSyncStatus => {
-    if (!studysetStudies) {
-        return { isOutOfSync: false, excludedStillInStudyset: 0, includedNotInStudyset: 0 };
-    }
+    if (!studysetStudies) return IN_SYNC;
     const includedIds = new Set(includedStubs.map((s) => s.id));
     const studysetStubIds = new Set(
         studysetStudies.map((assoc) => assoc.curation_stub_uuid).filter((id): id is string => !!id)
     );
 
-    if (studysetStubIds.size === 0 && studysetStudies.length > 0) {
-        return { isOutOfSync: false, excludedStillInStudyset: 0, includedNotInStudyset: 0 };
-    }
+    const studysetPredatesStubLinks = studysetStubIds.size === 0 && studysetStudies.length > 0;
+    if (studysetPredatesStubLinks) return IN_SYNC;
 
     let excludedStillInStudyset = 0;
     studysetStubIds.forEach((stubId) => {
@@ -509,16 +532,14 @@ export const buildAgentScreeningRows = ({
 
 export const buildManualScreeningRows = ({
     columns,
-    isPrisma,
-    stageIndex,
+    prismaStage,
     prismaConfig,
     exclusionTags,
     recordsByKey,
     currentUserSub,
 }: {
     columns: ICurationColumn[];
-    isPrisma: boolean;
-    stageIndex: number;
+    prismaStage?: TStage;
     prismaConfig?: Partial<IPRISMAConfig>;
     exclusionTags?: ITag[];
     recordsByKey: Map<string, IDecisionEdit[]>;
@@ -528,17 +549,18 @@ export const buildManualScreeningRows = ({
     const map = placements(columns, labels);
     const lastColIndex = Math.max(0, columns.length - 1);
 
+    const stageIndex = prismaStage ? PRISMA_STAGE_INDEX[prismaStage] : undefined;
     const rows: IUnifiedScreeningRow[] = [];
 
     columns.forEach((col, colIdx) => {
-        if (isPrisma && colIdx < stageIndex) return;
+        if (stageIndex !== undefined && colIdx < stageIndex) return;
 
         for (const stub of col.stubStudies ?? []) {
             const placement = map.get(stub.id)?.placement ?? null;
             let currentStatus: IUnifiedScreeningRow['currentStatus'];
             let currentReason: string | null = null;
 
-            if (isPrisma) {
+            if (stageIndex !== undefined) {
                 if (colIdx > stageIndex) {
                     currentStatus = 'include';
                 } else if (stub.exclusionTag) {
@@ -756,5 +778,4 @@ export const stageExclusionTags = ({
     return prismaConfig?.eligibility?.exclusionTags ?? [];
 };
 
-export const PRISMA_STAGE_INDEX = { abstract: 1, fulltext: 2 } as const;
 export { PRISMA_COLUMNS };

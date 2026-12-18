@@ -226,8 +226,6 @@ describe('ProjectReview.model', () => {
 
         const rows = buildManualScreeningRows({
             columns,
-            isPrisma: false,
-            stageIndex: 0,
             exclusionTags: simpleTags,
             recordsByKey: new Map(),
         });

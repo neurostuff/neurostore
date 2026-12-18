@@ -9,12 +9,12 @@ import {
 import { ISynthesizerDecision, ISynthesizerSelection } from 'hooks/projects/Project.types';
 
 export const PRISMA_COLUMNS = ['Identification', 'Screening', 'Eligibility', 'Included'];
-const STAGE_COLUMN = { abstract: 1, fulltext: 2 } as const;
+export const PRISMA_STAGE_INDEX = { abstract: 1, fulltext: 2 } as const;
 
 const ELIGIBLE_TAGS = new Set(['synthesizer_no_coordinates', 'synthesizer_fulltext_no_analysis']);
 const UNSCREENED_TAGS = new Set(['neurosynth_reports_not_retrieved_exclusion']);
 
-export type TStage = keyof typeof STAGE_COLUMN;
+export type TStage = keyof typeof PRISMA_STAGE_INDEX;
 
 export interface IReviewChange {
     kind: 'study' | 'analysis';
@@ -30,7 +30,7 @@ export const stageOutcome = (
     if (!placement) return null;
     const at = PRISMA_COLUMNS.indexOf(placement.column);
     if (at < 0) return null;
-    const column = STAGE_COLUMN[stage];
+    const column = PRISMA_STAGE_INDEX[stage];
     const tag = placement.exclusion_tag_id;
     if (at > column || (at === column && tag && ELIGIBLE_TAGS.has(tag))) return 'include';
     if (tag && UNSCREENED_TAGS.has(tag)) return null;

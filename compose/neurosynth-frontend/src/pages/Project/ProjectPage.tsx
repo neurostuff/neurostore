@@ -26,6 +26,8 @@ import { useMemo } from 'react';
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ProjectReturnTypeEnum } from 'neurosynth-compose-typescript-sdk';
 
+type TProjectTab = 'review' | 'project' | 'meta-analyses';
+
 export interface IProjectPageLocationState {
     projectPage?: {
         openCurationDialog?: boolean;
@@ -55,10 +57,10 @@ const ProjectPage = () => {
     const updateProjectIsPublic = useUpdateProjectIsPublic();
     const updateProjectIsLoading = useUpdateProjectIsLoading();
 
-    const tab = useMemo(() => {
-        if (location.pathname.endsWith('/review')) return 2;
-        if (!metaAnalysesTabEnabled) return 0;
-        return location.pathname.includes('meta-analyses') ? 1 : 0;
+    const tab = useMemo((): TProjectTab => {
+        if (location.pathname.endsWith('/review')) return 'review';
+        if (!metaAnalysesTabEnabled) return 'project';
+        return location.pathname.includes('meta-analyses') ? 'meta-analyses' : 'project';
     }, [location.pathname, metaAnalysesTabEnabled]);
 
     return (
@@ -200,30 +202,30 @@ const ProjectPage = () => {
                     value={tab}
                 >
                     <Tab
-                        value={2}
+                        value="review"
                         onClick={() => navigate(`/projects/${projectId}/review`)}
                         sx={{
-                            color: tab === 2 ? '#ef8a24 !important' : 'primary.main',
-                            fontWeight: tab === 2 ? 'bold' : 'normal',
+                            color: tab === 'review' ? '#ef8a24 !important' : 'primary.main',
+                            fontWeight: tab === 'review' ? 'bold' : 'normal',
                         }}
                         label="Review"
                     />
                     <Tab
-                        value={0}
+                        value="project"
                         onClick={() => navigate(`/projects/${projectId}/project`)}
                         sx={{
-                            color: tab === 0 ? '#ef8a24 !important' : 'primary.main',
-                            fontWeight: tab === 0 ? 'bold' : 'normal',
+                            color: tab === 'project' ? '#ef8a24 !important' : 'primary.main',
+                            fontWeight: tab === 'project' ? 'bold' : 'normal',
                         }}
                         label="Project"
                     />
                     {metaAnalysesTabEnabled && (
                         <Tab
-                            value={1}
+                            value="meta-analyses"
                             onClick={() => navigate(`/projects/${projectId}/meta-analyses`)}
                             sx={{
-                                color: tab === 1 ? '#ef8a24 !important' : 'primary.main',
-                                fontWeight: tab === 1 ? 'bold' : 'normal',
+                                color: tab === 'meta-analyses' ? '#ef8a24 !important' : 'primary.main',
+                                fontWeight: tab === 'meta-analyses' ? 'bold' : 'normal',
                             }}
                             label="Meta-Analyses"
                         />
