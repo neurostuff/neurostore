@@ -1,17 +1,3 @@
-"""A person's edits to the decisions a tool made on a project (ADR 0026).
-
-``/projects/{id}/decision-edits`` records them and lists them. The website records one
-whenever its owner changes a decision a tool made, if the tool declares that it keeps
-edits (``provenance.managed.keeps``). The tool reads them before its next push: it keeps
-the edits and can learn from them. Only the project's owner and admins can read or record
-them. Records are never changed or deleted; withdrawing an edit is a later edit back to the
-tool's value.
-
-Each record carries the verified channel of the request that made it (``browser`` for the
-website), so a tool learns only from a person's edits while an agent reviewer can still
-record its own decisions, and the editor's username, never another user's Auth0 id.
-"""
-
 from datetime import datetime
 
 import connexion
@@ -51,7 +37,6 @@ def _owned_project(project_id):
 
 
 def _request_channel():
-    """The verified channel of this request (``browser`` for the website), or None."""
     try:
         token_info = connexion.context.request.context.get("token_info") or {}
     except Exception:

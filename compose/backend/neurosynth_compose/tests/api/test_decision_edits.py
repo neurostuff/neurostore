@@ -1,12 +1,4 @@
-"""Decision edits (ADR 0026): a person's changes to decisions a tool made on a project,
-recorded by the website when the tool keeps edits, and read by the tool before its next
-push."""
-
 from neurosynth_compose.models import AgentActivity, DecisionEdit
-from neurosynth_compose.tests.api.test_agent_activity import (  # noqa: F401 (fixtures)
-    agent_client,
-    signer,
-)
 from neurosynth_compose.tests.request_utils import Client
 
 MANAGED = {"by": "synthesizer", "parts": ["curation", "annotation"], "keeps": "edits"}
@@ -128,10 +120,8 @@ def test_malformed_edits_are_refused(auth_client, session):
 
 
 def test_the_website_records_and_the_pushing_agent_reads(
-    agent_client, signer, mock_add_users, session  # noqa: F811
+    agent_client, signer, mock_add_users, session
 ):
-    """The website records with the owner's sign-in (a browser write in the activity
-    record); the tool reads them back with the owner's agent token before it pushes."""
     browser = agent_client(
         "user1-id", aud=signer.settings["AUTH0_API_AUDIENCE"], azp="frontend-id"
     )
@@ -153,13 +143,10 @@ def test_the_website_records_and_the_pushing_agent_reads(
     assert read.status_code == 200
     [edit] = read.json()["results"]
     assert edit["item"] == STUDY_EDIT["item"]
-    # A person's edit, which the tool may learn from; named by username, not Auth0 id.
     assert (edit["channel"], edit["username"]) == ("browser", "user1")
 
 
-def test_an_agents_edits_say_so(agent_client, signer, mock_add_users, session):  # noqa: F811
-    """An agent can record decisions too (a reviewer, later); the channel tells a tool
-    that they are not a person's, so it does not learn from them."""
+def test_an_agents_edits_say_so(agent_client, signer, mock_add_users, session):
     agent = agent_client("user1-id")
     project_id = _project(agent)
 
@@ -175,8 +162,6 @@ def test_an_agents_edits_say_so(agent_client, signer, mock_add_users, session): 
 def test_another_users_id_is_never_served_only_their_username(
     auth_client, mock_add_users, session
 ):
-    """An edit someone else made (an admin, say) is served with their username, never their
-    Auth0 id."""
     project_id = _project(auth_client)
     auth_client.post(_url(project_id), data={"edits": [STUDY_EDIT]})
     session.query(DecisionEdit).filter_by(project_id=project_id).update(

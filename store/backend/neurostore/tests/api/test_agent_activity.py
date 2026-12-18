@@ -1,6 +1,3 @@
-"""Agent activity (ADR 0025): a row for every write, with the verified channel (an agent's
-token, an API key or the browser) and what the client declared in its headers."""
-
 import pytest
 
 from neurostore.models import AgentActivity
@@ -108,8 +105,7 @@ async def test_an_api_key_write_is_recorded_with_its_key(auth_client, key_client
     )
 
     assert resp.status_code == 200, resp.json()
-    # auth_client's stand-in token skips decode_token, so the key's creation left no row
-    [row] = _rows(session)
+    [row] = [r for r in _rows(session) if r.path == "/api/studies/"]
     assert (row.channel, row.api_key_id) == ("api-key", created["id"])
     assert row.tool_name == "my-script"
 

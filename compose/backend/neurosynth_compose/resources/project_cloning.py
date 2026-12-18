@@ -214,9 +214,6 @@ class ProjectCloneService:
         if provenance is None:
             return None
         cloned = deepcopy(provenance)
-        # A tool manages the project it pushes, not a copy: no push will reach the clone, so
-        # it has neither the edit lock nor the promise that edits are kept (ADR 0026).
-        # Where it came from (origin) stays.
         cloned.pop("managed", None)
         extraction = cloned.get("extractionMetadata", {})
         if studyset_id:

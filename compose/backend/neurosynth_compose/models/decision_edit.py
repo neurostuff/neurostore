@@ -14,14 +14,6 @@ from neurosynth_compose.database import db
 
 
 class DecisionEdit(db.Model):
-    """A person's change to a decision a tool made on a project (ADR 0026). Append-only.
-
-    ``user_id``, ``channel`` and ``created_at`` are set by the server; ``kind``, ``item``,
-    ``before``, ``after``, ``decided_by`` and ``note`` are what the client sent. ``channel`` is
-    the verified channel of the request (``browser`` for the website, or an agent's): a tool
-    learns only from a person's edits, while an agent reviewer may record its own. A tool that
-    pushes the project reads these before its next push, keeps them, and can learn from them."""
-
     __tablename__ = "decision_edits"
 
     id = Column(BigInteger, Identity(), primary_key=True)

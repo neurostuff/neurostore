@@ -1,5 +1,3 @@
-"""Publishing a project, or one of its meta-analyses, publishes its unlisted collections."""
-
 import sys
 import types
 
@@ -12,8 +10,7 @@ from neurosynth_compose.tests.test_neurovault_unlisted import TOKEN, _stored_res
 
 
 @pytest.fixture
-def neurovault(monkeypatch):
-    """pynv as NeuroVault answers it; the publication task runs at once instead of on Celery."""
+def fake_neurovault(monkeypatch):
     from neurosynth_compose.resources import tasks
 
     fake = types.SimpleNamespace(updated=[])
@@ -47,7 +44,7 @@ def _collection(session, collection_id):
 
 
 def test_publishing_the_project_publishes_its_unlisted_collections(
-    session, auth_clients, user_data, neurovault
+    session, auth_clients, user_data, fake_neurovault
 ):
     meta, result, collection, _ = _stored_result(session, public=False, token=TOKEN)
     project = meta.project
@@ -59,15 +56,14 @@ def test_publishing_the_project_publishes_its_unlisted_collections(
     )
 
     assert resp.status_code == 200
-    # NeuroVault changes a private collection only through my_collections, by its id.
-    assert neurovault.updated == [("patch", "my_collections/77", {"private": False})]
+    assert fake_neurovault.updated == [("patch", "my_collections/77", {"private": False})]
     assert _collection(session, collection.id).private is False
     links = MetaAnalysisResultSchema().dump(result)["neurovault_collection"]
     assert links["url"] == "https://neurovault.org/api/collections/77"
 
 
 def test_publishing_one_meta_analysis_publishes_its_collection(
-    session, auth_clients, user_data, neurovault
+    session, auth_clients, user_data, fake_neurovault
 ):
     meta, _, collection, _ = _stored_result(session, public=False, token=TOKEN)
 
@@ -76,12 +72,12 @@ def test_publishing_one_meta_analysis_publishes_its_collection(
     )
 
     assert resp.status_code == 200
-    assert neurovault.updated == [("patch", "my_collections/77", {"private": False})]
+    assert fake_neurovault.updated == [("patch", "my_collections/77", {"private": False})]
     assert _collection(session, collection.id).private is False
 
 
 def test_a_project_kept_unlisted_leaves_its_collections_unlisted(
-    session, auth_clients, user_data, neurovault
+    session, auth_clients, user_data, fake_neurovault
 ):
     meta, _, collection, _ = _stored_result(session, public=False, token=TOKEN)
 
@@ -90,12 +86,12 @@ def test_a_project_kept_unlisted_leaves_its_collections_unlisted(
     )
 
     assert resp.status_code == 200
-    assert neurovault.updated == []
+    assert fake_neurovault.updated == []
     assert _collection(session, collection.id).private is True
 
 
 def test_the_task_does_nothing_once_the_meta_analysis_is_unlisted_again(
-    session, user_data, neurovault
+    session, user_data, fake_neurovault
 ):
     from neurosynth_compose.resources.tasks import publish_neurovault_collection
 
@@ -103,5 +99,5 @@ def test_the_task_does_nothing_once_the_meta_analysis_is_unlisted_again(
 
     out = publish_neurovault_collection(collection.id)
 
-    assert out["published"] is False and neurovault.updated == []
+    assert out["published"] is False and fake_neurovault.updated == []
     assert _collection(session, collection.id).private is True

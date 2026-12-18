@@ -148,8 +148,6 @@ def test_get_all_projects_filters_provenance_for_project_cards(
 def test_a_pushed_projects_card_carries_its_origin_and_a_review_marker(
     session, app, auth_client, user_data
 ):
-    """The card's chip reads origin, and a project pushed with its review opens
-    on the Review tab: the list keeps both, but not the review document."""
     card_origin = {
         "schema": 2,
         "source": "synthesizer",
@@ -448,32 +446,28 @@ def test_clone_public_project_without_annotations(
 def test_a_clone_of_a_tool_managed_project_is_neither_locked_nor_kept(
     session, auth_client, user_data, reset_ns_session, mock_ns
 ):
-    """No push reaches a copy, so it drops the tool's provenance.managed (the edit lock, or
-    the promise that edits are kept, ADR 0026) and keeps where it came from."""
     source_project = (
         session.execute(
             select(Project)
             .join(Project.user)
-            .where(User.external_id != auth_client.username)
-            .where(Project.public == True)  # noqa: E712
+            .where(User.external_id == auth_client.username)
         )
         .scalars()
         .first()
     )
     origin = {"schema": 2, "source": "synthesizer"}
-    added = {
-        "origin": origin,
-        "managed": {"by": "synthesizer", "parts": ["curation"], "keeps": "edits"},
-    }
-    try:  # with curation in tables (#1977), a project's provenance is assembled by its store
-        from neurosynth_compose.curation import store as curation_store
-    except ImportError:
-        source_project.provenance = dict(source_project.provenance or {}, **added)
-    else:
-        curation_store.save(
-            source_project, dict(curation_store.document(source_project) or {}, **added)
-        )
-    session.commit()
+    provenance = auth_client.get(f"/api/projects/{source_project.id}").json["provenance"]
+    pushed = auth_client.put(
+        f"/api/projects/{source_project.id}",
+        data={
+            "provenance": dict(
+                provenance or {},
+                origin=origin,
+                managed={"by": "synthesizer", "parts": ["curation"], "keeps": "edits"},
+            )
+        },
+    )
+    assert pushed.status_code == 200, pushed.json
 
     response = auth_client.post(
         f"/api/projects?source_id={source_project.id}&copy_annotations=false",

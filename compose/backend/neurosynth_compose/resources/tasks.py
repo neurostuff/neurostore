@@ -208,13 +208,10 @@ def create_or_update_neurostore_analysis(
 
 @celery_app.task(name="neurovault.publish_collection")
 def publish_neurovault_collection(collection_id):
-    """Make an unlisted NeuroVault collection public, its meta-analysis having been published.
-
-    NeuroVault changes a private collection only through /api/my_collections/<id>/, which
-    serves the collections the token's user may change: /api/collections/<token or id>/
-    answers 404, because that view looks among public collections only. Afterwards both the
-    id links and the token links open the collection and its images. Nothing is done if the
-    meta-analysis was unlisted again before the task ran.
+    """NeuroVault changes a private collection only through /api/my_collections/<id>/, which
+    serves the collections the token's user may change. /api/collections/<token or id>/
+    answers 404 for a private collection, because that view looks among public collections
+    only.
     """
     from pynv import Client
 
@@ -228,7 +225,6 @@ def publish_neurovault_collection(collection_id):
     if meta_analysis is None or result_is_private(meta_analysis):
         return {"collection": collection_id, "published": False, "reason": "unlisted again"}
 
-    # pynv has no method for my_collections; its request() is public.
     Client(access_token=load_settings()["NEUROVAULT_ACCESS_TOKEN"]).request(
         "patch", f"my_collections/{record.collection_id}", json={"private": False}
     )

@@ -1,15 +1,3 @@
-"""Reading the agent-activity record (ADR 0025).
-
-- ``/agent-activity`` lists the caller's own rows: every field, filterable by record, by
-  push and by channel. Only a signed-in caller sees anything, and only their own writes.
-  Without ``channel`` it lists the agent channels; ``channel=browser`` adds or picks the
-  writes made in the browser.
-- ``/agent-activity-summaries`` says, for given records, when an agent first and last
-  wrote each one and what it declared. Browser writes are left out of it. Anyone may read
-  it, as anyone may read a record by its id; it holds no paths, users or tokens' client
-  ids.
-"""
-
 from connexion import request
 from sqlalchemy import func, select
 
@@ -37,8 +25,7 @@ def _declared(row):
     return agent, tool
 
 
-def _entry(row):
-    """What a summary shows of one write."""
+def _summary_entry(row):
     agent, tool = _declared(row)
     return {
         "at": row.created_at.isoformat() if row.created_at else None,
@@ -88,8 +75,7 @@ def _ids():
     return ids
 
 
-def _channels():
-    """The channels asked for, or the agent channels when none are."""
+def _requested_channels():
     asked = []
     for value in request.query_params.getlist("channel"):
         asked.extend(v for v in value.split(",") if v)
@@ -108,7 +94,7 @@ class AgentActivityView:
             raise_http_error(401, "Sign in to read your agent activity.")
         query = select(AgentActivity).where(
             AgentActivity.user_id == user.external_id,
-            AgentActivity.channel.in_(_channels()),
+            AgentActivity.channel.in_(_requested_channels()),
         )
         params = request.query_params
         if params.get("record_type"):
@@ -174,8 +160,8 @@ class AgentActivitySummariesView:
                     "record_id": record_id,
                     "writes": len(writes),
                     "pushes": len(pushes),
-                    "first": _entry(writes[0]),
-                    "last": _entry(writes[-1]),
+                    "first": _summary_entry(writes[0]),
+                    "last": _summary_entry(writes[-1]),
                 }
             )
         return {"results": results}

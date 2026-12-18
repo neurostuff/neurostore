@@ -297,6 +297,9 @@ def _filter_project_list_study_statuses(study_statuses):
     return filtered_statuses
 
 
+PROJECT_LIST_ORIGIN_KEYS = ("schema", "source", "agent", "pushed_at", "judges")
+
+
 def _filter_project_list_provenance(raw_provenance_json):
     provenance = _load_raw_provenance(raw_provenance_json)
     if provenance is None or not isinstance(provenance, dict):
@@ -348,15 +351,10 @@ def _filter_project_list_provenance(raw_provenance_json):
             )
         filtered["metaAnalysisMetadata"] = filtered_meta_analysis_metadata
 
-    # A project a tool pushed: the card's chip shows the tool's own account of
-    # the push, and a project pushed with its review opens on its Review tab.
-    # Only a marker of the review document comes along; it can be 100 KB.
     origin = provenance.get("origin")
     if isinstance(origin, dict):
         filtered["origin"] = {
-            key: origin[key]
-            for key in ("schema", "source", "agent", "pushed_at", "judges")
-            if key in origin
+            key: origin[key] for key in PROJECT_LIST_ORIGIN_KEYS if key in origin
         }
 
     review = provenance.get("synthesizerReview")
@@ -774,7 +772,6 @@ class ProjectsView(ObjectView, ListView):
                 )
                 commit_session()
             if data.get("public") is True:
-                # Published: its meta-analyses' unlisted NeuroVault collections follow.
                 queue_neurovault_publication(
                     db.session.execute(
                         select(MetaAnalysis.id).where(

@@ -581,7 +581,6 @@ class MetaAnalysesView(ObjectView, ListView):
             flush=flush,
         )
         if id is not None and data.get("public") is True and commit:
-            # Published on its own: its unlisted NeuroVault collections follow.
             queue_neurovault_publication([record.id])
         return record
 

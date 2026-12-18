@@ -1,6 +1,3 @@
-"""Agent activity (ADR 0025): a row for every write, with the verified channel (an agent's
-token, an API key or the browser) and what the client declared in its headers."""
-
 import pytest
 
 from neurosynth_compose.agent_activity import (
@@ -11,8 +8,7 @@ from neurosynth_compose.agent_activity import (
 from neurosynth_compose.models import AgentActivity
 from neurosynth_compose.resources import auth
 from neurosynth_compose.resources.neurostore import neurostore_session
-from neurosynth_compose.settings import load_settings
-from neurosynth_compose.tests.api.test_agent_tokens import SPEC, Signer
+from neurosynth_compose.tests.api.test_agent_tokens import SPEC
 from neurosynth_compose.tests.request_utils import Client
 
 DECLARED = {
@@ -20,24 +16,6 @@ DECLARED = {
     "Neurostore-Tool": "synthesizer/0.4.0; commit=F5907B4",
     "Neurostore-Push": "7d1c3f0e-2a4b-4c55-9e1f-0b1d2c3e4f50",
 }
-
-
-@pytest.fixture
-def signer(monkeypatch):
-    signer = Signer(load_settings())
-    monkeypatch.setattr(auth, "_fetch_jwks", lambda base_url: signer.jwks)
-    monkeypatch.setattr(auth, "_jwks_cache", {})
-    return signer
-
-
-@pytest.fixture
-def agent_client(app, signer):
-    def make(sub, scope="openid write", **claims):
-        return Client(
-            token=signer.token(sub, scope, **claims), asgi_app=app.asgi_app, username=sub
-        )
-
-    return make
 
 
 def _rows(session):
@@ -128,7 +106,6 @@ def test_an_update_is_recorded_against_the_id_in_its_path(
 
 
 def _browser(agent_client, signer, sub="user1-id"):
-    """A client with the user's own sign-in, as the website has."""
     return agent_client(sub, aud=signer.settings["AUTH0_API_AUDIENCE"], azp="frontend-id")
 
 
@@ -148,7 +125,6 @@ def test_a_browser_write_is_recorded_under_the_browser_channel(
         None,
     )
     assert (row.user_id, row.record_id) == ("user1-id", resp.json()["id"])
-    # what a client declares is kept, as for any other channel
     assert row.agent_name == "claude-code"
 
 
@@ -262,7 +238,9 @@ def test_compose_passes_the_declared_headers_on_to_store():
         "neurostore-agent": "codex/1",
         "neurostore-push": "p-12345678",
     }
-    # outside a request (a Celery task) there is nothing to pass on
+
+
+def test_no_agent_headers_are_passed_on_outside_a_request():
     session = neurostore_session("Bearer x", "http://store/api/")
     assert "neurostore-agent" not in {k.lower() for k in session.headers}
 

@@ -288,13 +288,6 @@ def neurovault_private_token(collection):
 
 
 def queue_neurovault_publication(meta_analysis_ids):
-    """Publish the unlisted NeuroVault collections of meta-analyses that are now listed.
-
-    A collection made unlisted for an unlisted meta-analysis would otherwise stay hidden on
-    NeuroVault after the user publishes the project. Each one is made public by a task, which
-    checks again that its meta-analysis is still listed when it runs. Returns the collection
-    ids queued. The other way, unlisting later, is not done: links already shared stay open.
-    """
     from neurosynth_compose.models import MetaAnalysis, MetaAnalysisResult, NeurovaultCollection
     from neurosynth_compose.resources.tasks import publish_neurovault_collection
 

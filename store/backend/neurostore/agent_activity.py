@@ -1,25 +1,9 @@
-"""Agent activity: one row for every write, with the channel it came through.
-
-The server knows who the user is and which channel the write came through (the agents
-app, an on-behalf-of exchange such as the MCP server's, an API key, or the user's own
-sign-in, as the website uses): ``decode_token`` puts that in the request state. The
-activity list shows the agent channels unless asked for browser rows, and summaries count
-agent writes only; browser rows are kept so that a person's edit after an agent's can be
-told apart from it. The client may also say which agent and tool it is, in three optional
-headers, which are recorded as declared and never verified:
-
-    Neurostore-Agent: claude-code/2.1.4
-    Neurostore-Tool: synthesizer/0.4.0; commit=f5907b4
-    Neurostore-Push: 7d1c3f0e-...        (groups the requests of one push)
-
-A malformed header is dropped, never refused. The decision is ADR 0025.
-"""
-
 from __future__ import annotations
 
 import json
 import logging
 import re
+from typing import NamedTuple, Optional
 
 import anyio
 from sqlalchemy import insert
@@ -32,10 +16,8 @@ READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 AGENT_CHANNELS = ("agent-app", "on-behalf-of", "api-key")
 BROWSER = "browser"
 CHANNELS = AGENT_CHANNELS + (BROWSER,)
-# the request state key decode_token fills for a write it should record
-STATE_KEY = "agent_channel"
-# how much of a POST's response is read to find the new record's id
-MAX_CAPTURE = 2 * 1024 * 1024
+CHANNEL_STATE_KEY = "write_channel"
+MAX_POST_RESPONSE_BYTES = 2 * 1024 * 1024
 
 _NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,39}")
 _VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}")
@@ -45,24 +27,30 @@ _PUSH = re.compile(r"[A-Za-z0-9_-]{8,64}")
 logger = logging.getLogger("neurostore.agents")
 
 
-def parse_product(value):
-    """``name/version; commit=<sha>`` -> (name, version, commit); malformed parts are None.
+class Product(NamedTuple):
+    name: Optional[str]
+    version: Optional[str]
+    commit: Optional[str]
 
-    The name is lowercased; a value without a valid name gives (None, None, None)."""
+
+NO_PRODUCT = Product(None, None, None)
+
+
+def parse_product(value):
     if not value:
-        return None, None, None
+        return NO_PRODUCT
     head, *params = [part.strip() for part in str(value).split(";")]
     name, _, version = head.partition("/")
     name = name.strip().lower()
     if not _NAME.fullmatch(name):
-        return None, None, None
+        return NO_PRODUCT
     version = version.strip()
     commit = None
     for param in params:
         key, _, val = param.partition("=")
         if key.strip().lower() == "commit" and _COMMIT.fullmatch(val.strip().lower()):
             commit = val.strip().lower()
-    return name, version if _VERSION.fullmatch(version) else None, commit
+    return Product(name, version if _VERSION.fullmatch(version) else None, commit)
 
 
 def parse_push(value):
@@ -71,21 +59,19 @@ def parse_push(value):
 
 
 def declared(headers):
-    """What the client says about itself, from a header mapping (case-insensitive)."""
-    agent_name, agent_version, _ = parse_product(headers.get(AGENT_HEADER))
-    tool_name, tool_version, tool_commit = parse_product(headers.get(TOOL_HEADER))
+    agent = parse_product(headers.get(AGENT_HEADER))
+    tool = parse_product(headers.get(TOOL_HEADER))
     return {
-        "agent_name": agent_name,
-        "agent_version": agent_version,
-        "tool_name": tool_name,
-        "tool_version": tool_version,
-        "tool_commit": tool_commit,
+        "agent_name": agent.name,
+        "agent_version": agent.version,
+        "tool_name": tool.name,
+        "tool_version": tool.version,
+        "tool_commit": tool.commit,
         "push_id": parse_push(headers.get(PUSH_HEADER)),
     }
 
 
 def channel_for(payload):
-    """The verified channel of a token payload: an agent's, an API key's or a browser's."""
     if payload.get("api_key") or payload.get("api_key_id"):
         return {
             "channel": "api-key",
@@ -93,33 +79,30 @@ def channel_for(payload):
             "actor": None,
             "api_key_id": payload.get("api_key_id"),
         }
-    if not payload.get("delegated"):
-        # the user's own sign-in, as the website uses; azp names the application
+    if payload.get("delegated"):
         return {
-            "channel": BROWSER,
-            "client_id": payload.get("azp") or payload.get("client_id"),
-            "actor": None,
+            "channel": "on-behalf-of" if payload.get("actor") else "agent-app",
+            "client_id": payload.get("agent"),
+            "actor": payload.get("actor"),
             "api_key_id": None,
         }
     return {
-        "channel": "on-behalf-of" if payload.get("actor") else "agent-app",
-        "client_id": payload.get("agent"),
-        "actor": payload.get("actor"),
+        "channel": BROWSER,
+        "client_id": payload.get("azp") or payload.get("client_id"),
+        "actor": None,
         "api_key_id": None,
     }
 
 
 def note_channel(request, payload):
-    """Mark a write request for the activity record (called from decode_token)."""
     method = str(getattr(request, "method", "") or "").upper()
     if not method or method in READ_METHODS or not payload.get("sub"):
         return
     channel = channel_for(payload)
-    setattr(request.state, STATE_KEY, {**channel, "user_id": payload.get("sub")})
+    setattr(request.state, CHANNEL_STATE_KEY, {**channel, "user_id": payload.get("sub")})
 
 
 def record_target(path, method, body):
-    """(record_type, record_id) from the path ``/api/<type>/<id>/...`` or the POST response."""
     parts = [p for p in path.split("/") if p]
     if parts and parts[0] == "api":
         parts = parts[1:]
@@ -147,9 +130,6 @@ def _insert(row):
 
 
 class AgentActivityMiddleware:
-    """After a successful write marked by decode_token, add its row. Recording never
-    changes the response: a failure is logged and dropped."""
-
     def __init__(self, app):
         self.app = app
 
@@ -168,14 +148,14 @@ class AgentActivityMiddleware:
             elif (
                 message["type"] == "http.response.body"
                 and method == "POST"
-                and len(body) < MAX_CAPTURE
+                and len(body) < MAX_POST_RESPONSE_BYTES
             ):
                 body.extend(message.get("body", b""))
             await send(message)
 
         await self.app(scope, receive, capture)
 
-        channel = (scope.get("state") or {}).get(STATE_KEY)
+        channel = (scope.get("state") or {}).get(CHANNEL_STATE_KEY)
         status = response["status"]
         if not channel or status is None or status >= 400:
             return
@@ -196,7 +176,7 @@ class AgentActivityMiddleware:
                 "record_id": record_id,
             }
             await anyio.to_thread.run_sync(_insert, row)
-        except Exception:  # noqa: BLE001 - the write already succeeded
+        except Exception:
             logger.exception(
                 "could not record agent activity for %s %s", method, scope.get("path")
             )

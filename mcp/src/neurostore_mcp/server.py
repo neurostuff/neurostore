@@ -111,11 +111,9 @@ def needs_sign_in(spec: dict[str, Any], operation: dict[str, Any]) -> bool:
 
 
 def _client_product() -> str | None:
-    """The calling MCP client as `name/version` (e.g. `claude-code/2.1.4`), from the
-    clientInfo it declared; None when it declared none."""
     try:
         params = get_context().session.client_params
-    except Exception:  # noqa: BLE001 - no tool call in progress
+    except RuntimeError:
         return None
     info = getattr(params, "client_info", None)
     if info is None or not info.name:
@@ -128,8 +126,6 @@ def _client_product() -> str | None:
 
 
 async def declare_agent(request: httpx2.Request) -> None:
-    """An httpx request hook: say which agent and tool make the call, which the APIs
-    record beside the verified on-behalf-of channel (ADR 0025)."""
     request.headers["Neurostore-Tool"] = f"neurostore-mcp/{__version__}"
     agent = _client_product()
     if agent:
