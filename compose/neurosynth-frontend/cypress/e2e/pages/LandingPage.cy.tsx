@@ -100,32 +100,34 @@ describe(PAGE_NAME, () => {
         cy.location('pathname').should('match', /^\/projects\/second-project/);
     });
 
-    it('should show a signed-in user their meta-analyses and open one', () => {
-        cy.intercept({ method: 'GET', pathname: '/api/meta-analyses' }, (req) => {
-            if (!req.query.user_id) {
-                req.reply({ body: { metadata: { total_count: 0 }, results: [] } });
-                return;
-            }
-            req.reply({
+    it("should count a signed-in user's meta-analyses on their project's card", () => {
+        cy.fixture('projects/project').then((project) => {
+            cy.intercept(
+                { method: 'GET', pathname: '/api/projects' },
+                {
+                    body: {
+                        metadata: { total_count: 1 },
+                        results: [{ ...project, meta_analyses: ['meta-analysis-1', 'meta-analysis-2'] }],
+                    },
+                }
+            ).as('recentProjectsFixture');
+        });
+        cy.intercept(
+            { method: 'GET', pathname: '/api/meta-analyses' },
+            {
                 body: {
-                    metadata: { total_count: 1 },
+                    metadata: { total_count: 2 },
                     results: [
-                        {
-                            id: 'user-meta-analysis',
-                            name: 'My working memory meta-analysis',
-                            project: 'user-project',
-                            updated_at: '2025-03-04T12:00:00+00:00',
-                        },
+                        { id: 'meta-analysis-1', name: 'First', updated_at: '2025-03-04T12:00:00+00:00' },
+                        { id: 'meta-analysis-2', name: 'Second', updated_at: '2025-03-05T12:00:00+00:00' },
                     ],
                 },
-            });
-        }).as('recentMetaAnalysesFixture');
+            }
+        ).as('projectMetaAnalysesFixture');
 
-        cy.login('mocked').visit('/');
-        cy.wait('@recentMetaAnalysesFixture').its('request.query').should('include.keys', ['user_id', 'page_size']);
-        cy.contains('Your meta-analyses');
-        cy.contains('button', 'My working memory meta-analysis').should('contain', 'Updated').click();
-        cy.location('pathname').should('eq', '/projects/user-project/meta-analyses/user-meta-analysis');
+        cy.login('mocked').visit('/').wait('@recentProjectsFixture').wait('@projectMetaAnalysesFixture');
+        cy.contains('button', 'Bulk import test').should('contain', 'Meta Analyses (2)');
+        cy.contains('Your meta-analyses').should('not.exist');
     });
 
     it('should stack the personal hub without sideways scrolling at 390px', () => {
