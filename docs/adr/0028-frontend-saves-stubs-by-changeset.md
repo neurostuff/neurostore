@@ -18,7 +18,9 @@ included, keeps reading the store.
 
 - **One queue per project.** Both routes bump `projects.updated_at`, and a changeset is refused when the
   `updated_at` it carries is stale. Two saves in flight at once would refuse each other, so every save goes
-  through the project's single-flight save queue (`src/helpers/SaveQueue.ts`), one request at a time, in the order the user made the edits.
+  through the project's single-flight save queue
+  (`compose/neurosynth-frontend/src/helpers/SaveQueue.ts`), one request at a time, in the order the user made
+  the edits.
 - **Each store action enqueues the op it made.** A stub edit enqueues `remove`, `add`, `update` or `move`; a
   drag's `move` carries the destination index in the fully loaded column. Any other change enqueues
   `settings`. The action also applies the change to the store at once, as before. The store is not diffed.
