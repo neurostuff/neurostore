@@ -6,7 +6,7 @@ import SearchPopperChip from './SearchPopperChip';
 interface ISearchTextFilterChip {
     /** capitalised field name, e.g. "Authors" */
     field: string;
-    /** undefined while the filter is not set (rendered as a dashed chip) */
+    /** undefined while the filter is not set (rendered as a dashed chip); a set filter is filled grey */
     value: string | undefined;
     onApply: (value: string) => void;
     onRemove: () => void;
@@ -66,8 +66,8 @@ const TextFilterEditor: React.FC<ISearchTextFilterChip & { close: () => void }> 
 
 const SearchTextFilterChip: React.FC<ISearchTextFilterChip> = ({ field, value, onApply, onRemove }) => (
     <SearchPopperChip
-        plain
         ghost={!value}
+        color="default"
         icon={<FilterList sx={{ fontSize: 16 }} />}
         label={value ? `${field}: ${value}` : field}
         onDelete={value ? onRemove : undefined}

@@ -6,10 +6,10 @@ interface ISearchPopperChip {
     label: string;
     /** render prop for the popper body; `close` dismisses the popper */
     children: (close: () => void) => ReactNode;
-    /** a dashed chip for a filter that is not set yet */
+    /** a dashed, outlined chip for a filter that is not set yet, instead of a filled one */
     ghost?: boolean;
-    /** plain (outlined) chip instead of the filled primary one */
-    plain?: boolean;
+    /** the fill once the chip is not a ghost: primary, or grey for `default` */
+    color?: 'primary' | 'default';
     icon?: ReactElement;
     onDelete?: () => void;
     onOpen?: () => void;
@@ -21,7 +21,7 @@ const SearchPopperChip: React.FC<ISearchPopperChip> = ({
     label,
     children,
     ghost = false,
-    plain = false,
+    color = 'primary',
     icon = <ArrowDropDown />,
     onDelete,
     onOpen,
@@ -33,8 +33,8 @@ const SearchPopperChip: React.FC<ISearchPopperChip> = ({
         <>
             <Chip
                 clickable
-                color={plain ? 'default' : 'primary'}
-                variant={plain ? 'outlined' : 'filled'}
+                color={ghost ? 'default' : color}
+                variant={ghost ? 'outlined' : 'filled'}
                 icon={icon}
                 label={label}
                 onDelete={onDelete}
