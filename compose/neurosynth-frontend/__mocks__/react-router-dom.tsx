@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { NavigateProps } from 'react-router-dom';
+import { LinkProps, NavigateProps } from 'react-router-dom';
 
 const useParams = vi.fn().mockReturnValue({
     projectId: 'test-project-id',
@@ -23,4 +23,10 @@ const Navigate = ({ to, replace, state }: NavigateProps) => {
     );
 };
 
-export { useNavigate, useLocation, useParams, Navigate };
+const Link = ({ to, children, ...props }: LinkProps) => (
+    <a href={typeof to === 'string' ? to : to.pathname} {...props}>
+        {children}
+    </a>
+);
+
+export { useNavigate, useLocation, useParams, Navigate, Link };

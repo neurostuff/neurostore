@@ -11,6 +11,8 @@ export type RecentItem = {
     updatedAt: string | null | undefined;
     href: string;
     details?: ReactNode;
+    // Under the card's button, for links of its own: a link can't sit inside a button.
+    footer?: ReactNode;
 };
 
 const UpdatedDate = ({ updatedAt }: { updatedAt: string | null | undefined }) => {
@@ -87,16 +89,21 @@ const RecentItemsRow = ({
                               <Skeleton key={index} variant="rectangular" sx={RecentItemsRowStyles.skeletonCard} />
                           ))
                         : items.map((item) => (
-                              <Box
-                                  key={item.id}
-                                  component="button"
-                                  type="button"
-                                  onClick={() => navigate(item.href)}
-                                  sx={RecentItemsRowStyles.card}
-                              >
-                                  <Typography sx={RecentItemsRowStyles.cardName}>{item.name}</Typography>
-                                  <UpdatedDate updatedAt={item.updatedAt} />
-                                  {item.details}
+                              <Box key={item.id} sx={RecentItemsRowStyles.card}>
+                                  <Box
+                                      component="button"
+                                      type="button"
+                                      onClick={() => navigate(item.href)}
+                                      sx={[
+                                          RecentItemsRowStyles.cardButton,
+                                          !!item.footer && RecentItemsRowStyles.cardButtonAboveFooter,
+                                      ]}
+                                  >
+                                      <Typography sx={RecentItemsRowStyles.cardName}>{item.name}</Typography>
+                                      <UpdatedDate updatedAt={item.updatedAt} />
+                                      {item.details}
+                                  </Box>
+                                  {item.footer && <Box sx={RecentItemsRowStyles.cardFooter}>{item.footer}</Box>}
                               </Box>
                           ))}
                 </Box>

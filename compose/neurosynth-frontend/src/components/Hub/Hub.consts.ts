@@ -9,7 +9,7 @@ export const EXPLORE_SEARCH_ENABLED = false;
 
 const EXPLORE_DESTINATION: HubDestination = {
     id: 'explore',
-    label: 'Explore meta-analyses',
+    label: 'Meta-analyses',
     description: 'Search by concept or term',
     Icon: SearchIcon,
     tint: '#8ed6ff',
@@ -19,12 +19,11 @@ const EXPLORE_DESTINATION: HubDestination = {
 const COMPOSE_MANUAL_DESTINATION: HubDestination = {
     id: 'compose-manual',
     label: 'Compose it yourself',
-    description: 'Custom, rigorous, PRISMA-compliant',
+    description: 'Start a new project: custom, rigorous, PRISMA-compliant',
     Icon: BuildCircleIcon,
     tint: '#ffc27a',
     status: 'live',
-    href: '/projects',
-    requiresLogin: true,
+    action: { kind: 'new-project' },
 };
 
 const COMPOSE_WITH_AGENT_DESTINATION: HubDestination = {
@@ -38,7 +37,7 @@ const COMPOSE_WITH_AGENT_DESTINATION: HubDestination = {
 
 export const HUB_SECTIONS: HubSection[] = [
     // Broader than its one destination: decoding and location search will join it.
-    { id: 'explore', title: 'Explore the literature', tint: '#8ed6ff', destinations: [EXPLORE_DESTINATION] },
+    { id: 'explore', title: 'Explore', tint: '#8ed6ff', destinations: [EXPLORE_DESTINATION] },
     {
         id: 'create',
         title: 'Create a meta-analysis',

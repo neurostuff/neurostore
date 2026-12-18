@@ -1,6 +1,7 @@
 import { useAuth0 } from '@auth0/auth0-react';
 import { Box, Typography } from '@mui/material';
 import ComingSoonChip from 'components/ComingSoonChip/ComingSoonChip';
+import useCreateProjectFlow from 'components/Buttons/useCreateProjectFlow';
 import useAuthenticate from 'hooks/useAuthenticate';
 import { HUB_SECTIONS } from 'components/Hub/Hub.consts';
 import { HubDestination } from 'components/Hub/Hub.types';
@@ -32,27 +33,26 @@ const TONE_STYLES = {
 
 const accentTint = (tone: HubSectionsTone, tint: string) => TONE_STYLES[tone].accentTints[tint] || tint;
 
-const DestinationTile = ({ destination, tone }: { destination: HubDestination; tone: HubSectionsTone }) => {
-    const { isAuthenticated } = useAuth0();
-    const { handleLogin } = useAuthenticate();
-    const navigate = useNavigate();
+type TileProps = { destination: HubDestination; tone: HubSectionsTone };
+
+const TileButton = ({
+    destination,
+    tone,
+    onClick,
+    busyText,
+}: TileProps & { onClick: () => void; busyText?: string }) => {
     const { tint, Icon } = destination;
     const isLive = destination.status === 'live';
     const toneStyles = TONE_STYLES[tone];
     const alpha = toneStyles.tileAlpha;
 
-    const handleClick = () => {
-        if (destination.status !== 'live') return;
-        if (destination.requiresLogin && !isAuthenticated) handleLogin();
-        else navigate(destination.href);
-    };
-
     return (
         <Box
             component="button"
             type="button"
-            disabled={!isLive}
-            onClick={handleClick}
+            disabled={!isLive || !!busyText}
+            aria-busy={!!busyText}
+            onClick={onClick}
             sx={[
                 HubSectionsStyles.tile,
                 { backgroundColor: `${tint}${alpha.rest}`, borderColor: `${tint}${alpha.border}` },
@@ -75,12 +75,51 @@ const DestinationTile = ({ destination, tone }: { destination: HubDestination; t
                     {!isLive && <ComingSoonChip tone={tone} />}
                 </Box>
                 <Typography sx={[HubSectionsStyles.tileDescription, toneStyles.description]}>
-                    {destination.description}
+                    {busyText || destination.description}
                 </Typography>
             </Box>
         </Box>
     );
 };
+
+const NewProjectTile = ({ destination, tone }: TileProps) => {
+    const { isAuthenticated } = useAuth0();
+    const { handleLogin } = useAuthenticate();
+    const { startCreateProject, isCreating, dialogs } = useCreateProjectFlow();
+
+    return (
+        <>
+            {dialogs}
+            <TileButton
+                destination={destination}
+                tone={tone}
+                onClick={() => (isAuthenticated ? startCreateProject() : handleLogin())}
+                busyText={isCreating ? 'Creating your project…' : undefined}
+            />
+        </>
+    );
+};
+
+const LinkTile = ({ destination, tone }: TileProps) => {
+    const { isAuthenticated } = useAuth0();
+    const { handleLogin } = useAuthenticate();
+    const navigate = useNavigate();
+
+    const handleClick = () => {
+        if (destination.status !== 'live' || destination.action.kind !== 'link') return;
+        if (destination.action.requiresLogin && !isAuthenticated) handleLogin();
+        else navigate(destination.action.href);
+    };
+
+    return <TileButton destination={destination} tone={tone} onClick={handleClick} />;
+};
+
+const DestinationTile = ({ destination, tone }: TileProps) =>
+    destination.status === 'live' && destination.action.kind === 'new-project' ? (
+        <NewProjectTile destination={destination} tone={tone} />
+    ) : (
+        <LinkTile destination={destination} tone={tone} />
+    );
 
 const HubSections = ({ tone }: { tone: HubSectionsTone }) => (
     <Box sx={HubSectionsStyles.sections}>

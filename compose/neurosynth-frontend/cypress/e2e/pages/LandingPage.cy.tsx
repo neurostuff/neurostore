@@ -32,7 +32,7 @@ describe(PAGE_NAME, () => {
     it('should show composing as the only live destination', () => {
         cy.visit('/');
         cy.contains('button', 'Compose it yourself').should('be.enabled');
-        cy.contains('button', 'Explore meta-analyses').should('be.disabled').and('contain', 'Coming soon');
+        cy.contains('button', 'Meta-analyses').should('be.disabled').and('contain', 'Coming soon');
         cy.contains('button', 'Data stories').should('not.exist');
         cy.contains('button', 'Build one with Synthesizer').should('be.disabled').and('contain', 'Coming soon');
     });
@@ -49,7 +49,7 @@ describe(PAGE_NAME, () => {
         cy.location('pathname').should('eq', '/');
     });
 
-    it('should show a signed-in user with no projects the personal hub and take them to their projects from compose', () => {
+    it('should show a signed-in user with no projects the personal hub and start a new project from compose', () => {
         cy.login('mocked').visit('/').wait('@projectsFixture');
         cy.contains('Welcome to neurosynth').should('not.exist');
         cy.contains('Neurosynth is supported by the following organizations:').should('not.exist');
@@ -60,9 +60,15 @@ describe(PAGE_NAME, () => {
         });
         cy.contains('Your meta-analyses').should('not.exist');
         cy.contains('coordinates').should('not.exist');
-        cy.contains('button', 'Explore meta-analyses').should('be.disabled').and('contain', 'Coming soon');
-        cy.contains('button', 'Compose it yourself').click();
-        cy.location('pathname').should('eq', '/projects');
+        cy.contains('button', 'Meta-analyses').should('be.disabled').and('contain', 'Coming soon');
+        cy.contains('button', 'Compose it yourself').should('contain', 'Start a new project').click();
+        cy.get('[role="dialog"]').within(() => {
+            cy.contains('Create Project');
+            cy.contains('button', /create new project/i).should('be.visible');
+            cy.contains('button', /cancel/i).click();
+        });
+        cy.get('[role="dialog"]').should('not.exist');
+        cy.location('pathname').should('eq', '/');
     });
 
     it('should show a signed-in user their recent projects and open one', () => {
@@ -98,6 +104,39 @@ describe(PAGE_NAME, () => {
         cy.visit('/').wait('@recentProjectsFixture');
         cy.contains('button', 'Second project').click();
         cy.location('pathname').should('match', /^\/projects\/second-project/);
+    });
+
+    it("should list a signed-in user's meta-analyses on their project's card and open one", () => {
+        cy.fixture('projects/project').then((project) => {
+            cy.intercept(
+                { method: 'GET', pathname: '/api/projects' },
+                {
+                    body: {
+                        metadata: { total_count: 1 },
+                        results: [{ ...project, meta_analyses: ['meta-analysis-1', 'meta-analysis-2'] }],
+                    },
+                }
+            ).as('recentProjectsFixture');
+        });
+        cy.intercept(
+            { method: 'GET', pathname: '/api/meta-analyses' },
+            {
+                body: {
+                    metadata: { total_count: 2 },
+                    results: [
+                        { id: 'meta-analysis-1', name: 'First', updated_at: '2025-03-04T12:00:00+00:00' },
+                        { id: 'meta-analysis-2', name: 'Second', updated_at: '2025-03-05T12:00:00+00:00' },
+                    ],
+                },
+            }
+        ).as('projectMetaAnalysesFixture');
+
+        cy.login('mocked').visit('/').wait('@recentProjectsFixture').wait('@projectMetaAnalysesFixture');
+        cy.contains('button', 'Bulk import test').should('contain', 'Meta Analyses (2)');
+        cy.contains('Your meta-analyses').should('not.exist');
+        cy.get('ul[aria-label="Meta-analyses in Bulk import test"] a').should('have.length', 2);
+        cy.contains('a', 'First').click();
+        cy.location('pathname').should('match', /^\/projects\/[^/]+\/meta-analyses\/meta-analysis-1$/);
     });
 
     it('should stack the personal hub without sideways scrolling at 390px', () => {

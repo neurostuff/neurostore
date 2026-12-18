@@ -222,6 +222,10 @@ class ListView(BaseView):
         attr = getattr(self._model, sort_col)
         if sort_col not in ("created_at", "updated_at"):
             attr = func.lower(attr)
+        elif sort_col == "updated_at" and hasattr(self._model, "created_at"):
+            # A record never edited has no updated_at. Sort it by when it was
+            # made: Postgres would put it ahead of everything in a descending sort.
+            attr = func.coalesce(attr, self._model.created_at)
         return query.order_by(
             getattr(attr, direction)(), getattr(self._model.id, direction)()
         )

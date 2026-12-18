@@ -83,6 +83,29 @@ describe('useProjectActiveStep', () => {
         ).toBe(3);
     });
 
+    it('marks curation skipped, not done, for a project that starts from a studyset', () => {
+        returnMetaAnalyses([{ id: 'ma1', results: ['result-1'] }]);
+
+        const { result } = renderHook(() =>
+            useProjectActiveStep(project({ studysetId: 'ss1', canEditMetaAnalyses: true, metaAnalysisIds: ['ma1'] }))
+        );
+
+        expect(result.current.activeStep).toBe(3);
+        expect(result.current.curationSkipped).toBe(true);
+    });
+
+    it('is 1 for a project that starts from a studyset and has not reached meta-analyses', () => {
+        expect(activeStepOf(project({ studysetId: 'ss1' }))).toBe(1);
+    });
+
+    it('does not mark curation skipped once curation has columns, or before there is a studyset', () => {
+        const curationSkippedOf = (p: INeurosynthProjectReturn) =>
+            renderHook(() => useProjectActiveStep(p)).result.current.curationSkipped;
+
+        expect(curationSkippedOf(project({ curationColumns: COLUMNS, studysetId: 'ss1' }))).toBe(false);
+        expect(curationSkippedOf(project({}))).toBe(false);
+    });
+
     it("asks for the project's meta-analyses", () => {
         activeStepOf(project({ metaAnalysisIds: ['ma1', 'ma2'] }));
 
