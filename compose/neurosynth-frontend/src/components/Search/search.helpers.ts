@@ -1,4 +1,4 @@
-import { isModality } from 'components/Search/modalities';
+import { isModality, normalizeModalities } from 'components/Search/modalities';
 import { SearchCriteria } from 'pages/Study/Study.types';
 
 export const getSearchCriteriaFromURL = (locationURL?: string): SearchCriteria => {
@@ -16,7 +16,7 @@ export const getSearchCriteriaFromURL = (locationURL?: string): SearchCriteria =
                 searchCriteriaObj[key] = parsedValue;
             } else if (key === 'modality') {
                 // repeated param. Values the backend would refuse are dropped here
-                searchCriteriaObj[key] = search.getAll(key).filter(isModality);
+                searchCriteriaObj[key] = normalizeModalities(search.getAll(key).filter(isModality));
             } else if (key in newSearchCriteria) {
                 searchCriteriaObj[key] = value;
             }

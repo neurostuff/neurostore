@@ -196,6 +196,13 @@ describe('search.helpers', () => {
             expect(getSearchCriteriaFromURL('?modality=fMRI&modality=EEG').modality).toEqual(['fMRI', 'EEG']);
         });
 
+        it('collapses MRI and its children into MRI', () => {
+            expect(getSearchCriteriaFromURL('?modality=MRI&modality=fMRI&modality=EEG').modality).toEqual([
+                'MRI',
+                'EEG',
+            ]);
+        });
+
         it('drops values that are not a known modality', () => {
             expect(getSearchCriteriaFromURL('?modality=fMRI&modality=banana').modality).toEqual(['fMRI']);
         });

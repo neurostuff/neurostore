@@ -1,6 +1,13 @@
 import { Box, Checkbox, FormControlLabel, Typography } from '@mui/material';
 import { useState } from 'react';
-import { getModalityLabel, isMRIChild, MODALITIES } from './modalities';
+import {
+    getModalityLabel,
+    isModalityTicked,
+    isMRIChild,
+    isMRIPartlyTicked,
+    MODALITIES,
+    toggleModality,
+} from './modalities';
 import SearchPopperChip from './SearchPopperChip';
 
 interface ISearchModalityChip {
@@ -12,7 +19,7 @@ const MAX_NAMED = 2;
 
 const getChipValueLabel = (modalities: string[]) => {
     if (modalities.length === 0) return 'Any';
-    const named = modalities.slice(0, MAX_NAMED).join(', ');
+    const named = modalities.slice(0, MAX_NAMED).map(getModalityLabel).join(', ');
     return modalities.length > MAX_NAMED ? `${named} +${modalities.length - MAX_NAMED}` : named;
 };
 
@@ -25,8 +32,7 @@ const isSameSelection = (a: string[], b: string[]) => a.length === b.length && a
 const SearchModalityChip: React.FC<ISearchModalityChip> = ({ value, onApply }) => {
     const [draft, setDraft] = useState<string[]>(value);
 
-    const handleToggle = (modality: string) =>
-        setDraft((prev) => (prev.includes(modality) ? prev.filter((item) => item !== modality) : [...prev, modality]));
+    const handleToggle = (modality: string) => setDraft((prev) => toggleModality(prev, modality));
 
     return (
         <SearchPopperChip
@@ -57,7 +63,8 @@ const SearchModalityChip: React.FC<ISearchModalityChip> = ({ value, onApply }) =
                             control={
                                 <Checkbox
                                     size="small"
-                                    checked={draft.includes(modality)}
+                                    checked={isModalityTicked(draft, modality)}
+                                    indeterminate={modality === 'MRI' && isMRIPartlyTicked(draft)}
                                     onChange={() => handleToggle(modality)}
                                 />
                             }

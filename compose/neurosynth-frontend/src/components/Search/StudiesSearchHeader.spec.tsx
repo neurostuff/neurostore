@@ -118,6 +118,65 @@ describe('StudiesSearchHeader', () => {
             expect(screen.getByRole('checkbox', { name: 'MRI (all)' })).toBeInTheDocument();
         });
 
+        describe('MRI (all) and its children', () => {
+            const CHILDREN = ['fMRI', 'sMRI', 'dMRI', 'MRS'];
+            const openPopper = (label = 'Modality: Any') => userEvent.click(screen.getByRole('button', { name: label }));
+            const box = (name: string) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
+
+            it('ticks and unticks every child with the parent', async () => {
+                renderHeader();
+                await openPopper();
+                await userEvent.click(box('MRI (all)'));
+                CHILDREN.forEach((child) => expect(box(child)).toBeChecked());
+
+                await userEvent.click(box('MRI (all)'));
+                CHILDREN.forEach((child) => expect(box(child)).not.toBeChecked());
+            });
+
+            it('sends only MRI when the parent is ticked', async () => {
+                const onSearch = renderHeader();
+                await openPopper();
+                await userEvent.click(box('MRI (all)'));
+                await userEvent.keyboard('{Escape}');
+                expect(onSearch).toHaveBeenCalledWith(expect.objectContaining({ modality: ['MRI'] }));
+            });
+
+            it('unticks the parent, and sends the other children, when one child is unticked', async () => {
+                const onSearch = renderHeader('/base-studies?modality=MRI');
+                await openPopper('Modality: MRI (all)');
+                await userEvent.click(box('sMRI'));
+                expect(box('MRI (all)')).not.toBeChecked();
+                expect(box('MRI (all)').dataset.indeterminate).toBe('true');
+                expect(box('fMRI')).toBeChecked();
+
+                await userEvent.keyboard('{Escape}');
+                expect(onSearch).toHaveBeenCalledWith(expect.objectContaining({ modality: ['fMRI', 'dMRI', 'MRS'] }));
+            });
+
+            it('shows the parent as partly ticked when some children are ticked', async () => {
+                renderHeader('/base-studies?modality=fMRI');
+                await openPopper('Modality: fMRI');
+                expect(box('MRI (all)')).not.toBeChecked();
+                expect(box('MRI (all)').dataset.indeterminate).toBe('true');
+            });
+
+            it('ticks the parent, and sends only MRI, when all four children are ticked', async () => {
+                const onSearch = renderHeader();
+                await openPopper();
+                for (const child of CHILDREN) await userEvent.click(box(child));
+                expect(box('MRI (all)')).toBeChecked();
+                expect(box('MRI (all)').dataset.indeterminate).toBe('false');
+
+                await userEvent.keyboard('{Escape}');
+                expect(onSearch).toHaveBeenCalledWith(expect.objectContaining({ modality: ['MRI'] }));
+            });
+
+            it('labels MRI as "MRI (all)" on the chip', () => {
+                renderHeader('/base-studies?modality=MRI&modality=EEG');
+                expect(screen.getByRole('button', { name: 'Modality: MRI (all), EEG' })).toBeInTheDocument();
+            });
+        });
+
         it('does not search when the popper closes without a change', async () => {
             const onSearch = renderHeader('/base-studies?modality=fMRI');
             await userEvent.click(screen.getByRole('button', { name: 'Modality: fMRI' }));
