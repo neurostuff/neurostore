@@ -8,6 +8,7 @@ import MetaAnalysisPageStyles from 'pages/MetaAnalysis/MetaAnalysisPage.styles';
 import { useProjectIsPublic, useProjectName, useInitProjectStoreIfRequired } from 'stores/projects/ProjectStore';
 import { Link, useParams } from 'react-router-dom';
 import ProjectOriginChip from 'components/ProjectOriginChip';
+import { useAgentActivitySummary } from 'hooks/agentActivity/useAgentActivity';
 import { IProjectOrigin } from 'hooks/projects/Project.types';
 import MetaAnalysisDetails from './components/MetaAnalysisDetails';
 import { tagNamesFromMetaAnalysis } from './components/MetaAnalysisSettingsForm';
@@ -31,6 +32,7 @@ const MetaAnalysisPage = () => {
         isError: getMetaAnalysisIsError,
         isLoading: getMetaAnalysisIsLoading,
     } = useGetMetaAnalysisById(metaAnalysisId);
+    const { data: agentSummary } = useAgentActivitySummary('meta-analyses', metaAnalysisId);
     useInitProjectStoreIfRequired(projectId || metaAnalysis?.project || undefined);
 
     const projectName = useProjectName();
@@ -123,8 +125,7 @@ const MetaAnalysisPage = () => {
                             />
                         )}
                         <ProjectOriginChip
-                            recordType="meta-analyses"
-                            recordId={metaAnalysisId}
+                            summary={agentSummary ?? null}
                             origin={
                                 (metaAnalysis?.provenance as { origin?: IProjectOrigin } | null | undefined)?.origin
                             }

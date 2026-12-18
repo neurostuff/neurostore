@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { useGetAnalysesByStudyId, useGetStudyNonNestedById, useUserCanEdit } from 'hooks';
+import { useGetAnalysesByStudyId, useGetStudyNonNestedById, useUserIsOwner } from 'hooks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Mock, vi } from 'vitest';
@@ -66,7 +66,7 @@ describe('useEnsureWritableStudy', () => {
             data: analyses,
             isLoading: false,
         });
-        (useUserCanEdit as Mock).mockReturnValue(true);
+        (useUserIsOwner as Mock).mockReturnValue(true);
         (useCloneStudy as Mock).mockReturnValue({
             cloneStudy: mockCloneStudy,
             isLoading: false,
@@ -107,7 +107,7 @@ describe('useEnsureWritableStudy', () => {
     });
 
     it('clones and returns remapped ids without navigating when the user does not own the study', async () => {
-        (useUserCanEdit as Mock).mockReturnValue(false);
+        (useUserIsOwner as Mock).mockReturnValue(false);
         mockCloneStudy.mockResolvedValue(clonedStudy);
 
         const studyRequest = { name: 'Updated title' };
@@ -132,7 +132,7 @@ describe('useEnsureWritableStudy', () => {
     });
 
     it('returns undefined when cloneStudy does not produce a study id', async () => {
-        (useUserCanEdit as Mock).mockReturnValue(false);
+        (useUserIsOwner as Mock).mockReturnValue(false);
         mockCloneStudy.mockResolvedValue({ id: undefined, analyses: [] });
 
         const { result } = renderHook(() => useEnsureWritableStudy());

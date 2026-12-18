@@ -1,14 +1,10 @@
-import { useAuth0 } from '@auth0/auth0-react';
 import { useEditLock } from 'components/ManagedEditLock/ManagedEditLock.context';
-import { useMemo } from 'react';
+import useUserIsOwner from './useUserIsOwner';
 
-const useUserCanEdit = (user: string | undefined) => {
-    const { user: currentAuthenticatedUser, isAuthenticated } = useAuth0();
+const useUserCanEdit = (owner: string | undefined) => {
+    const isOwner = useUserIsOwner(owner);
     const { locked } = useEditLock();
-    return useMemo(() => {
-        if (!isAuthenticated || locked) return false;
-        return (currentAuthenticatedUser?.sub || undefined) === (user || null);
-    }, [currentAuthenticatedUser?.sub, isAuthenticated, user, locked]);
+    return isOwner && !locked;
 };
 
 export default useUserCanEdit;

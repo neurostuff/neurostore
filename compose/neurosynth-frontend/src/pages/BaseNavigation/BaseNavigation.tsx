@@ -106,7 +106,7 @@ const BaseNavigation = () => {
                         element={
                             <ProtectedProjectRoute errorMessage="You do not have access to this page">
                                 <Box sx={BaseNavigationStyles.curationPageContainer}>
-                                    <ManagedEditLockProvider part="curation">
+                                    <ManagedEditLockProvider part="curation" area="curation">
                                         <CurationBoardGroupsProvider>
                                             <CurationPage />
                                         </CurationBoardGroupsProvider>
@@ -123,7 +123,7 @@ const BaseNavigation = () => {
                                 errorMessage="You do not own this project, so you cannot search for studies in it."
                             >
                                 <Box sx={BaseNavigationStyles.pagesContainer}>
-                                    <ManagedEditLockProvider part="curation" area="curation" inertWhenLocked>
+                                    <ManagedEditLockProvider part="curation" area="curation" showNotice inertWhenLocked>
                                         <CurationSearchPage />
                                     </ManagedEditLockProvider>
                                 </Box>
@@ -136,7 +136,7 @@ const BaseNavigation = () => {
                             <ProtectedProjectRoute errorMessage="You do not have access to this page">
                                 <AnnotationGuard>
                                     <Box sx={BaseNavigationStyles.pagesContainer}>
-                                        <ManagedEditLockProvider part="studyset" area="extraction">
+                                        <ManagedEditLockProvider part="studyset" area="extraction" showNotice>
                                             <ExtractionPage />
                                         </ManagedEditLockProvider>
                                     </Box>
@@ -152,7 +152,7 @@ const BaseNavigation = () => {
                                 errorMessage="You do not have access to this page"
                             >
                                 <AnnotationGuard>
-                                    <ManagedEditLockProvider part="studyset" area="study" inertWhenLocked>
+                                    <ManagedEditLockProvider part="studyset" area="study" showNotice inertWhenLocked>
                                         <EditStudyPage />
                                     </ManagedEditLockProvider>
                                 </AnnotationGuard>
@@ -174,7 +174,7 @@ const BaseNavigation = () => {
                         element={
                             <ProtectedProjectRoute errorMessage="You do not have access to this page">
                                 <Box sx={BaseNavigationStyles.pagesContainer}>
-                                    <ManagedEditLockProvider part="annotation" area="annotation">
+                                    <ManagedEditLockProvider part="annotation" area="annotation" showNotice>
                                         <AnnotationsPage />
                                     </ManagedEditLockProvider>
                                 </Box>

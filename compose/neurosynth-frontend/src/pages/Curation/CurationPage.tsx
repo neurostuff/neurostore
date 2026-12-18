@@ -170,7 +170,7 @@ const CurationPage = () => {
                         />
                     </Box>
                 </Box>
-                <ManagedEditNotice area="curation" sx={{ marginBottom: '0.5rem' }} />
+                <ManagedEditNotice sx={{ marginBottom: '0.5rem' }} />
                 <Box sx={{ height: '100%', overflow: 'hidden' }}>
                     {useNewUI ? <CurationBoardAI /> : <CurationBoardBasic />}
                 </Box>

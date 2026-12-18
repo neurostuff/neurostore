@@ -35,6 +35,7 @@ import useGetExtractionSummary from './useGetExtractionSummary';
 import useGetCurationSummary from './useGetCurationSummary';
 import useGetFullText from './external/useGetFullText';
 import useUserCanEdit from './useUserCanEdit';
+import useUserIsOwner from './useUserIsOwner';
 import useKeyboardShortcuts from './useKeyboardShortcuts';
 import useGetBaseStudyFlatById from './studies/useGetBaseStudyFlatById';
 import useGetBaseStudyInfoById from './studies/useGetBaseStudyInfoById';
@@ -61,6 +62,7 @@ export {
     useMeasure,
     useGetFullText,
     useUserCanEdit,
+    useUserIsOwner,
     useKeyboardShortcuts,
     useGetBaseStudyFlatById,
     useGetBaseStudyInfoById,

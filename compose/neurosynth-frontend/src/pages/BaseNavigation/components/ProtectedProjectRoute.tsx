@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useAuth0 } from '@auth0/auth0-react';
 import DecisionEditRecorder from 'components/DecisionEditRecorder/DecisionEditRecorder';
 import NeurosynthLoader from 'components/NeurosynthLoader/NeurosynthLoader';
-import { useGetProjectById, useUserCanEdit } from 'hooks';
+import { useGetProjectById, useUserIsOwner } from 'hooks';
 import { Navigate, useLocation, useParams } from 'react-router-dom';
 import { useGetProjectIsLoading, useInitProjectStoreIfRequired } from 'stores/projects/ProjectStore';
 
@@ -20,15 +20,15 @@ const ProtectedProjectRoute = ({
     const storeIsLoading = useGetProjectIsLoading();
     const { isLoading: getAuthIsLoading } = useAuth0();
     const { pathname } = useLocation();
-    const userCanEdit = useUserCanEdit(data?.user ?? undefined);
+    const isOwner = useUserIsOwner(data?.user ?? undefined);
 
     useInitProjectStoreIfRequired();
 
     let isOk = true;
     if (onlyOwnerCanAccess) {
-        isOk = userCanEdit;
+        isOk = isOwner;
     } else {
-        isOk = userCanEdit || !!data?.public;
+        isOk = isOwner || !!data?.public;
     }
 
     const isLoading = getProjectIsLoading || getAuthIsLoading || storeIsLoading;
@@ -52,7 +52,7 @@ const ProtectedProjectRoute = ({
         );
     }
 
-    return <DecisionEditRecorder enabled={userCanEdit}>{children}</DecisionEditRecorder>;
+    return <DecisionEditRecorder enabled={isOwner}>{children}</DecisionEditRecorder>;
 };
 
 export default ProtectedProjectRoute;

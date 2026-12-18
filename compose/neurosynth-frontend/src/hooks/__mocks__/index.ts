@@ -193,6 +193,8 @@ const useIsMounted = () => {
 
 const useUserCanEdit = vi.fn().mockReturnValue(true);
 
+const useUserIsOwner = vi.fn().mockReturnValue(true);
+
 const useGetMetaAnalysisResultById = vi.fn().mockReturnValue({
     isLoading: false,
     isError: false,
@@ -249,6 +251,7 @@ export {
     useUpdateStudy,
     useUpdateStudyset,
     useUserCanEdit,
+    useUserIsOwner,
     useGetProjectById,
     useGetMetaAnalysisById,
     useGetMetaAnalysisResultById,

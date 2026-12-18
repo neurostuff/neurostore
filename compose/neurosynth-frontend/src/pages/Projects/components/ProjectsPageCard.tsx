@@ -28,7 +28,7 @@ const isToday = (date: Date) => {
 const ProjectsPageCard = ({
     agentSummary,
     ...props
-}: INeurosynthProjectReturn & { agentSummary?: IAgentActivitySummary | null }) => {
+}: INeurosynthProjectReturn & { agentSummary: IAgentActivitySummary | null }) => {
     const {
         name,
         description,
@@ -152,7 +152,6 @@ const ProjectsPageCard = ({
                         />
                     )}
                     <ProjectOriginChip
-                        recordId={id}
                         origin={provenance?.origin}
                         summary={agentSummary}
                         sx={{ mr: '6px', pl: '2px' }}

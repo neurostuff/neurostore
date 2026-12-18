@@ -36,7 +36,7 @@ describe('ManagedEditLock', () => {
     it('leaves a project made in Compose editable, with no notice', () => {
         (useProjectOrigin as Mock).mockReturnValue(undefined);
         renderInProject(
-            <ManagedEditLockProvider part="curation" area="curation">
+            <ManagedEditLockProvider part="curation" area="curation" showNotice>
                 <EditButton />
             </ManagedEditLockProvider>
         );
@@ -51,7 +51,7 @@ describe('ManagedEditLock', () => {
             parts: ['curation', 'studyset', 'annotation'],
         });
         const { unmount } = renderInProject(
-            <ManagedEditLockProvider part="curation" area="curation">
+            <ManagedEditLockProvider part="curation" area="curation" showNotice>
                 <EditButton />
             </ManagedEditLockProvider>
         );
@@ -65,7 +65,7 @@ describe('ManagedEditLock', () => {
 
         unmount();
         renderInProject(
-            <ManagedEditLockProvider part="studyset" area="extraction">
+            <ManagedEditLockProvider part="studyset" area="extraction" showNotice>
                 <EditButton />
             </ManagedEditLockProvider>
         );
@@ -78,7 +78,7 @@ describe('ManagedEditLock', () => {
     it('leaves a part the tool does not manage editable', () => {
         (useProjectManaged as Mock).mockReturnValue({ by: 'some-tool', parts: ['curation'] });
         renderInProject(
-            <ManagedEditLockProvider part="annotation" area="annotation">
+            <ManagedEditLockProvider part="annotation" area="annotation" showNotice>
                 <EditButton />
             </ManagedEditLockProvider>
         );
@@ -89,7 +89,7 @@ describe('ManagedEditLock', () => {
     it('names an unknown tool as it declared itself', () => {
         (useProjectManaged as Mock).mockReturnValue({ by: 'my-pipeline', parts: ['curation'] });
         renderInProject(
-            <ManagedEditLockProvider part="curation" area="curation">
+            <ManagedEditLockProvider part="curation" area="curation" showNotice>
                 <EditButton />
             </ManagedEditLockProvider>
         );
@@ -100,7 +100,7 @@ describe('ManagedEditLock', () => {
     it('locks a Synthesizer project pushed before provenance.managed existed', () => {
         (useProjectOrigin as Mock).mockReturnValue({ source: 'synthesizer' });
         renderInProject(
-            <ManagedEditLockProvider part="annotation">
+            <ManagedEditLockProvider part="annotation" area="annotation" showNotice>
                 <EditButton />
             </ManagedEditLockProvider>
         );
@@ -111,7 +111,7 @@ describe('ManagedEditLock', () => {
     it('blocks an editing-only page whole while locked', () => {
         (useProjectOrigin as Mock).mockReturnValue({ source: 'synthesizer' });
         renderInProject(
-            <ManagedEditLockProvider part="studyset" area="study" inertWhenLocked>
+            <ManagedEditLockProvider part="studyset" area="study" showNotice inertWhenLocked>
                 <input aria-label="field" />
             </ManagedEditLockProvider>
         );
@@ -130,7 +130,7 @@ describe('ManagedEditLock', () => {
 
         it('leaves its parts editable and says the edits are kept and learned from', () => {
             renderInProject(
-                <ManagedEditLockProvider part="curation" area="curation">
+                <ManagedEditLockProvider part="curation" area="curation" showNotice>
                     <EditButton />
                 </ManagedEditLockProvider>
             );
@@ -144,7 +144,7 @@ describe('ManagedEditLock', () => {
 
         it('does not promise to learn from studyset edits', () => {
             renderInProject(
-                <ManagedEditLockProvider part="studyset" area="study" inertWhenLocked>
+                <ManagedEditLockProvider part="studyset" area="study" showNotice inertWhenLocked>
                     <EditButton />
                 </ManagedEditLockProvider>
             );
@@ -159,7 +159,7 @@ describe('ManagedEditLock', () => {
         it('still leaves alone a part it does not manage', () => {
             (useProjectManaged as Mock).mockReturnValue({ by: 'synthesizer', parts: ['curation'], keeps: 'edits' });
             renderInProject(
-                <ManagedEditLockProvider part="annotation" area="annotation">
+                <ManagedEditLockProvider part="annotation" area="annotation" showNotice>
                     <EditButton />
                 </ManagedEditLockProvider>
             );

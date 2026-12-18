@@ -48,7 +48,6 @@ const RecentProjects = () => {
                 details: (
                     <>
                         <ProjectOriginChip
-                            recordId={project.id}
                             origin={project.provenance?.origin}
                             summary={agentSummariesLoaded ? (agentSummaries.get(project.id || '') ?? null) : null}
                         />

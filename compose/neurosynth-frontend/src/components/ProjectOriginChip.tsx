@@ -1,11 +1,7 @@
 import { Chip, ChipProps, Tooltip } from '@mui/material';
 import { agentLabel, GENERIC_AGENT, toolOf } from 'components/AgentOrigin/agentRegistry';
 import AgentActivityDialog from 'components/AgentOrigin/AgentActivityDialog';
-import {
-    IAgentActivityEntry,
-    IAgentActivitySummary,
-    useAgentActivitySummary,
-} from 'hooks/agentActivity/useAgentActivity';
+import { IAgentActivityEntry, IAgentActivitySummary } from 'hooks/agentActivity/useAgentActivity';
 import { IProjectOrigin } from 'hooks/projects/Project.types';
 import { useState } from 'react';
 
@@ -26,7 +22,9 @@ const versioned = (declared?: { name: string; version?: string | null } | null) 
     return declared?.version ? `${tool.label} ${declared.version}` : tool.label;
 };
 
-interface IOriginView {
+const TINT_ALPHA = { fill: '1f', border: '70' } as const;
+
+interface IPushOrigin {
     agent?: string;
     tool?: string;
     toolKey?: string;
@@ -38,75 +36,70 @@ interface IOriginView {
     reported: boolean;
 }
 
-const view = (
-    summary: { first: IAgentActivityEntry; last: IAgentActivityEntry; pushes: number } | null | undefined,
-    origin: IProjectOrigin | undefined
-): IOriginView | undefined => {
-    if (summary) {
-        const first = summary.first;
-        return {
-            agent: agentLabel(first.agent?.name),
-            tool: versioned(first.tool),
-            toolKey: first.tool?.name,
-            channel: first.channel,
-            first: day(first.at),
-            last: summary.last.at !== first.at ? day(summary.last.at) : undefined,
-            pushes: summary.pushes,
-            judges: origin?.judges?.model || undefined,
-            reported: true,
-        };
-    }
-    if (origin && toolOf(origin.source)) {
-        return {
-            agent: agentLabel(origin.agent),
-            tool: toolOf(origin.source)?.label,
-            toolKey: origin.source,
-            first: day(origin.pushed_at),
-            judges: origin.judges?.model || undefined,
-            reported: false,
-        };
-    }
-    return undefined;
+const fromActivity = (summary: IAgentActivitySummary, origin: IProjectOrigin | undefined): IPushOrigin => {
+    const first = summary.first;
+    return {
+        agent: agentLabel(first.agent?.name),
+        tool: versioned(first.tool),
+        toolKey: first.tool?.name,
+        channel: first.channel,
+        first: day(first.at),
+        last: summary.last.at !== first.at ? day(summary.last.at) : undefined,
+        pushes: summary.pushes,
+        judges: origin?.judges?.model || undefined,
+        reported: true,
+    };
 };
 
-const describeOrigin = (v: IOriginView): string => {
-    const who = [v.agent && `by ${v.agent}`, v.tool && `using ${v.tool}`].filter(Boolean).join(' ');
-    const parts = [`Pushed ${who || 'by an agent'}${v.first ? ` on ${v.first}` : ''}.`];
-    if (v.reported && who) parts.push('The agent reported these names.');
-    if (v.channel) parts.push(`The agent signed in as the project owner ${CHANNELS[v.channel]}.`);
-    if (v.judges) parts.push(`Judged by ${v.judges}.`);
-    if (v.last) parts.push(`Last pushed on ${v.last}.`);
+const fromOriginBeforeActivityLog = (origin: IProjectOrigin | undefined): IPushOrigin | undefined => {
+    if (!origin || !toolOf(origin.source)) return undefined;
+    return {
+        agent: agentLabel(origin.agent),
+        tool: toolOf(origin.source)?.label,
+        toolKey: origin.source,
+        first: day(origin.pushed_at),
+        judges: origin.judges?.model || undefined,
+        reported: false,
+    };
+};
+
+const pushOrigin = (summary: IAgentActivitySummary | null, origin: IProjectOrigin | undefined) =>
+    summary ? fromActivity(summary, origin) : fromOriginBeforeActivityLog(origin);
+
+const describeOrigin = (pushed: IPushOrigin): string => {
+    const who = [pushed.agent && `by ${pushed.agent}`, pushed.tool && `using ${pushed.tool}`].filter(Boolean).join(' ');
+    const parts = [`Pushed ${who || 'by an agent'}${pushed.first ? ` on ${pushed.first}` : ''}.`];
+    if (pushed.reported && who) parts.push('The agent reported these names.');
+    if (pushed.channel) parts.push(`The agent signed in as the project owner ${CHANNELS[pushed.channel]}.`);
+    if (pushed.judges) parts.push(`Judged by ${pushed.judges}.`);
+    if (pushed.last) parts.push(`Last pushed on ${pushed.last}.`);
     return parts.join(' ');
 };
 
 const ProjectOriginChip = ({
-    recordId,
-    recordType = 'projects',
+    summary,
     origin,
-    summary: givenSummary,
+    projectId,
     showActivity = false,
     ...chipProps
 }: {
-    recordId?: string;
-    recordType?: 'projects' | 'meta-analyses';
+    summary: IAgentActivitySummary | null;
     origin?: IProjectOrigin;
-    summary?: IAgentActivitySummary | null;
+    projectId?: string;
     showActivity?: boolean;
 } & ChipProps) => {
-    const { data: fetched } = useAgentActivitySummary(recordType, recordId, givenSummary === undefined);
-    const summary = givenSummary === undefined ? fetched : givenSummary;
     const [open, setOpen] = useState(false);
-    const v = view(summary, origin);
-    if (!v) return null;
-    const canOpen = showActivity && recordType === 'projects' && !!recordId;
+    const pushed = pushOrigin(summary, origin);
+    if (!pushed) return null;
+    const canOpen = showActivity && !!projectId;
 
-    const tool = toolOf(v.toolKey);
+    const tool = toolOf(pushed.toolKey);
     const { Icon, tint } = tool ?? GENERIC_AGENT;
-    const label = tool?.label ?? v.agent ?? GENERIC_AGENT.label;
+    const label = tool?.label ?? pushed.agent ?? GENERIC_AGENT.label;
 
     return (
         <>
-            <Tooltip title={describeOrigin(v)} placement="top">
+            <Tooltip title={describeOrigin(pushed)} placement="top">
                 <Chip
                     label={label}
                     icon={<Icon />}
@@ -115,14 +108,14 @@ const ProjectOriginChip = ({
                     onClick={canOpen ? () => setOpen(true) : undefined}
                     {...chipProps}
                     sx={{
-                        backgroundColor: `${tint}1f`,
-                        borderColor: `${tint}70`,
+                        backgroundColor: `${tint}${TINT_ALPHA.fill}`,
+                        borderColor: `${tint}${TINT_ALPHA.border}`,
                         '.MuiChip-icon': { color: tint },
                         ...chipProps.sx,
                     }}
                 />
             </Tooltip>
-            {canOpen && <AgentActivityDialog projectId={recordId} open={open} onClose={() => setOpen(false)} />}
+            {canOpen && <AgentActivityDialog projectId={projectId} open={open} onClose={() => setOpen(false)} />}
         </>
     );
 };

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useGetAnalysesByStudyId, useGetStudyNonNestedById, useUserCanEdit } from 'hooks';
+import { useGetAnalysesByStudyId, useGetStudyNonNestedById, useUserIsOwner } from 'hooks';
 import analysisQueries from 'hooks/analyses/analysisQueries';
 import type { AnalysisReturnNested } from 'hooks/analyses/analysisQueries.types';
 import { StudyReturnNested } from 'hooks/studies/studyQueries.types';
@@ -36,7 +36,7 @@ const useEnsureWritableStudy = () => {
     const { data: uncategorizedImages = EMPTY_UNCATEGORIZED_IMAGES } = useQuery(
         analysisQueries.images.uncategorizedByStudyId(studyId)
     );
-    const userOwnsStudy = useUserCanEdit(study?.user ?? undefined);
+    const userOwnsStudy = useUserIsOwner(study?.user ?? undefined);
     const { cloneStudy, isLoading: cloneStudyIsLoading } = useCloneStudy();
 
     const buildCloneSnapshot = useCallback(

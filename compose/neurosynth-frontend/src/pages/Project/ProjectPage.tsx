@@ -5,6 +5,7 @@ import NeurosynthBreadcrumbs from 'components/NeurosynthBreadcrumbs';
 import PrivacyToggle from 'components/PrivacyToggle';
 import ProjectOriginChip from 'components/ProjectOriginChip';
 import TextEdit from 'components/TextEdit/TextEdit';
+import { useAgentActivitySummary } from 'hooks/agentActivity/useAgentActivity';
 import useUserCanEdit from 'hooks/useUserCanEdit';
 import {
     useProjectCreatedAt,
@@ -47,6 +48,7 @@ const ProjectPage = () => {
     const projectType = useProjectType();
     const projectUserName = useProjectUsername();
     const projectOrigin = useProjectOrigin();
+    const { data: agentSummary } = useAgentActivitySummary('projects', projectId);
     const projectDescription = useProjectDescription();
     const userCanEdit = useUserCanEdit(projectUser || undefined);
     const isPublic = useProjectIsPublic();
@@ -145,7 +147,8 @@ const ProjectPage = () => {
                             sx={{ marginRight: '0.5rem' }}
                         />
                         <ProjectOriginChip
-                            recordId={projectId}
+                            summary={agentSummary ?? null}
+                            projectId={projectId}
                             origin={projectOrigin}
                             showActivity={userCanEdit}
                             sx={{ marginRight: '0.5rem', pl: '2px' }}

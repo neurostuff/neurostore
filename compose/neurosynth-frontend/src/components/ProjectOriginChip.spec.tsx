@@ -1,11 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { IAgentActivitySummary } from 'hooks/agentActivity/useAgentActivity';
-import { Mock } from 'vitest';
 import ProjectOriginChip from './ProjectOriginChip';
 
 vi.mock('hooks/agentActivity/useAgentActivity', () => ({
-    useAgentActivitySummary: vi.fn().mockReturnValue({ data: undefined }),
     useProjectAgentPushes: vi.fn().mockReturnValue({ data: [], isLoading: false, isError: false }),
 }));
 
@@ -25,7 +23,7 @@ const tooltip = async (label: string) => {
 
 describe('ProjectOriginChip', () => {
     it('renders nothing for a project no agent wrote', () => {
-        const { container } = render(<ProjectOriginChip recordId="p1" summary={null} />);
+        const { container } = render(<ProjectOriginChip summary={null} />);
 
         expect(container).toBeEmptyDOMElement();
     });
@@ -33,7 +31,6 @@ describe('ProjectOriginChip', () => {
     it('names the tool an agent pushed with, and what was reported and what verified', async () => {
         render(
             <ProjectOriginChip
-                recordId="p1"
                 summary={summary({
                     agent: { name: 'claude-code', version: '2.1.4' },
                     tool: { name: 'synthesizer', version: '0.4.0' },
@@ -47,15 +44,13 @@ describe('ProjectOriginChip', () => {
     });
 
     it('names the agent when no tool was declared, as an MCP connector', async () => {
-        render(
-            <ProjectOriginChip recordId="p1" summary={summary({ agent: { name: 'codex' }, channel: 'on-behalf-of' })} />
-        );
+        render(<ProjectOriginChip summary={summary({ agent: { name: 'codex' }, channel: 'on-behalf-of' })} />);
 
         expect(await tooltip('Codex')).toHaveTextContent('through a connected app');
     });
 
     it('shows an unknown agent by the name it declared', () => {
-        render(<ProjectOriginChip recordId="p1" summary={summary({ agent: { name: 'my-bot', version: '1' } })} />);
+        render(<ProjectOriginChip summary={summary({ agent: { name: 'my-bot', version: '1' } })} />);
 
         expect(screen.getByText('my-bot')).toBeInTheDocument();
     });
@@ -63,22 +58,11 @@ describe('ProjectOriginChip', () => {
     it('falls back to the origin Synthesizer wrote for a project pushed before the activity record', async () => {
         render(
             <ProjectOriginChip
-                recordId="p1"
                 summary={null}
                 origin={{ source: 'synthesizer', judges: { harness: 'claude', model: 'claude-sonnet-5-5' } }}
             />
         );
 
         expect(await tooltip('Synthesizer')).toHaveTextContent('Judged by claude-sonnet-5-5.');
-    });
-
-    it('fetches its own summary when none is passed in', async () => {
-        const { useAgentActivitySummary } = await import('hooks/agentActivity/useAgentActivity');
-        (useAgentActivitySummary as Mock).mockReturnValue({ data: summary({ agent: { name: 'opencode' } }) });
-
-        render(<ProjectOriginChip recordId="p1" />);
-
-        expect(screen.getByText('OpenCode')).toBeInTheDocument();
-        expect(useAgentActivitySummary).toHaveBeenCalledWith('projects', 'p1', true);
     });
 });

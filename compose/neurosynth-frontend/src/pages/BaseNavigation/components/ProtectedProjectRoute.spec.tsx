@@ -4,7 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import ProtectedProjectRoute from './ProtectedProjectRoute';
 import { BrowserRouter, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { useAuth0 } from '@auth0/auth0-react';
-import { useGetProjectById, useUserCanEdit } from 'hooks';
+import { useGetProjectById, useUserIsOwner } from 'hooks';
 import { useGetProjectIsLoading } from 'stores/projects/ProjectStore';
 
 vi.mock('react-router-dom', async () => {
@@ -95,7 +95,7 @@ describe('ProtectedProjectRoute Component', () => {
             isAuthenticated: true,
             user: undefined,
         });
-        (useUserCanEdit as Mock).mockReturnValue(true);
+        (useUserIsOwner as Mock).mockReturnValue(true);
         render(
             <MemoryRouter>
                 <Routes>

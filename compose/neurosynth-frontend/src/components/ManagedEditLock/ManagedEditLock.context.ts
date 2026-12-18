@@ -4,7 +4,8 @@ import { createContext, useContext } from 'react';
 export interface IEditLock {
     managed: boolean;
     locked: boolean;
-    by?: string;
+    area?: string;
+    toolLabel?: string;
     keeps?: boolean;
     learns?: boolean;
     setUnlocked: (unlocked: boolean) => void;
@@ -18,6 +19,9 @@ export const editUnlockedStorageKey = (projectId: string | undefined) => `manage
 
 export const isSynthesizerOrigin = (origin: { source?: string } | undefined | null) => origin?.source === 'synthesizer';
 
+const managerOfPushBeforeManaged = (origin: IProjectOrigin | undefined | null) =>
+    isSynthesizerOrigin(origin) ? 'synthesizer' : undefined;
+
 export const managerOf = (
     part: ManagedPart,
     managed: IProjectManaged | undefined | null,
@@ -26,5 +30,5 @@ export const managerOf = (
     if (managed?.by && Array.isArray(managed.parts)) {
         return managed.parts.includes(part) ? managed.by : undefined;
     }
-    return isSynthesizerOrigin(origin) ? 'synthesizer' : undefined;
+    return managerOfPushBeforeManaged(origin);
 };

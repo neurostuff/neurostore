@@ -6,6 +6,7 @@ import MetaAnalysisPage from './MetaAnalysisPage';
 
 vi.mock('hooks');
 vi.mock('components/ProjectOriginChip', () => ({ default: () => null }));
+vi.mock('hooks/agentActivity/useAgentActivity', () => ({ useAgentActivitySummary: () => ({ data: undefined }) }));
 vi.mock('stores/projects/ProjectStore');
 vi.mock('pages/MetaAnalysis/components/MetaAnalysisDetails');
 vi.mock('pages/MetaAnalysis/hooks/useGetMetaAnalysisJobsByMetaAnalysisId', () => ({

@@ -9,19 +9,21 @@ import { EditLockContext, editUnlockedStorageKey, managerOf, useEditLock } from 
 export const ManagedEditLockProvider = ({
     children,
     part,
-    inertWhenLocked = false,
     area,
+    showNotice = false,
+    inertWhenLocked = false,
 }: {
     children: ReactNode;
     part: ManagedPart;
+    area: string;
+    showNotice?: boolean;
     inertWhenLocked?: boolean;
-    area?: string;
 }) => {
     const { projectId } = useParams<{ projectId: string }>();
     const declared = useProjectManaged();
     const manager = managerOf(part, declared, useProjectOrigin());
     const managed = !!manager;
-    const by = manager ? toolOf(manager)?.label : undefined;
+    const toolLabel = manager ? toolOf(manager)?.label : undefined;
     const keeps = managed && declared?.keeps === 'edits';
     const learns = keeps && part !== 'studyset';
     const [unlocked, setUnlockedState] = useState(
@@ -38,13 +40,13 @@ export const ManagedEditLockProvider = ({
     );
 
     const value = useMemo(
-        () => ({ managed, by, keeps, learns, locked: managed && !keeps && !unlocked, setUnlocked }),
-        [managed, by, keeps, learns, unlocked, setUnlocked]
+        () => ({ managed, area, toolLabel, keeps, learns, locked: managed && !keeps && !unlocked, setUnlocked }),
+        [managed, area, toolLabel, keeps, learns, unlocked, setUnlocked]
     );
 
     return (
         <EditLockContext.Provider value={value}>
-            {area && <ManagedEditNotice area={area} sx={{ marginBottom: '1rem' }} />}
+            {showNotice && <ManagedEditNotice sx={{ marginBottom: '1rem' }} />}
             {inertWhenLocked && value.locked ? (
                 <Box inert sx={{ opacity: 0.6 }}>
                     {children}
@@ -56,15 +58,15 @@ export const ManagedEditLockProvider = ({
     );
 };
 
-export const ManagedEditNotice = ({ area, sx }: { area: string; sx?: object }) => {
-    const { managed, locked, by, keeps, learns, setUnlocked } = useEditLock();
+export const ManagedEditNotice = ({ sx }: { sx?: object }) => {
+    const { managed, locked, area, toolLabel, keeps, learns, setUnlocked } = useEditLock();
     if (!managed) return null;
 
     if (keeps) {
         return (
             <Alert severity="info" sx={sx}>
-                {by} made this {area}. {by} keeps your edits here when it pushes again.
-                {learns && ` ${by} can use them to suggest criteria changes.`}
+                {toolLabel} made this {area}. {toolLabel} keeps your edits here when it pushes again.
+                {learns && ` ${toolLabel} can use them to suggest criteria changes.`}
             </Alert>
         );
     }
@@ -79,8 +81,8 @@ export const ManagedEditNotice = ({ area, sx }: { area: string; sx?: object }) =
                 </Button>
             }
         >
-            {by} manages this {area}, so it is read-only here. The next push from {by} would overwrite your edits. To
-            update it, make your edits in {by} and push again.
+            {toolLabel} manages this {area}, so it is read-only here. The next push from {toolLabel} would overwrite
+            your edits. To update it, make your edits in {toolLabel} and push again.
         </Alert>
     ) : (
         <Alert
@@ -92,7 +94,7 @@ export const ManagedEditNotice = ({ area, sx }: { area: string; sx?: object }) =
                 </Button>
             }
         >
-            Editing is enabled. The next push from {by} will overwrite this {area}, including your edits.
+            Editing is enabled. The next push from {toolLabel} will overwrite this {area}, including your edits.
         </Alert>
     );
 };
