@@ -28,6 +28,13 @@ const searchPlaceholderExamples = [
 
 const TEXT_FILTERS = [SearchBy.AUTHORS, SearchBy.JOURNAL, SearchBy.DESCRIPTION, SearchBy.TITLE];
 
+const TEXT_FILTER_INPUTS: Record<string, { label: string; placeholder: string }> = {
+    [SearchBy.AUTHORS]: { label: 'Filter by author', placeholder: 'e.g. Smith' },
+    [SearchBy.JOURNAL]: { label: 'Filter by journal', placeholder: 'e.g. NeuroImage' },
+    [SearchBy.DESCRIPTION]: { label: 'Filter by description', placeholder: 'e.g. working memory' },
+    [SearchBy.TITLE]: { label: 'Filter by title', placeholder: 'e.g. emotion regulation' },
+};
+
 const DATA_TYPE_OPTIONS = [SearchDataType.ALL, SearchDataType.COORDINATE, SearchDataType.IMAGE];
 
 const DEFAULT_SEARCH_STATE: Partial<SearchCriteria> = {
@@ -200,6 +207,8 @@ const StudiesSearchHeader: React.FC<IStudiesSearchHeader> = ({ onSearch, searchB
                         <SearchTextFilterChip
                             key={filter}
                             field={capitalize(filter)}
+                            inputLabel={TEXT_FILTER_INPUTS[filter].label}
+                            placeholder={TEXT_FILTER_INPUTS[filter].placeholder}
                             value={searchState[key]}
                             onApply={(value) => applyChange({ [key]: value })}
                             onRemove={() => applyChange({ [key]: undefined })}

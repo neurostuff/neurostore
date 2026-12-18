@@ -6,6 +6,10 @@ import SearchPopperChip from './SearchPopperChip';
 interface ISearchTextFilterChip {
     /** capitalised field name, e.g. "Authors" */
     field: string;
+    /** the input's label in the popper, e.g. "Filter by author" */
+    inputLabel: string;
+    /** an example value shown in the empty input */
+    placeholder: string;
     /** undefined while the filter is not set (rendered as a dashed chip); a set filter is filled grey */
     value: string | undefined;
     onApply: (value: string) => void;
@@ -13,7 +17,8 @@ interface ISearchTextFilterChip {
 }
 
 const TextFilterEditor: React.FC<ISearchTextFilterChip & { close: () => void }> = ({
-    field,
+    inputLabel,
+    placeholder,
     value,
     onApply,
     onRemove,
@@ -33,7 +38,9 @@ const TextFilterEditor: React.FC<ISearchTextFilterChip & { close: () => void }> 
             <TextField
                 autoFocus
                 size="small"
-                label={field}
+                label={inputLabel}
+                placeholder={placeholder}
+                InputLabelProps={{ shrink: true }}
                 value={text}
                 onChange={(event) => setText(event.target.value)}
                 onKeyDown={(event) => {
@@ -64,18 +71,19 @@ const TextFilterEditor: React.FC<ISearchTextFilterChip & { close: () => void }> 
     );
 };
 
-const SearchTextFilterChip: React.FC<ISearchTextFilterChip> = ({ field, value, onApply, onRemove }) => (
-    <SearchPopperChip
-        ghost={!value}
-        color="default"
-        icon={<FilterList sx={{ fontSize: 16 }} />}
-        label={value ? `${field}: ${value}` : field}
-        onDelete={value ? onRemove : undefined}
-    >
-        {(close) => (
-            <TextFilterEditor field={field} value={value} onApply={onApply} onRemove={onRemove} close={close} />
-        )}
-    </SearchPopperChip>
-);
+const SearchTextFilterChip: React.FC<ISearchTextFilterChip> = (props) => {
+    const { field, value, onRemove } = props;
+    return (
+        <SearchPopperChip
+            ghost={!value}
+            color="default"
+            icon={<FilterList sx={{ fontSize: 16 }} />}
+            label={value ? `${field}: ${value}` : field}
+            onDelete={value ? onRemove : undefined}
+        >
+            {(close) => <TextFilterEditor {...props} close={close} />}
+        </SearchPopperChip>
+    );
+};
 
 export default SearchTextFilterChip;

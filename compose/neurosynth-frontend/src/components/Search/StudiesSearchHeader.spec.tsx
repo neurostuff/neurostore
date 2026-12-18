@@ -67,7 +67,9 @@ describe('StudiesSearchHeader', () => {
     it('shows unset text filters as ghost chips and sets one from its popper', async () => {
         const onSearch = renderHeader();
         await userEvent.click(screen.getByRole('button', { name: 'Journal' }));
-        await userEvent.type(screen.getByRole('textbox', { name: 'Journal' }), 'Nature');
+        const input = screen.getByRole('textbox', { name: 'Filter by journal' });
+        expect(input).toHaveAttribute('placeholder', 'e.g. NeuroImage');
+        await userEvent.type(input, 'Nature');
         await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
         expect(onSearch).toHaveBeenCalledWith(expect.objectContaining({ journalSearch: 'Nature' }));
