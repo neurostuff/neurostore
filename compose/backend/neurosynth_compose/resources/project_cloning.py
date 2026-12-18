@@ -214,6 +214,7 @@ class ProjectCloneService:
         if provenance is None:
             return None
         cloned = deepcopy(provenance)
+        cloned.pop("managed", None)
         extraction = cloned.get("extractionMetadata", {})
         if studyset_id:
             extraction["studysetId"] = studyset_id

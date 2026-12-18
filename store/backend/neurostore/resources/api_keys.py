@@ -84,4 +84,5 @@ class IntrospectView:
             "user": token_info["sub"],
             "name": token_info["name"],
             "scopes": token_info["scopes"],
+            "id": token_info["api_key_id"],
         }

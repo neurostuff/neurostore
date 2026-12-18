@@ -305,9 +305,12 @@ class NeurovaultCollection(BaseMixin, db.Model):
     files = relationship("NeurovaultFile", back_populates="neurovault_collection")
 
     @property
+    def unlisted_token(self):
+        return self.private_token if self.private else None
+
+    @property
     def neurovault_id(self):
-        """What NeuroVault knows this collection by in a URL."""
-        return self.private_token or self.collection_id
+        return self.private_token if self.private else self.collection_id
     result = relationship(
         "MetaAnalysisResult", back_populates="neurovault_collection", uselist=False
     )

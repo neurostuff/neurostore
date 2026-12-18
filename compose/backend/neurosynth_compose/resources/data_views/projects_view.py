@@ -34,6 +34,7 @@ from neurosynth_compose.resources.data_views.tags_view import (
 )
 from neurosynth_compose.resources.project_cloning import ProjectCloneService
 from neurosynth_compose.resources.resource_services import (
+    queue_neurovault_publication,
     create_or_update_neurostore_study,
 )
 from neurosynth_compose.resources.view_core import ListView, ObjectView, view_maker
@@ -296,6 +297,9 @@ def _filter_project_list_study_statuses(study_statuses):
     return filtered_statuses
 
 
+PROJECT_LIST_ORIGIN_KEYS = ("schema", "source", "agent", "pushed_at", "judges")
+
+
 def _filter_project_list_provenance(raw_provenance_json):
     provenance = _load_raw_provenance(raw_provenance_json)
     if provenance is None or not isinstance(provenance, dict):
@@ -346,6 +350,16 @@ def _filter_project_list_provenance(raw_provenance_json):
                 meta_analysis_metadata.get("canEditMetaAnalyses")
             )
         filtered["metaAnalysisMetadata"] = filtered_meta_analysis_metadata
+
+    origin = provenance.get("origin")
+    if isinstance(origin, dict):
+        filtered["origin"] = {
+            key: origin[key] for key in PROJECT_LIST_ORIGIN_KEYS if key in origin
+        }
+
+    review = provenance.get("synthesizerReview")
+    if isinstance(review, dict):
+        filtered["synthesizerReview"] = {"schema": review.get("schema")}
 
     return filtered
 
@@ -757,5 +771,15 @@ class ProjectsView(ObjectView, ListView):
                     .execution_options(synchronize_session=False)
                 )
                 commit_session()
+            if data.get("public") is True:
+                queue_neurovault_publication(
+                    db.session.execute(
+                        select(MetaAnalysis.id).where(
+                            MetaAnalysis.project_id == record.id
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
 
         return make_json_response(self.serialize_record(record, {}))

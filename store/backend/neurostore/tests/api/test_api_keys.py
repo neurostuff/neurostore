@@ -77,6 +77,7 @@ async def test_introspect_reports_owner_and_scopes(auth_client, key_client):
         "user": auth_client.username,
         "name": "user1",
         "scopes": ["read", "write"],
+        "id": created["id"],
     }
 
 

@@ -12,11 +12,13 @@ import copy
 import json
 import logging
 import os
+import re
 import time
 from typing import Any
 
 import httpx2
 from fastmcp import FastMCP
+from fastmcp.server.dependencies import get_context
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 from fastmcp.server.providers.openapi import MCPType, OpenAPIProvider
 from fastmcp.tools import ToolResult
@@ -106,6 +108,28 @@ def needs_sign_in(spec: dict[str, Any], operation: dict[str, Any]) -> bool:
     """The spec's own word: a JWT is required unless an empty requirement is allowed."""
     security = operation.get("security", spec.get("security"))
     return bool(security) and {} not in security
+
+
+def _client_product() -> str | None:
+    try:
+        params = get_context().session.client_params
+    except RuntimeError:
+        return None
+    info = getattr(params, "client_info", None)
+    if info is None or not info.name:
+        return None
+    name = re.sub(r"[^a-z0-9._-]+", "-", info.name.lower()).strip("-._")[:40]
+    version = re.sub(r"[^A-Za-z0-9.+_-]+", "", info.version or "")[:64]
+    if not name:
+        return None
+    return f"{name}/{version}" if version else name
+
+
+async def declare_agent(request: httpx2.Request) -> None:
+    request.headers["Neurostore-Tool"] = f"neurostore-mcp/{__version__}"
+    agent = _client_product()
+    if agent:
+        request.headers["Neurostore-Agent"] = agent
 
 
 class CapResults(Middleware):
@@ -266,7 +290,7 @@ def _provider(
         base_url=API_URLS[service],
         headers=HEADERS,
         timeout=TIMEOUT,
-        event_hooks={"request": [as_user(exchange)]} if exchange else None,
+        event_hooks={"request": [declare_agent, *([as_user(exchange)] if exchange else [])]},
         transport=transport,
     )
     return OpenAPIProvider(

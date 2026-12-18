@@ -52,6 +52,7 @@ from neurosynth_compose.resources.data_views.tags_view import (
     _tag_accessible,
 )
 from neurosynth_compose.resources.resource_services import (
+    queue_neurovault_publication,
     ensure_canonical_annotation,
     ensure_canonical_studyset,
     parse_upload_files,
@@ -571,7 +572,7 @@ class MetaAnalysesView(ObjectView, ListView):
                         data["neurostore_annotation_id"] = (
                             project.neurostore_annotation_id
                         )
-        return super().update_or_create(
+        record = super().update_or_create(
             data,
             id=id,
             commit=commit,
@@ -579,6 +580,9 @@ class MetaAnalysesView(ObjectView, ListView):
             record=record,
             flush=flush,
         )
+        if id is not None and data.get("public") is True and commit:
+            queue_neurovault_publication([record.id])
+        return record
 
     @staticmethod
     def _normalize_tags(tags, current_user):
@@ -1262,6 +1266,7 @@ class NeurovaultFilesView(ObjectView, ListView):
                 ).where(
                     NeurovaultCollection.collection_id.in_([int(i) for i in ids]),
                     NeurovaultCollection.private_token.isnot(None),
+                    NeurovaultCollection.private.is_(True),
                 )
             ).all()
         )
