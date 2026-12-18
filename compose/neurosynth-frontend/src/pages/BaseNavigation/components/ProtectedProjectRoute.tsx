@@ -52,12 +52,7 @@ const ProtectedProjectRoute = ({
         );
     }
 
-    return (
-        <>
-            {userCanEdit && <DecisionEditRecorder />}
-            {children}
-        </>
-    );
+    return <DecisionEditRecorder enabled={userCanEdit}>{children}</DecisionEditRecorder>;
 };
 
 export default ProtectedProjectRoute;

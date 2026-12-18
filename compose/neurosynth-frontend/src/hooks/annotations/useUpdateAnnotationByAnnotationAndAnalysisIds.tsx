@@ -14,6 +14,7 @@ const useUpdateAnnotationByAnnotationAndAnalysisIds = (
 
     return useMutation<AxiosResponse<NoteCollectionReturn[]>, AxiosError, NoteCollectionRequest[], unknown>({
         mutationFn: (update) => API.NeurostoreServices.AnalysesService.annotationAnalysesPost(update),
+        mutationKey: annotationQueries.mutations.updateNotes(),
         onSuccess: (response) => {
             const annotationQueryKey = annotationQueries.byId(annotationId).queryKey;
 

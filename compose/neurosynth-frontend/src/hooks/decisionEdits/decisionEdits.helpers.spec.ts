@@ -1,5 +1,13 @@
 import { ICurationColumn, ICurationStubStudy } from 'pages/Curation/Curation.types';
-import { analysisEdits, cloneEdits, exclusionLabels, notesSaved, placements, studyEdits } from './decisionEdits.helpers';
+import annotationQueries from 'hooks/annotations/annotationQueries';
+import {
+    analysisEdits,
+    cloneEdits,
+    exclusionLabels,
+    notesSaved,
+    placements,
+    studyEdits,
+} from './decisionEdits.helpers';
 
 const stub = (id: string, pmid: string, exclusionTag: string | null = null) =>
     ({ id, pmid, exclusionTag }) as unknown as ICurationStubStudy;
@@ -10,7 +18,9 @@ const board = (columns: Record<string, ICurationStubStudy[]>): ICurationColumn[]
 describe('decision edit helpers', () => {
     const labels = exclusionLabels(
         {
-            screening: { exclusionTags: [{ id: 'ex-abstract', label: 'Not fMRI', isExclusionTag: true, isAssignable: true }] },
+            screening: {
+                exclusionTags: [{ id: 'ex-abstract', label: 'Not fMRI', isExclusionTag: true, isAssignable: true }],
+            },
         } as never,
         [{ id: 'ex-plain', label: 'Duplicate', isExclusionTag: true, isAssignable: true }]
     );
@@ -91,14 +101,56 @@ describe('decision edit helpers', () => {
 
     describe('a cloned study’s analyses', () => {
         const before = [
-            { analysis: 'a1', analysis_name: 'A > B', study: 'old', study_name: 'Smith', study_year: 2020, note: { pain: true } },
-            { analysis: 'a2', analysis_name: 'B > A', study: 'old', study_name: 'Smith', study_year: 2020, note: { pain: false } },
-            { analysis: 'x1', analysis_name: 'A > B', study: 'other', study_name: 'Jones', study_year: 2019, note: { pain: true } },
+            {
+                analysis: 'a1',
+                analysis_name: 'A > B',
+                study: 'old',
+                study_name: 'Smith',
+                study_year: 2020,
+                note: { pain: true },
+            },
+            {
+                analysis: 'a2',
+                analysis_name: 'B > A',
+                study: 'old',
+                study_name: 'Smith',
+                study_year: 2020,
+                note: { pain: false },
+            },
+            {
+                analysis: 'x1',
+                analysis_name: 'A > B',
+                study: 'other',
+                study_name: 'Jones',
+                study_year: 2019,
+                note: { pain: true },
+            },
         ];
         const fresh = [
-            { analysis: 'c1', analysis_name: 'A > B', study: 'clone', study_name: 'Smith', study_year: 2020, note: { pain: false } },
-            { analysis: 'c2', analysis_name: 'B > A', study: 'clone', study_name: 'Smith', study_year: 2020, note: { pain: false } },
-            { analysis: 'x1', analysis_name: 'A > B', study: 'other', study_name: 'Jones', study_year: 2019, note: { pain: true } },
+            {
+                analysis: 'c1',
+                analysis_name: 'A > B',
+                study: 'clone',
+                study_name: 'Smith',
+                study_year: 2020,
+                note: { pain: false },
+            },
+            {
+                analysis: 'c2',
+                analysis_name: 'B > A',
+                study: 'clone',
+                study_name: 'Smith',
+                study_year: 2020,
+                note: { pain: false },
+            },
+            {
+                analysis: 'x1',
+                analysis_name: 'A > B',
+                study: 'other',
+                study_name: 'Jones',
+                study_year: 2019,
+                note: { pain: true },
+            },
         ];
 
         it('are matched to the analyses they replaced, by name, in the study that left', () => {
@@ -133,16 +185,18 @@ describe('decision edit helpers', () => {
         });
     });
 
-    it('reads the notes from either kind of annotation save', () => {
+    it('reads the notes from either kind of annotation save, by its mutation key', () => {
+        const update = annotationQueries.mutations.update();
+        const updateNotes = annotationQueries.mutations.updateNotes();
         const notes = [{ analysis: 'a1', note: { included: true } }];
-        expect(notesSaved({ argAnnotationId: 'ann', annotation: { notes } }, 'ann')).toBe(notes);
-        expect(notesSaved({ argAnnotationId: 'other', annotation: { notes } }, 'ann')).toBeUndefined();
+        expect(notesSaved(update, { argAnnotationId: 'ann', annotation: { notes } }, 'ann')).toEqual(notes);
+        expect(notesSaved(update, { argAnnotationId: 'other', annotation: { notes } }, 'ann')).toBeUndefined();
 
-        expect(notesSaved([{ id: 'ann_a1', note: { included: false } }], 'ann')).toEqual([
+        expect(notesSaved(updateNotes, [{ id: 'ann_a1', note: { included: false } }], 'ann')).toEqual([
             { analysis: 'a1', note: { included: false } },
         ]);
-        expect(notesSaved([{ id: 'other_a1', note: {} }], 'ann')).toBeUndefined();
-        expect(notesSaved({ name: 'a study' }, 'ann')).toBeUndefined();
-        expect(notesSaved(undefined, 'ann')).toBeUndefined();
+        expect(notesSaved(updateNotes, [{ id: 'other_a1', note: {} }], 'ann')).toBeUndefined();
+        expect(notesSaved(undefined, [{ id: 'ann_a1', note: {} }], 'ann')).toBeUndefined();
+        expect(notesSaved(['studies', 'update'], { name: 'a study' }, 'ann')).toBeUndefined();
     });
 });

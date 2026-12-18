@@ -1,3 +1,8 @@
+import { hashKey, type MutationKey } from '@tanstack/react-query';
+import type { IAgentActivityEntry } from 'hooks/agentActivity/useAgentActivity';
+import annotationQueries from 'hooks/annotations/annotationQueries';
+import type { TUpdateAnnotationVariables } from 'hooks/annotations/useUpdateAnnotationById';
+import type { NoteCollectionRequest } from 'neurostore-typescript-sdk';
 import { ICurationColumn, IPRISMAConfig, ITag } from 'pages/Curation/Curation.types';
 
 export type TDecisionEditKind = 'study' | 'analysis';
@@ -17,7 +22,7 @@ export interface IDecisionEdit extends IDecisionEditInput {
     /** The editor's Auth0 id, served only to the editor themself. */
     user_id: string | null;
     username?: string | null;
-    channel?: string | null;
+    channel?: IAgentActivityEntry['channel'] | 'browser' | null;
     created_at: string;
 }
 
@@ -144,13 +149,13 @@ export const analysisEdits = (
 export const cloneEdits = (
     before: IAnnotationNote[],
     fresh: IAnnotationNote[],
-    unresolved: IAnnotationNote[],
+    savedToClones: IAnnotationNote[],
     decidedBy: string | null,
     pmidOf: TPmidOf = () => null
 ): IDecisionEditInput[] => {
     const freshById = new Map(fresh.filter((n) => n.analysis).map((n) => [n.analysis as string, n]));
     const studiesNow = new Set(fresh.map((n) => n.study));
-    return unresolved.flatMap((saved) => {
+    return savedToClones.flatMap((saved) => {
         const now = saved.analysis ? freshById.get(saved.analysis) : undefined;
         if (!now?.analysis_name) return [];
         const candidates = before.filter(
@@ -179,21 +184,30 @@ export const cloneEdits = (
     });
 };
 
-export const notesSaved = (variables: unknown, annotationId: string): IAnnotationNote[] | undefined => {
-    const whole = variables as { argAnnotationId?: string; annotation?: { notes?: IAnnotationNote[] } };
-    if (whole?.argAnnotationId === annotationId && Array.isArray(whole.annotation?.notes)) {
-        return whole.annotation.notes;
+const UPDATE_ANNOTATION = hashKey(annotationQueries.mutations.update());
+const UPDATE_NOTES = hashKey(annotationQueries.mutations.updateNotes());
+
+export const isNotesSave = (mutationKey: MutationKey | undefined) => {
+    const key = mutationKey && hashKey(mutationKey);
+    return key === UPDATE_ANNOTATION || key === UPDATE_NOTES;
+};
+
+export const notesSaved = (
+    mutationKey: MutationKey | undefined,
+    variables: unknown,
+    annotationId: string
+): IAnnotationNote[] | undefined => {
+    const key = mutationKey && hashKey(mutationKey);
+    if (key === UPDATE_ANNOTATION) {
+        const { argAnnotationId, annotation } = variables as TUpdateAnnotationVariables;
+        if (argAnnotationId !== annotationId) return undefined;
+        return (annotation.notes ?? []).filter((note): note is NoteCollectionRequest => typeof note === 'object');
     }
-    const prefix = `${annotationId}_`;
-    if (
-        Array.isArray(variables) &&
-        variables.length > 0 &&
-        variables.every((v) => typeof v?.id === 'string' && v.id.startsWith(prefix))
-    ) {
-        return variables.map((v: { id: string; note?: object }) => ({
-            analysis: v.id.slice(prefix.length),
-            note: v.note,
-        }));
+    if (key === UPDATE_NOTES) {
+        const prefix = `${annotationId}_`;
+        const notes = variables as NoteCollectionRequest[];
+        if (!notes.every((note) => note.id?.startsWith(prefix))) return undefined;
+        return notes.map((note) => ({ analysis: note.id?.slice(prefix.length), note: note.note }));
     }
     return undefined;
 };

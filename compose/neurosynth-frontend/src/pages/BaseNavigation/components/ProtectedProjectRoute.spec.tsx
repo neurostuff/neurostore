@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { vi, Mock } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import ProtectedProjectRoute from './ProtectedProjectRoute';
@@ -23,7 +24,12 @@ vi.mock('@auth0/auth0-react');
 vi.mock('notistack');
 vi.mock('components/NeurosynthLoader/NeurosynthLoader');
 vi.mock('components/DecisionEditRecorder/DecisionEditRecorder', () => ({
-    default: () => <div data-testid="decision-edit-recorder" />,
+    default: ({ enabled, children }: { enabled: boolean; children?: ReactNode }) => (
+        <>
+            {enabled && <div data-testid="decision-edit-recorder" />}
+            {children}
+        </>
+    ),
 }));
 
 describe('ProtectedProjectRoute Component', () => {

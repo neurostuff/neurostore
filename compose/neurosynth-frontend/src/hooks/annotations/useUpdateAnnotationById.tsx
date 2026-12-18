@@ -6,6 +6,8 @@ import { useSnackbar } from 'notistack';
 import { AnnotationReturnOneOfWithNoteCollection } from './annotationQueries.types';
 import annotationQueries from 'hooks/annotations/annotationQueries';
 
+export type TUpdateAnnotationVariables = { argAnnotationId: string; annotation: AnnotationRequestOneOf };
+
 const useUpdateAnnotationById = (
     annotationId: string | undefined | null,
     options?: { invalidateOnSuccess?: boolean }
@@ -13,12 +15,7 @@ const useUpdateAnnotationById = (
     const queryClient = useQueryClient();
     const { enqueueSnackbar } = useSnackbar();
 
-    return useMutation<
-        AnnotationReturnOneOfWithNoteCollection,
-        AxiosError,
-        { argAnnotationId: string; annotation: AnnotationRequestOneOf },
-        unknown
-    >({
+    return useMutation<AnnotationReturnOneOfWithNoteCollection, AxiosError, TUpdateAnnotationVariables, unknown>({
         mutationFn: async (update) => {
             const response = await API.NeurostoreServices.AnnotationsService.annotationsIdPut(
                 update.argAnnotationId,

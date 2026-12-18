@@ -49,6 +49,21 @@ const worthRetrying = (error: unknown) => {
     return status === undefined || status === 408 || status === 429 || status >= 500;
 };
 
+const sendBatch = async (projectId: string, batch: IDecisionEditInput[], retries: number, retryMs: number) => {
+    for (let attempt = 0; ; attempt++) {
+        try {
+            await postDecisionEdits(projectId, batch);
+            return true;
+        } catch (error) {
+            if (!worthRetrying(error) || attempt >= retries) return false;
+            await wait(retryMs);
+        }
+    }
+};
+
+const dropUnsentBatch = (projectId: string, batch: IDecisionEditInput[]) =>
+    console.error(`Could not record ${batch.length} decision edit(s) for project ${projectId}`);
+
 export const flushDecisionEdits = async (projectId: string, { retries = 3, retryMs = 2000 } = {}) => {
     const queue = queues.get(projectId);
     if (!queue || queue.sending || queue.edits.length === 0) return;
@@ -56,19 +71,10 @@ export const flushDecisionEdits = async (projectId: string, { retries = 3, retry
     try {
         while (queue.edits.length > 0) {
             const batch = queue.edits.slice(0, MAX_BATCH);
-            let sent = false;
-            for (let attempt = 0; attempt <= retries && !sent; attempt++) {
-                try {
-                    await postDecisionEdits(projectId, batch);
-                    sent = true;
-                } catch (error) {
-                    if (!worthRetrying(error)) break;
-                    if (attempt < retries) await wait(retryMs);
-                }
-            }
+            const sent = await sendBatch(projectId, batch, retries, retryMs);
             queue.edits.splice(0, batch.length);
             if (sent) queue.onSent?.();
-            else console.error(`Could not record ${batch.length} decision edit(s) for project ${projectId}`);
+            else dropUnsentBatch(projectId, batch);
         }
     } finally {
         queue.sending = false;
@@ -95,27 +101,4 @@ export const flushAllDecisionEdits = () => {
         queue.timer = undefined;
         void flushDecisionEdits(projectId, { retries: 0 });
     });
-};
-
-export const resetDecisionEditQueues = () => {
-    queues.forEach((queue) => queue.timer && clearTimeout(queue.timer));
-    queues.clear();
-    pendingNotes.clear();
-};
-
-const pendingNotes = new Map<string, string>();
-
-export const setPendingDecisionNote = (keys: string[], note: string | null | undefined) => {
-    const trimmed = note?.trim();
-    if (!trimmed) return;
-    for (const key of keys) pendingNotes.set(key, trimmed);
-};
-
-export const consumePendingDecisionNote = (keys: string[]): string | undefined => {
-    let found: string | undefined;
-    for (const key of keys) {
-        if (!found && pendingNotes.has(key)) found = pendingNotes.get(key);
-        pendingNotes.delete(key);
-    }
-    return found;
 };

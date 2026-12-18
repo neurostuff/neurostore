@@ -1,7 +1,7 @@
 import { QueryClient, useQueryClient } from '@tanstack/react-query';
+import { AxiosResponse } from 'axios';
 import annotationQueries from 'hooks/annotations/annotationQueries';
 import {
-    consumePendingDecisionNote,
     decisionEditsQueryKey,
     flushAllDecisionEdits,
     recordDecisionEdits,
@@ -12,14 +12,16 @@ import {
     exclusionLabels,
     IAnnotationNote,
     IDecisionEditInput,
+    isNotesSave,
     notesSaved,
     placements,
     studyEdits,
     TPlacements,
 } from 'hooks/decisionEdits/decisionEdits.helpers';
 import { editKeys } from 'hooks/decisionEdits/decisionEdits.records';
+import { INeurosynthProjectReturn } from 'hooks/projects/Project.types';
 import { ICurationMetadata } from 'pages/Curation/Curation.types';
-import { useEffect, useRef } from 'react';
+import { ReactNode, useCallback, useEffect, useRef } from 'react';
 import {
     useProjectCurationColumns,
     useProjectCurationExclusionTags,
@@ -28,27 +30,12 @@ import {
     useProjectId,
     useProjectManaged,
 } from 'stores/projects/ProjectStore';
+import { NoteNextEditContext, TNoteNextEdit } from './DecisionEditRecorder.context';
 
-const boardSaved = (variables: unknown, projectId: string): Partial<ICurationMetadata> | undefined => {
-    const save = variables as {
-        projectId?: string;
-        project?: { provenance?: { curationMetadata?: ICurationMetadata } };
-    };
-    const curation = save?.projectId === projectId ? save.project?.provenance?.curationMetadata : undefined;
-    return Array.isArray(curation?.columns) ? curation : undefined;
-};
-
-/**
- * The curation board of a project save's response, written into the project's query by hand
- * (`setQueryData`), as every save does: useUpdateProject's, and the save queue that replaces it
- * (#2010). A fetch is never manual, so a board read from the server (another tab's save, a tool's
- * push) is never taken for this person's edit.
- */
-const boardInResponse = (data: unknown): Partial<ICurationMetadata> | undefined => {
-    const response = data as { data?: unknown } | undefined;
-    const project = (response && typeof response === 'object' && 'data' in response ? response.data : data) as
-        { provenance?: { curationMetadata?: ICurationMetadata } } | undefined;
-    const curation = project?.provenance?.curationMetadata;
+const boardInResponse = (
+    response: AxiosResponse<INeurosynthProjectReturn> | undefined
+): Partial<ICurationMetadata> | undefined => {
+    const curation = response?.data?.provenance?.curationMetadata;
     return Array.isArray(curation?.columns) ? curation : undefined;
 };
 
@@ -68,7 +55,7 @@ const pmidsInCache = (queryClient: QueryClient) => {
     return (studyId: string | undefined | null) => (studyId ? pmids.get(studyId) : undefined);
 };
 
-const DecisionEditRecorder = () => {
+const DecisionEditRecorder = ({ enabled, children }: { enabled: boolean; children?: ReactNode }) => {
     const queryClient = useQueryClient();
     const projectId = useProjectId();
     const managed = useProjectManaged();
@@ -77,18 +64,26 @@ const DecisionEditRecorder = () => {
     const exclusionTags = useProjectCurationExclusionTags();
     const annotationId = useProjectExtractionAnnotationId();
 
-    const keeps = !!projectId && managed?.keeps === 'edits';
+    const keeps = enabled && !!projectId && managed?.keeps === 'edits';
     const decidedBy = managed?.by ?? null;
     const watchesCuration = keeps && (managed?.parts ?? []).includes('curation');
     const watchesAnnotation = keeps && !!annotationId && (managed?.parts ?? []).includes('annotation');
 
+    const notesAwaitingEdits = useRef(new Map<string, string>());
+    const noteNextEdit = useCallback<TNoteNextEdit>((keys, note) => {
+        const trimmed = note.trim();
+        if (!trimmed) return;
+        for (const key of keys) notesAwaitingEdits.current.set(key, trimmed);
+    }, []);
+
     const record = useRef((id: string, edits: IDecisionEditInput[]) => {
-        const enriched = edits.map((edit) => {
-            if (edit.note) return edit;
-            const note = consumePendingDecisionNote(editKeys(edit));
+        const withNotes = edits.map((edit) => {
+            const keys = editKeys(edit);
+            const note = keys.map((key) => notesAwaitingEdits.current.get(key)).find(Boolean);
+            keys.forEach((key) => notesAwaitingEdits.current.delete(key));
             return note ? { ...edit, note } : edit;
         });
-        return recordDecisionEdits(id, enriched, {
+        return recordDecisionEdits(id, withNotes, {
             onSent: () => queryClient.invalidateQueries({ queryKey: decisionEditsQueryKey(id) }),
         });
     });
@@ -108,74 +103,66 @@ const DecisionEditRecorder = () => {
     useEffect(() => {
         if (!watchesCuration || !projectId) return;
         const projectKey = JSON.stringify(['projects', projectId]);
-        const boardSavedNow = (curation: Partial<ICurationMetadata> | undefined) => {
+        return queryClient.getQueryCache().subscribe((event) => {
+            if (event.type !== 'updated' || event.action.type !== 'success' || !event.action.manual) return;
+            if (JSON.stringify(event.query.queryKey) !== projectKey) return;
+            const curation = boardInResponse(event.query.state.data as AxiosResponse<INeurosynthProjectReturn>);
             if (!curation || saved.current.projectId !== projectId || !saved.current.placements) return;
             const now = placements(curation.columns, exclusionLabels(curation.prismaConfig, curation.exclusionTags));
             const before = saved.current.placements;
             saved.current = { projectId, placements: now };
             record.current(projectId, studyEdits(before, now, decidedBy));
-        };
-        const unsubscribeMutations = queryClient.getMutationCache().subscribe((event) => {
-            if (event.type !== 'updated' || event.action.type !== 'success') return;
-            boardSavedNow(boardSaved(event.mutation.state.variables, projectId));
         });
-        const unsubscribeResponses = queryClient.getQueryCache().subscribe((event) => {
-            if (event.type !== 'updated' || event.action.type !== 'success' || !event.action.manual) return;
-            if (JSON.stringify(event.query.queryKey) !== projectKey) return;
-            boardSavedNow(boardInResponse(event.query.state.data));
-        });
-        return () => {
-            unsubscribeMutations();
-            unsubscribeResponses();
-        };
     }, [watchesCuration, projectId, decidedBy, queryClient]);
 
     useEffect(() => {
         if (!watchesAnnotation || !projectId || !annotationId) return;
         const key = annotationQueries.byId(annotationId).queryKey;
         const keyText = JSON.stringify(key);
-        const pending = new Map<number, Map<string, IAnnotationNote>>();
-        const visit = new Map<string, IAnnotationNote>();
-        let unresolved: { before: IAnnotationNote[]; notes: IAnnotationNote[] }[] = [];
-        const current = () => {
+        const notesBeforeSave = new Map<number, Map<string, IAnnotationNote>>();
+        const savedNotesCacheMayLack = new Map<string, IAnnotationNote>();
+        let savedToClonesAwaitingRead: { before: IAnnotationNote[]; notes: IAnnotationNote[] }[] = [];
+        const notesNow = () => {
             const notes = new Map<string, IAnnotationNote>();
             const cached = queryClient.getQueryData(key) as { notes?: IAnnotationNote[] } | undefined;
             for (const note of cached?.notes ?? []) if (note.analysis) notes.set(note.analysis, note);
-            visit.forEach((note, analysis) => notes.set(analysis, { ...notes.get(analysis), ...note }));
+            savedNotesCacheMayLack.forEach((note, analysis) =>
+                notes.set(analysis, { ...notes.get(analysis), ...note })
+            );
             return notes;
         };
 
         const unsubscribeSaves = queryClient.getMutationCache().subscribe((event) => {
-            if (event.type !== 'updated') return;
-            const { mutation, action } = event;
-            const notes = notesSaved(mutation.state.variables, annotationId);
+            const { mutation } = event;
+            if (!mutation || !isNotesSave(mutation.options.mutationKey)) return;
+            if (event.type === 'added') {
+                notesBeforeSave.set(mutation.mutationId, notesNow());
+                return;
+            }
+            if (event.type !== 'updated' || (event.action.type !== 'success' && event.action.type !== 'error')) return;
+            const before = notesBeforeSave.get(mutation.mutationId);
+            notesBeforeSave.delete(mutation.mutationId);
+            if (!before || event.action.type === 'error') return;
+            const notes = notesSaved(mutation.options.mutationKey, mutation.state.variables, annotationId);
             if (!notes) return;
-            if (action.type === 'pending') {
-                if (!pending.has(mutation.mutationId)) pending.set(mutation.mutationId, current());
-            } else if (action.type === 'success') {
-                const before = pending.get(mutation.mutationId);
-                pending.delete(mutation.mutationId);
-                if (!before) return;
-                const after = notes.map((n) => ({ ...n, study: n.study ?? before.get(n.analysis ?? '')?.study }));
-                for (const note of after) if (note.analysis) visit.set(note.analysis, note);
-                record.current(
-                    projectId,
-                    analysisEdits([...before.values()], after, decidedBy, pmidsInCache(queryClient))
-                );
-                const unknown = after.filter((n) => n.analysis && !before.has(n.analysis));
-                if (unknown.length) unresolved.push({ before: [...before.values()], notes: unknown });
-            } else if (action.type === 'error') {
-                pending.delete(mutation.mutationId);
+            const after = notes.map((n) => ({ ...n, study: n.study ?? before.get(n.analysis ?? '')?.study }));
+            for (const note of after) if (note.analysis) savedNotesCacheMayLack.set(note.analysis, note);
+            record.current(projectId, analysisEdits([...before.values()], after, decidedBy, pmidsInCache(queryClient)));
+            const savedToClones = after.filter((n) => n.analysis && !before.has(n.analysis));
+            if (savedToClones.length) {
+                savedToClonesAwaitingRead.push({ before: [...before.values()], notes: savedToClones });
             }
         });
 
         const unsubscribeReads = queryClient.getQueryCache().subscribe((event) => {
-            if (!unresolved.length || event.type !== 'updated' || event.action.type !== 'success') return;
+            if (!savedToClonesAwaitingRead.length || event.type !== 'updated' || event.action.type !== 'success') {
+                return;
+            }
             if (JSON.stringify(event.query.queryKey) !== keyText) return;
             const fresh = (event.query.state.data as { notes?: IAnnotationNote[] } | undefined)?.notes ?? [];
             const pmidOf = pmidsInCache(queryClient);
-            const waiting = unresolved;
-            unresolved = [];
+            const waiting = savedToClonesAwaitingRead;
+            savedToClonesAwaitingRead = [];
             for (const { before, notes } of waiting) {
                 record.current(projectId, cloneEdits(before, fresh, notes, decidedBy, pmidOf));
             }
@@ -187,7 +174,7 @@ const DecisionEditRecorder = () => {
         };
     }, [watchesAnnotation, projectId, annotationId, decidedBy, queryClient]);
 
-    return null;
+    return <NoteNextEditContext.Provider value={noteNextEdit}>{children}</NoteNextEditContext.Provider>;
 };
 
 export default DecisionEditRecorder;

@@ -40,6 +40,7 @@ import {
 } from '@mui/material';
 import { useQueryClient } from '@tanstack/react-query';
 import ChangedInCompose, { formatActor, formatShortDate } from 'components/ChangedInCompose/ChangedInCompose';
+import { useNoteNextDecisionEdit } from 'components/DecisionEditRecorder/DecisionEditRecorder.context';
 import { mapStubsToStudysetPayload } from 'helpers/Extraction.helpers';
 import {
     useGetAnnotationById,
@@ -51,11 +52,7 @@ import {
     useUpdateStudyset,
 } from 'hooks';
 import annotationQueries from 'hooks/annotations/annotationQueries';
-import {
-    decisionEditsQueryKey,
-    recordDecisionEdits,
-    setPendingDecisionNote,
-} from 'hooks/decisionEdits/decisionEdits.api';
+import { decisionEditsQueryKey, recordDecisionEdits } from 'hooks/decisionEdits/decisionEdits.api';
 import {
     exclusionLabels,
     IAnnotationNote,
@@ -1860,6 +1857,7 @@ const ProjectReview = () => {
 
     const updateCurationColumns = useUpdateCurationColumns();
     const setAllowEditMetaAnalyses = useAllowEditMetaAnalyses();
+    const noteNextDecisionEdit = useNoteNextDecisionEdit();
 
     const curationSummary = useGetCurationSummary();
     const extractionSummary = useGetExtractionSummary(projectId);
@@ -2169,7 +2167,7 @@ const ProjectReview = () => {
         if (applied.pmid) keys.unshift(studyEditKey(applied.pmid));
 
         if (managed?.keeps === 'edits') {
-            setPendingDecisionNote(keys, note);
+            noteNextDecisionEdit(keys, note);
         } else {
             recordDecisionEdits(
                 projectId,
@@ -2234,7 +2232,7 @@ const ProjectReview = () => {
         ];
 
         if (managed?.keeps === 'edits') {
-            setPendingDecisionNote(keys, note);
+            noteNextDecisionEdit(keys, note);
         } else {
             recordDecisionEdits(
                 projectId,

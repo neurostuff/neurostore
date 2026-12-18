@@ -20,6 +20,7 @@ const annotationQueries = {
         }),
     mutations: {
         update: () => [...annotationQueries.all(), 'update'] as const,
+        updateNotes: () => [...annotationQueries.all(), 'update-notes'] as const,
     },
 };
 
