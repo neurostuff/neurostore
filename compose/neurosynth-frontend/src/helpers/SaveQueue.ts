@@ -6,6 +6,7 @@
  * - `flush()` sends everything now and returns a promise that resolves once the queue is empty. Concurrent calls
  *   share one promise. It rejects with a SaveQueueError if the queue cannot be emptied.
  * - Only one send is in flight at a time. Ops enqueued during a send are sent afterwards, in the same flush.
+ * - `nextBatch` can cut the pending ops into several sends, made one after another in the same flush.
  * - A failed batch is never dropped: it is put back in front of newer ops, and the next edit or flush retries it.
  */
 
@@ -38,6 +39,8 @@ export interface SaveQueueOptions<TOp> {
     send: (ops: TOp[]) => Promise<void>;
     /** Merge an incoming op into the pending ops. Defaults to appending. */
     coalesce?: (pending: TOp[], incoming: TOp) => TOp[];
+    /** How many ops from the front of the pending ops go in the next send. Defaults to all of them. */
+    nextBatch?: (pending: TOp[]) => number;
     /** Decide what a rejected send means. Defaults to `retry`. */
     classifyError?: (error: unknown) => SaveQueueErrorClass;
     /** Called once each time the queue enters `failed` or `conflict`. */
@@ -51,6 +54,7 @@ export interface SaveQueueOptions<TOp> {
 export class SaveQueue<TOp> {
     private readonly send: (ops: TOp[]) => Promise<void>;
     private readonly coalesce: (pending: TOp[], incoming: TOp) => TOp[];
+    private readonly nextBatch: (pending: TOp[]) => number;
     private readonly classifyError: (error: unknown) => SaveQueueErrorClass;
     private readonly onError: ((error: SaveQueueError) => void) | undefined;
     private readonly debounceMs: number;
@@ -72,6 +76,7 @@ export class SaveQueue<TOp> {
     constructor(options: SaveQueueOptions<TOp>) {
         this.send = options.send;
         this.coalesce = options.coalesce ?? ((pending, incoming) => [...pending, incoming]);
+        this.nextBatch = options.nextBatch ?? ((pending) => pending.length);
         this.classifyError = options.classifyError ?? (() => 'retry');
         this.onError = options.onError;
         this.debounceMs = options.debounceMs ?? 2500;
@@ -152,8 +157,9 @@ export class SaveQueue<TOp> {
 
     private async run(): Promise<void> {
         while (this.pending.length > 0) {
-            this.inFlight = this.pending;
-            this.pending = [];
+            const size = Math.max(1, this.nextBatch(this.pending));
+            this.inFlight = this.pending.slice(0, size);
+            this.pending = this.pending.slice(size);
             this.error = undefined;
             this.setStatus('flushing');
 
