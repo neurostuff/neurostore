@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import os
 import time
 from pathlib import Path
@@ -102,10 +103,8 @@ def wait_until_up(seconds=90, settle=0):
     time.sleep(settle)
     deadline = time.time() + seconds
     while time.time() < deadline:
-        try:
+        with contextlib.suppress(requests.RequestException):
             if requests.get(f"{BASE_URL}/admin/login", timeout=3).status_code == 200:
                 return
-        except requests.RequestException:
-            pass
         time.sleep(1)
     raise SystemExit(f"listmonk did not come up at {BASE_URL}")
