@@ -32,7 +32,7 @@ describe(PAGE_NAME, () => {
     it('should show composing as the only live destination', () => {
         cy.visit('/');
         cy.contains('button', 'Compose it yourself').should('be.enabled');
-        cy.contains('button', 'Explore meta-analyses').should('be.disabled').and('contain', 'Coming soon');
+        cy.contains('button', 'Meta-analyses').should('be.disabled').and('contain', 'Coming soon');
         cy.contains('button', 'Data stories').should('not.exist');
         cy.contains('button', 'Build one with Synthesizer').should('be.disabled').and('contain', 'Coming soon');
     });
@@ -60,7 +60,7 @@ describe(PAGE_NAME, () => {
         });
         cy.contains('Your meta-analyses').should('not.exist');
         cy.contains('coordinates').should('not.exist');
-        cy.contains('button', 'Explore meta-analyses').should('be.disabled').and('contain', 'Coming soon');
+        cy.contains('button', 'Meta-analyses').should('be.disabled').and('contain', 'Coming soon');
         cy.contains('button', 'Compose it yourself').click();
         cy.location('pathname').should('eq', '/projects');
     });

@@ -56,7 +56,7 @@ describe('PersonalHub', () => {
     it('offers composing as the only live destination and takes the user to their projects', async () => {
         render(<PersonalHub />);
 
-        ['Explore meta-analyses', 'Build one with Synthesizer'].forEach((label) => {
+        ['Meta-analyses', 'Build one with Synthesizer'].forEach((label) => {
             const destination = screen.getByRole('button', { name: new RegExp(label, 'i') });
             expect(destination).toBeDisabled();
             expect(destination).toHaveTextContent(/coming soon/i);

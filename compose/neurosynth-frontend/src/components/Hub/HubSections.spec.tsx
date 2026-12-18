@@ -24,7 +24,7 @@ const iconColors = () =>
     screen.getAllByRole('button').map((tile) => getComputedStyle(tile.querySelector('svg')!.parentElement!).color);
 
 const sectionBorderColors = () =>
-    ['Explore the literature', 'Create a meta-analysis'].map(
+    ['Explore', 'Create a meta-analysis'].map(
         (title) =>
             getComputedStyle(screen.getAllByText(title).find((element) => !element.closest('button'))!)
                 .borderBottomColor
