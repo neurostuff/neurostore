@@ -378,7 +378,8 @@ def cached_for_owners(timeout):
     """Cache a response that differs by caller only where the caller owns a record in it.
 
     One shared entry holds the response and the owners it names (`owner_id`); a caller
-    who is none of them is served it, and an owner gets an entry of their own. Shared
+    who is none of them is served it, and an owner gets an entry of their own. So does an
+    admin, who is shown what others are not (a base study's private versions). Shared
     keys end in ``_owners``, so entries cached before owners were hidden are never read.
     """
 
@@ -387,9 +388,10 @@ def cached_for_owners(timeout):
         def decorated(*args, **kwargs):
             backend = cache.cache
             caller = connexion_context.get("user")
+            admin = caller is not None and is_user_admin()
             shared_key = _cache_key("", **kwargs) + "_owners"
             shared = backend.get(shared_key)
-            if shared is not None:
+            if shared is not None and not admin:
                 value, owners = shared
                 if caller not in owners:
                     return value
@@ -400,7 +402,7 @@ def cached_for_owners(timeout):
                     return value
             with collecting_owners() as owners:
                 value = function(*args, **kwargs)
-            if caller in owners:
+            if admin or caller in owners:
                 backend.set(own_key, value, timeout=timeout)
             else:
                 backend.set(shared_key, (value, frozenset(owners)), timeout=timeout)

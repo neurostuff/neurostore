@@ -831,6 +831,26 @@ class ArticleIdentifiersSchema(Schema):
     alternative_pmcids = fields.List(fields.String())
 
 
+def _listable(study):
+    """Whether the caller may see ``study`` in a list of versions: public, their own, or
+    any for an admin (`visibility_filters`'s rule). Its owner is noted either way
+    (`owner_id`), so a response that hides it is cached apart from the owner's."""
+    from neurostore.resources.utils import is_user_admin
+
+    mine = owner_id(study.user_id) is not None
+    return study.public is True or mine or is_user_admin()
+
+
+class VisibleVersions(StringOrNested):
+    """A base study's versions, but those the caller may not see: a private version is
+    reachable by its id, never listed to others (the ingester's superseded history)."""
+
+    def _serialize(self, value, attr, obj, **kwargs):
+        if self.many and value:
+            value = [study for study in value if _listable(study)]
+        return super()._serialize(value, attr, obj, **kwargs)
+
+
 class BaseStudySchema(BaseDataSchema, ArticleIdentifiersSchema):
     metadata = fields.Dict(attribute="metadata_", dump_only=True)
     metadata_ = fields.Dict(data_key="metadata", load_only=True, allow_none=True)
@@ -852,7 +872,7 @@ class BaseStudySchema(BaseDataSchema, ArticleIdentifiersSchema):
     has_beta_and_variance_maps = fields.Bool(dump_only=True)
     #: The preferred of its full texts (GET /fulltexts/{id}); null when it has none.
     fulltext_id = fields.String(dump_only=True, allow_none=True)
-    versions = StringOrNested("StudySchema", many=True)
+    versions = VisibleVersions("StudySchema", many=True)
     features = fields.Method("get_features")
     data_sources = fields.Method(
         "dump_data_sources", dump_only=True, metadata={"detail_field": "data_sources"}
