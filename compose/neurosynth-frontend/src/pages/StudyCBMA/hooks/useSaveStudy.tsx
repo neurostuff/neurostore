@@ -28,15 +28,14 @@ import {
 } from 'pages/StudyCBMA/context/StudyCBMAContext';
 import {
     useStudy,
-    useStudyAnalyses,
     useStudyHasBeenEdited,
     useStudyUser,
     useStudyStore,
     useUpdateStudyInDB,
     useUpdateStudyIsLoading,
 } from 'stores/study/StudyStore';
-import { storeAnalysesToStudyAnalyses } from 'stores/study/StudyStore.helpers';
-import { hasDuplicateStudyAnalysisNames, hasMissingPointInfo, pointFieldsAreValidTypes } from './useSaveStudy.helpers';
+import { IStoreAnalysis, storeAnalysesToStudyAnalyses } from 'stores/study/StudyStore.helpers';
+import { hasMissingPointInfo, pointFieldsAreValidTypes, savedAnalysisIdsBySentId } from './useSaveStudy.helpers';
 import { updateExtractionTableStateStudySwapInStorage } from 'pages/Extraction/components/ExtractionTable.helpers';
 import annotationQueries from 'hooks/annotations/annotationQueries';
 import studysetQueries from 'hooks/studysets/studysetQueries';
@@ -69,7 +68,6 @@ const useSaveStudy = (
     const studyOwnerUser = useStudyUser();
     const updateStudyIsLoading = useUpdateStudyIsLoading();
     const studyHasBeenEdited = useStudyHasBeenEdited();
-    const analyses = useStudyAnalyses();
     const updateStudyInDB = useUpdateStudyInDB();
     // annotation stuff
     const { mutateAsync: updateAnnotation, isPending: updateAnnotationIsLoading } =
@@ -111,7 +109,10 @@ const useSaveStudy = (
         }
     };
 
-    const handleUpdateDB = async (annotationEdits: StudyAnnotationEdits | undefined) => {
+    const handleUpdateDB = async (
+        annotationEdits: StudyAnnotationEdits | undefined,
+        analysesForSave: IStoreAnalysis[]
+    ) => {
         const annotationHasChanges = annotationEditsHaveChanges(annotationEdits);
         try {
             if (studyHasBeenEdited) {
@@ -119,28 +120,21 @@ const useSaveStudy = (
                 // the reloaded study has real point ids, so the open table must seed again
                 bumpPointsTableSeed();
 
-                // new analyses have temporary ids until the study save creates them. Analysis names are unique,
-                // so each saved analysis is found by the name it had before saving
-                const tempIdToAnalysisId = new Map<string, string>();
-                annotationEdits?.rows
-                    .filter((row) => row.isNew)
-                    .forEach((row) => {
-                        const savedAnalysis = ((updatedStudy.analyses || []) as AnalysisReturn[]).find(
-                            (analysis) => analysis.name === row.analysis_name
-                        );
-                        if (savedAnalysis?.id) tempIdToAnalysisId.set(row.analysis, savedAnalysis.id);
-                    });
+                const savedIds = savedAnalysisIdsBySentId(
+                    analysesForSave,
+                    (updatedStudy.analyses || []) as AnalysisReturn[]
+                );
 
                 if (annotationHasChanges) {
                     await updateAnnotationInDB({
                         ...annotationEdits,
                         rows: annotationEdits.rows.map((row) => ({
                             ...row,
-                            analysis: tempIdToAnalysisId.get(row.analysis) ?? row.analysis,
+                            analysis: savedIds.get(row.analysis) ?? row.analysis,
                         })),
                     });
                 }
-                studyAnnotationsTableRef.current?.markSaved(tempIdToAnalysisId);
+                studyAnnotationsTableRef.current?.markSaved(savedIds);
                 enqueueSnackbar(annotationHasChanges ? 'Study and annotation saved' : 'Study saved', {
                     variant: 'success',
                 });
@@ -183,7 +177,10 @@ const useSaveStudy = (
         return updatedStudy;
     };
 
-    const handleClone = async (annotationEdits: StudyAnnotationEdits | undefined) => {
+    const handleClone = async (
+        annotationEdits: StudyAnnotationEdits | undefined,
+        analysesForSave: IStoreAnalysis[]
+    ) => {
         if (
             !storeStudy.id ||
             !studysetId ||
@@ -245,19 +242,16 @@ const useSaveStudy = (
             replaceStudyWithNewClonedStudy(storeStudy.id, clonedStudyId);
             updateExtractionTableStateStudySwapInStorage(projectId, storeStudy.id, clonedStudyId);
 
-            // 4. as this is a completely new study, that we've just created, the annotations are cleared.
-            // We need to update the annotations with our latest changes, and associate newly created analyses with their corresponding analysis changes.
-            //      - we do this based on the analysis names since the temp UUIDs are reinitialized by neurostore
             if (annotationEditsHaveChanges(annotationEdits)) {
-                const analysisIdToName = new Map(analyses.map((analysis) => [analysis.id, analysis.name]));
-                const cloneAnalysisNameToId = new Map(
-                    ((updatedClone.analyses || []) as AnalysisReturn[]).map((analysis) => [analysis.name, analysis.id])
+                const cloneIds = savedAnalysisIdsBySentId(
+                    analysesForSave,
+                    (updatedClone.analyses || []) as AnalysisReturn[]
                 );
                 await updateAnnotationInDB({
                     ...annotationEdits,
                     rows: annotationEdits.rows.map((row) => {
                         if (row.study !== storeStudy.id) return row;
-                        const clonedAnalysisId = cloneAnalysisNameToId.get(analysisIdToName.get(row.analysis));
+                        const clonedAnalysisId = cloneIds.get(row.analysis);
                         if (!clonedAnalysisId) return row;
                         return { ...row, analysis: clonedAnalysisId, study: clonedStudyId };
                     }),
@@ -291,40 +285,30 @@ const useSaveStudy = (
         pointsTableRef.current?.flushPoints();
         const analysesForSave = useStudyStore.getState().study.analyses;
 
-        const { isValid: analysisNamesAreValid, errorMessage: hasDuplicateErrorMessage } =
-            hasDuplicateStudyAnalysisNames(analysesForSave);
-        if (!analysisNamesAreValid) {
-            enqueueSnackbar(hasDuplicateErrorMessage, { variant: 'warning' });
-            return;
-        }
-
-        const { isValid: allPointsHaveData, errorMessage: emptyPointErrorMessage } =
-            hasMissingPointInfo(analysesForSave);
-        if (!allPointsHaveData) {
-            enqueueSnackbar(emptyPointErrorMessage, { variant: 'warning' });
-            return;
-        }
-
-        const { isValid: pointFieldsAreValid, errorMessage: nonNumericPointErrorMessage } =
-            pointFieldsAreValidTypes(analysesForSave);
-        if (!pointFieldsAreValid) {
-            enqueueSnackbar(nonNumericPointErrorMessage, { variant: 'warning' });
-            return;
-        }
-
         // the study annotations table holds the draft annotation until now
         const annotationEdits = studyAnnotationsTableRef.current?.getAnnotationEdits();
 
         const currentUserOwnsThisStudy = (studyOwnerUser || null) === (user?.sub || undefined);
-        if (currentUserOwnsThisStudy) {
-            await handleUpdateDB(annotationEdits);
-        } else {
-            if (studyHasBeenEdited) {
-                return await handleClone(annotationEdits);
-            } else {
-                await handleUpdateDB(annotationEdits);
+        const willClone = !currentUserOwnsThisStudy && studyHasBeenEdited;
+
+        if (studyHasBeenEdited) {
+            const { isValid: allPointsHaveData, errorMessage: emptyPointErrorMessage } =
+                hasMissingPointInfo(analysesForSave);
+            if (!allPointsHaveData) {
+                enqueueSnackbar(emptyPointErrorMessage, { variant: 'warning' });
+                return;
+            }
+
+            const { isValid: pointFieldsAreValid, errorMessage: nonNumericPointErrorMessage } =
+                pointFieldsAreValidTypes(analysesForSave);
+            if (!pointFieldsAreValid) {
+                enqueueSnackbar(nonNumericPointErrorMessage, { variant: 'warning' });
+                return;
             }
         }
+
+        if (willClone) return await handleClone(annotationEdits, analysesForSave);
+        await handleUpdateDB(annotationEdits, analysesForSave);
     };
 
     const isLoading =

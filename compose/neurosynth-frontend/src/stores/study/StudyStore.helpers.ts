@@ -222,6 +222,8 @@ export const studyAnalysesToStoreAnalyses = (
     return sortByOrder(studyAnalyses);
 };
 
+export const sentAnalysisOrder = (position: number) => position + 1;
+
 export const storeAnalysesToStudyAnalyses = (analyses?: IStoreAnalysis[]): AnalysisRequest[] => {
     // the backend API complains when we give an analysis ID that does not exist.
     // we therefore need to scrub the id from the analysis if it was newly created by us.
@@ -270,7 +272,7 @@ export const storeAnalysesToStudyAnalyses = (analyses?: IStoreAnalysis[]): Analy
                 conditions: scrubbedConditions,
                 points: studyPoints,
                 id: isNew ? undefined : analysisArgs.id,
-                order: index + 1, // order is not 0 indexed in the BE
+                order: sentAnalysisOrder(index),
             };
         }
     );
