@@ -52,6 +52,12 @@ included, keeps reading the store.
 - A split import can be partly saved: the requests before the failed one are stored, the rest are not, until
   the queue succeeds.
 - A drag's index is exact only because the whole column is loaded. Paged columns would need another rule.
+- "Promote all" sends one `move` per stub, so a large board sends up to 15,000 moves in a request. The
+  server's move loop scans the source column for each stub. Timed in plain Python (no database) for 15,000
+  moves out of a 40,000-stub column: 0.08 s when the moved stubs are at the top in board order, as promote-all
+  sends them; 6.2 s when scattered; 9.7 s when at the bottom. All are well under nginx's 60 s timeout, so bulk
+  moves are kept as they are. A lookup by stub id only halved the worst case (5.4 s) and was not built. Timing
+  a real promote-all on the largest project before release is worth doing, but does not block this.
 
 ## Rejected
 
