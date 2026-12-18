@@ -55,18 +55,10 @@ const HubSectionsStyles: Style = {
         lineHeight: 1.45,
         marginTop: '0.15rem',
     },
-    comingSoonTag: {
-        height: '18px',
-        fontSize: '0.62rem',
-        fontWeight: 700,
-        letterSpacing: '0.04em',
-    },
     darkTitle: { color: 'primary.contrastText' },
     darkDescription: { color: 'rgba(255,255,255,0.72)' },
-    darkComingSoonTag: { backgroundColor: 'rgba(255,255,255,0.2)', color: 'rgba(255,255,255,0.88)' },
     lightTitle: { color: 'text.primary' },
     lightDescription: { color: 'text.secondary' },
-    lightComingSoonTag: { backgroundColor: 'rgba(0,0,0,0.06)', color: 'text.secondary' },
 };
 
 export default HubSectionsStyles;

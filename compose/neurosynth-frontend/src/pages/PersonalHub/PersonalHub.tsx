@@ -8,7 +8,7 @@ import { usePageMetadata } from '../../../seo/hooks';
 
 const PersonalHub = () => {
     usePageMetadata({
-        title: 'Home | Neurosynth Compose',
+        title: 'Home | Neurosynth',
         description: 'Pick up your recent projects and meta-analyses, or start a new one.',
         canonicalPath: '/',
     });

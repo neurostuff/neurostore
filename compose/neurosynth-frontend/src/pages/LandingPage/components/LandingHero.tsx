@@ -14,7 +14,7 @@ const LandingHero = () => {
         <Box sx={LandingHeroStyles.hero}>
             <Box sx={LandingHeroStyles.textColumn}>
                 <Typography variant="h1" sx={LandingHeroStyles.title}>
-                    Welcome to neurosynth compose
+                    Welcome to neurosynth
                 </Typography>
                 <Typography variant="h5" sx={LandingHeroStyles.subtitle}>
                     A free and open platform for neuroimaging meta-analysis

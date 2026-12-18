@@ -11,9 +11,9 @@ type PageMetadata = {
     siteName?: string;
 };
 
-const DEFAULT_SITE_NAME = 'Neurosynth Compose';
+const DEFAULT_SITE_NAME = 'Neurosynth';
 const DEFAULT_IMAGE_PATH = '/static/brain-analysis.png';
-const DEFAULT_IMAGE_ALT = 'Neurosynth Compose brain visualization';
+const DEFAULT_IMAGE_ALT = 'Neurosynth brain visualization';
 const DEFAULT_OG_TYPE = 'website';
 
 const normalizeUrl = (value: string) => value.replace(/\/$/, '');

@@ -1,13 +1,24 @@
 import { useAuth0 } from '@auth0/auth0-react';
 import { KeyboardArrowDown, OpenInNew } from '@mui/icons-material';
-import { Box, Button, Toolbar, Typography } from '@mui/material';
-import CreateProjectButton from 'components/Buttons/CreateProjectButton';
+import { Box, Button, ButtonGroup, Toolbar, Tooltip, Typography } from '@mui/material';
 import NeurosynthAvatar from 'components/Navbar/NeurosynthAvatar';
 import { NavLink, useNavigate } from 'react-router-dom';
 import NavToolbarPopupSubMenu from './NavToolbarPopupSubMenu';
 import { INav } from './Navbar';
 import NavbarStyles from './Navbar.styles';
 import NavToolbarStyles from './NavToolbar.styles';
+
+const MENU_ITEM_SX = [NavToolbarStyles.menuItemColor, NavToolbarStyles.menuItemPadding, NavToolbarStyles.menuItem];
+
+const ComingSoonButton = ({ label }: { label: string }) => (
+    <Tooltip title="Coming soon">
+        <Box component="span" sx={NavToolbarStyles.comingSoonWrapper}>
+            <Button disabled sx={[...MENU_ITEM_SX, NavToolbarStyles.comingSoonMenuItem]}>
+                {label}
+            </Button>
+        </Box>
+    </Tooltip>
+);
 
 const NavToolbar = (props: INav) => {
     const { isAuthenticated } = useAuth0();
@@ -18,64 +29,47 @@ const NavToolbar = (props: INav) => {
             <Box sx={NavbarStyles.toolbar}>
                 <Box sx={{ display: 'flex', alignItems: 'center' }}>
                     <Box component={NavLink} to="/" sx={NavbarStyles.logoContainer}>
-                        <Box
-                            component="img"
-                            sx={NavbarStyles.logo}
-                            alt="neurosynth compose logo"
-                            src="/static/synth.png"
-                        />
-                        <Typography sx={NavbarStyles.logoText}>neurosynth compose</Typography>
+                        <Box component="img" sx={NavbarStyles.logo} alt="neurosynth logo" src="/static/synth.png" />
+                        <Typography sx={NavbarStyles.logoText}>neurosynth</Typography>
                     </Box>
                 </Box>
 
                 <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                    {isAuthenticated && (
-                        <>
-                            <CreateProjectButton />
-                            <Button
-                                onClick={() => navigate('/projects')}
-                                sx={[
-                                    NavToolbarStyles.menuItemColor,
-                                    NavToolbarStyles.menuItemPadding,
-                                    NavToolbarStyles.menuItem,
-                                ]}
-                            >
-                                my projects
-                            </Button>
-                        </>
+                    <ButtonGroup variant="text" sx={NavToolbarStyles.exploreGroup}>
+                        <ComingSoonButton label="explore" />
+                        <NavToolbarPopupSubMenu
+                            buttonProps={{
+                                'aria-label': 'Open explore menu',
+                                sx: [...MENU_ITEM_SX, NavToolbarStyles.exploreArrow],
+                            }}
+                            options={[
+                                { label: 'Studies', onClick: () => navigate('/base-studies') },
+                                { label: 'Decode', comingSoon: true },
+                                { label: 'Location search', comingSoon: true },
+                            ]}
+                            buttonLabel={<KeyboardArrowDown />}
+                        />
+                    </ButtonGroup>
+
+                    {isAuthenticated ? (
+                        <NavToolbarPopupSubMenu
+                            buttonProps={{ sx: MENU_ITEM_SX, endIcon: <KeyboardArrowDown /> }}
+                            options={[
+                                { label: 'My projects', onClick: () => navigate('/projects') },
+                                { label: 'My meta-analyses', comingSoon: true },
+                            ]}
+                            buttonLabel="compose"
+                        />
+                    ) : (
+                        <Button sx={MENU_ITEM_SX} endIcon={<KeyboardArrowDown />} onClick={props.onLogin}>
+                            compose
+                        </Button>
                     )}
 
-                    <NavToolbarPopupSubMenu
-                        buttonProps={{
-                            sx: [
-                                NavToolbarStyles.menuItemColor,
-                                NavToolbarStyles.menuItemPadding,
-                                NavToolbarStyles.menuItem,
-                            ],
-                            endIcon: <KeyboardArrowDown />,
-                        }}
-                        options={[
-                            {
-                                label: 'Studies',
-                                onClick: () => navigate('/base-studies'),
-                            },
-                            {
-                                label: 'Meta-Analyses',
-                                onClick: () => navigate('/meta-analyses'),
-                            },
-                        ]}
-                        buttonLabel="explore"
-                    />
+                    <ComingSoonButton label="team" />
 
                     <NavToolbarPopupSubMenu
-                        buttonProps={{
-                            sx: [
-                                NavToolbarStyles.menuItemColor,
-                                NavToolbarStyles.menuItemPadding,
-                                NavToolbarStyles.menuItem,
-                            ],
-                            endIcon: <KeyboardArrowDown />,
-                        }}
+                        buttonProps={{ sx: MENU_ITEM_SX, endIcon: <KeyboardArrowDown /> }}
                         options={[
                             {
                                 label: (

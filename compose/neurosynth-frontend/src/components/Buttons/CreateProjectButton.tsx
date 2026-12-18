@@ -1,15 +1,14 @@
 import { ButtonProps } from '@mui/material';
 import LoadingButton from 'components/Buttons/LoadingButton';
-import NavToolbarStyles from 'components/Navbar/NavToolbar.styles';
 import useCreateProjectFlow from 'components/Buttons/useCreateProjectFlow';
 import { AddCircleOutline } from '@mui/icons-material';
+import CreateProjectButtonStyles from './CreateProjectButton.styles';
 
 const CreateProjectButton = (props?: { buttonProps?: ButtonProps }) => {
     const { startCreateProject, isCreating, dialogs } = useCreateProjectFlow();
 
     const sx = {
-        ...NavToolbarStyles.menuItem,
-        ...NavToolbarStyles.createProjectButton,
+        ...CreateProjectButtonStyles.button,
         ...props?.buttonProps?.sx,
     };
 

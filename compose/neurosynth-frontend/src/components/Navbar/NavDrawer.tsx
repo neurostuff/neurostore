@@ -12,12 +12,25 @@ import {
     Toolbar,
     Typography,
 } from '@mui/material';
-import CreateProjectButton from 'components/Buttons/CreateProjectButton';
+import ComingSoonChip from 'components/ComingSoonChip/ComingSoonChip';
+import ComingSoonChipStyles from 'components/ComingSoonChip/ComingSoonChip.styles';
 import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import DrawerToggleMenu from './DrawerToggleSubMenu';
 import { INav } from './Navbar';
 import NavbarStyles from './Navbar.styles';
+
+const ComingSoonItem = ({ label }: { label: string }) => (
+    <ListItem>
+        <ListItemButton disabled>
+            <ListItemIcon />
+            <ListItemText primaryTypographyProps={{ sx: ComingSoonChipStyles.labelWithChip }}>
+                {label}
+                <ComingSoonChip tone="light" />
+            </ListItemText>
+        </ListItemButton>
+    </ListItem>
+);
 
 const NavDrawer = (props: INav) => {
     const { isAuthenticated } = useAuth0();
@@ -31,8 +44,8 @@ const NavDrawer = (props: INav) => {
                 to="/"
                 sx={[NavbarStyles.logoContainer, { flexGrow: 1, justifyContent: 'flex-end' }]}
             >
-                <img style={NavbarStyles.logo as any} alt="neurosynth compose logo" src="/static/synth.png" />
-                <Typography sx={NavbarStyles.logoText}>neurosynth compose</Typography>
+                <img style={NavbarStyles.logo as any} alt="neurosynth logo" src="/static/synth.png" />
+                <Typography sx={NavbarStyles.logoText}>neurosynth</Typography>
             </Box>
             <Box sx={{ flexGrow: 1, justifyContent: 'flex-end', display: 'flex' }}>
                 <IconButton onClick={() => setIsOpen(true)}>
@@ -41,21 +54,6 @@ const NavDrawer = (props: INav) => {
             </Box>
             <Drawer anchor="right" open={isOpen} onClose={() => setIsOpen(false)}>
                 <List sx={{ width: '260px' }}>
-                    {isAuthenticated && (
-                        <>
-                            <ListItem>
-                                <ListItemButton sx={{ padding: 0 }}>
-                                    <CreateProjectButton buttonProps={{ sx: { width: '100%', fontSize: '1rem' } }} />
-                                </ListItemButton>
-                            </ListItem>
-                            <ListItem>
-                                <ListItemButton onClick={() => navigate('/projects')}>
-                                    <ListItemIcon />
-                                    <ListItemText primary="MY PROJECTS" />
-                                </ListItemButton>
-                            </ListItem>
-                        </>
-                    )}
                     <DrawerToggleMenu labelText="EXPLORE">
                         <List>
                             <ListItem>
@@ -64,14 +62,31 @@ const NavDrawer = (props: INav) => {
                                     <ListItemText primary="STUDIES" />
                                 </ListItemButton>
                             </ListItem>
-                            <ListItem>
-                                <ListItemButton onClick={() => navigate('/meta-analyses')}>
-                                    <ListItemIcon />
-                                    <ListItemText primary="META-ANALYSES" />
-                                </ListItemButton>
-                            </ListItem>
+                            <ComingSoonItem label="DECODE" />
+                            <ComingSoonItem label="LOCATION SEARCH" />
                         </List>
                     </DrawerToggleMenu>
+                    {isAuthenticated ? (
+                        <DrawerToggleMenu labelText="COMPOSE">
+                            <List>
+                                <ListItem>
+                                    <ListItemButton onClick={() => navigate('/projects')}>
+                                        <ListItemIcon />
+                                        <ListItemText primary="MY PROJECTS" />
+                                    </ListItemButton>
+                                </ListItem>
+                                <ComingSoonItem label="MY META-ANALYSES" />
+                            </List>
+                        </DrawerToggleMenu>
+                    ) : (
+                        <ListItem>
+                            <ListItemButton onClick={props.onLogin}>
+                                <ListItemIcon />
+                                <ListItemText primary="COMPOSE" />
+                            </ListItemButton>
+                        </ListItem>
+                    )}
+                    <ComingSoonItem label="TEAM" />
                     <DrawerToggleMenu labelText="Help">
                         <List>
                             <ListItem>

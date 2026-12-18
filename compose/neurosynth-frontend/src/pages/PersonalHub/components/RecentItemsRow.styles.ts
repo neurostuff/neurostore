@@ -20,6 +20,12 @@ const RecentItemsRowStyles: Style = {
         fontWeight: 800,
         letterSpacing: '-0.01em',
     },
+    headerActions: {
+        display: 'flex',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: '0.75rem',
+    },
     viewAll: {
         fontWeight: 600,
         textTransform: 'none',
@@ -30,7 +36,7 @@ const RecentItemsRowStyles: Style = {
         flexWrap: 'wrap',
         gap: '0.75rem',
     },
-    errorMessage: {
+    statusMessage: {
         color: 'text.secondary',
         fontSize: '0.9rem',
     },

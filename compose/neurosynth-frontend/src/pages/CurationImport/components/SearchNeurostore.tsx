@@ -11,6 +11,7 @@ import {
 } from 'components/Search/search.helpers';
 import StateHandlerComponent from 'components/StateHandlerComponent/StateHandlerComponent';
 import { studiesToStubs } from 'helpers/Curation.helpers';
+import { DEFAULT_OWNER_NAME } from 'helpers/utils';
 import { baseStudiesSearchHelper } from 'hooks/studies/useGetBaseStudies.helpers';
 import { BaseStudyList } from 'neurostore-typescript-sdk';
 import { useSnackbar } from 'notistack';
@@ -228,7 +229,7 @@ const SearchNeurostore = (props: IImportArgs & { onSetSearchCriteria: (searchCri
                                 <TableCell>
                                     {studyrow?.publication || <Box sx={{ color: 'warning.dark' }}>No Journal</Box>}
                                 </TableCell>
-                                <TableCell>{studyrow?.username || 'Neurosynth-Compose'}</TableCell>
+                                <TableCell>{studyrow?.username || DEFAULT_OWNER_NAME}</TableCell>
                             </TableRow>
                         ))}
                     />
