@@ -256,7 +256,7 @@ describe('Project save requests', () => {
 
             expect(request.body.add).to.have.length(1);
             expect(request.body.add[0].stub.title).to.equal('new study');
-            expect(request.body.add[0].stub.importId).to.equal(imports[0].id);
+            expect(request.body.add[0].stub.importId).to.equal(imports?.[0].id);
             expect(request.body.updated_at).to.equal(lastPut?.repliedUpdatedAt);
         });
         expectPutsCarryNoStubs();
