@@ -96,7 +96,7 @@ describe(PAGE_NAME, () => {
         cy.location('pathname').should('match', /^\/projects\/second-project/);
     });
 
-    it("should count a signed-in user's meta-analyses on their project's card", () => {
+    it("should list a signed-in user's meta-analyses on their project's card and open one", () => {
         cy.fixture('projects/project').then((project) => {
             cy.intercept(
                 { method: 'GET', pathname: '/api/projects' },
@@ -124,6 +124,9 @@ describe(PAGE_NAME, () => {
         cy.login('mocked').visit('/').wait('@recentProjectsFixture').wait('@projectMetaAnalysesFixture');
         cy.contains('button', 'Bulk import test').should('contain', 'Meta Analyses (2)');
         cy.contains('Your meta-analyses').should('not.exist');
+        cy.get('ul[aria-label="Meta-analyses in Bulk import test"] a').should('have.length', 2);
+        cy.contains('a', 'First').click();
+        cy.location('pathname').should('match', /^\/projects\/[^/]+\/meta-analyses\/meta-analysis-1$/);
     });
 
     it('should stack the personal hub without sideways scrolling at 390px', () => {
