@@ -61,6 +61,55 @@ def _sync_neurostore_study(record):
     commit_session()
 
 
+#: The provenance sections the frontend reads without checking they exist.
+_PROVENANCE_SECTIONS = ("curationMetadata", "extractionMetadata", "metaAnalysisMetadata")
+
+
+def default_provenance(record):
+    """The provenance of a project that has not been curated: the document the
+    frontend gives a new project, with the studyset and annotation the project
+    was created over. Such a project is ready for meta-analyses."""
+    studyset_id = record.neurostore_studyset_id
+    annotation_id = record.neurostore_annotation_id
+    return {
+        "type": record.type or "CBMA",
+        "curationMetadata": {
+            "columns": [],
+            "prismaConfig": {
+                "isPrisma": False,
+                "identification": {"exclusionTags": []},
+                "screening": {"exclusionTags": []},
+                "eligibility": {"exclusionTags": []},
+            },
+            "infoTags": [],
+            "exclusionTags": [],
+            "identificationSources": [],
+            "imports": [],
+        },
+        "extractionMetadata": {
+            "studysetId": studyset_id,
+            "annotationId": annotation_id,
+            "studyStatusList": [],
+        },
+        "metaAnalysisMetadata": {
+            "canEditMetaAnalyses": bool(studyset_id and annotation_id),
+        },
+    }
+
+
+def _with_default_sections(provenance, record):
+    """``provenance`` with a default for each section that is missing, or the
+    whole default document in place of ``null``. Projects created through the
+    API without provenance stored ``null``, and the projects page failed on it."""
+    if not isinstance(provenance, dict):
+        return default_provenance(record)
+    missing = [k for k in _PROVENANCE_SECTIONS if not isinstance(provenance.get(k), dict)]
+    if not missing:
+        return provenance
+    defaults = default_provenance(record)
+    return {**provenance, **{k: defaults[k] for k in missing}}
+
+
 def _include_provenance(args):
     if args is None:
         return True
@@ -70,15 +119,20 @@ def _include_provenance(args):
 def _detail_provenance(record, args):
     if not _include_provenance(args):
         return None
-    return curation_store.document(
-        record, include_stubs=bool((args or {}).get("include_stubs", True))
+    return _with_default_sections(
+        curation_store.document(
+            record, include_stubs=bool((args or {}).get("include_stubs", True))
+        ),
+        record,
     )
 
 
 def _list_provenance(record, args):
     if not _include_provenance(args):
         return None
-    return _filter_project_list_provenance(curation_store.placement_document(record))
+    return _filter_project_list_provenance(
+        _with_default_sections(curation_store.placement_document(record), record)
+    )
 
 
 @lru_cache(maxsize=None)
@@ -518,13 +572,18 @@ class ProjectsView(ObjectView, ListView):
         has_provenance = "provenance" in data
         provenance = data.pop("provenance", None)
         record = cls.update_or_create(data, id, commit=False)
+        if provenance is None and (has_provenance or id is None):
+            # A new project without provenance, or a null one sent: store the
+            # default document, never null.
+            provenance = default_provenance(record)
+            has_provenance = True
         if has_provenance:
             curation_store.save(record, provenance, keep_stubs=bool(keep_stubs))
         commit_session()
         db.session.refresh(record)
         if not has_provenance:
             provenance = curation_store.document(record)
-        return record, provenance
+        return record, _with_default_sections(provenance, record)
 
     def _written(self, record, provenance):
         return make_json_response(

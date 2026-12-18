@@ -42,6 +42,78 @@ def test_create_project_rejects_invalid_type(auth_client):
     assert response.status_code == 422
 
 
+def _assert_default_provenance(provenance, studyset_id, annotation_id):
+    assert provenance["curationMetadata"]["columns"] == []
+    assert provenance["curationMetadata"]["prismaConfig"]["isPrisma"] is False
+    assert provenance["extractionMetadata"] == {
+        "studysetId": studyset_id,
+        "annotationId": annotation_id,
+        "studyStatusList": [],
+    }
+    assert provenance["metaAnalysisMetadata"] == {
+        "canEditMetaAnalyses": bool(studyset_id and annotation_id)
+    }
+
+
+@pytest.mark.parametrize("sent", [{}, {"provenance": None}])
+def test_a_project_created_without_provenance_stores_the_default(
+    sent, session, auth_client
+):
+    response = auth_client.post(
+        "/api/projects",
+        data={
+            "name": "made through the API",
+            "neurostore_studyset_id": "apiStudyset1",
+            "neurostore_annotation_id": "apiAnnotat1",
+            **sent,
+        },
+    )
+
+    assert response.status_code == 200, response.json
+    _assert_default_provenance(
+        response.json["provenance"], "apiStudyset1", "apiAnnotat1"
+    )
+    project_id = response.json["id"]
+    session.expire_all()
+    assert session.get(Project, project_id).provenance_extra is not None
+    detail = auth_client.get(f"/api/projects/{project_id}")
+    assert detail.json["provenance"] == response.json["provenance"]
+
+
+def test_a_project_stored_with_null_provenance_reads_as_the_default(
+    session, auth_client
+):
+    response = auth_client.post("/api/projects", data={"name": "legacy null"})
+    project_id = response.json["id"]
+    project = session.get(Project, project_id)
+    project.provenance_extra = None
+    session.commit()
+
+    detail = auth_client.get(f"/api/projects/{project_id}")
+    _assert_default_provenance(detail.json["provenance"], None, None)
+
+    listed = auth_client.get(f"/api/projects?user_id={auth_client.username}&page_size=100")
+    card = next(p for p in listed.json["results"] if p["id"] == project_id)
+    assert card["provenance"]["extractionMetadata"]["studysetId"] is None
+    assert card["provenance"]["curationMetadata"]["columns"] == []
+
+
+def test_a_partial_provenance_reads_with_its_missing_sections(session, auth_client):
+    response = auth_client.post(
+        "/api/projects",
+        data={
+            "name": "partial",
+            "provenance": {"extractionMetadata": {"studysetId": None, "annotationId": None}},
+        },
+    )
+    project_id = response.json["id"]
+
+    provenance = auth_client.get(f"/api/projects/{project_id}").json["provenance"]
+    assert provenance["extractionMetadata"] == {"studysetId": None, "annotationId": None}
+    assert provenance["curationMetadata"]["columns"] == []
+    assert provenance["metaAnalysisMetadata"] == {"canEditMetaAnalyses": False}
+
+
 def test_get_all_projects(session, app, auth_client, user_data):
     projects = session.execute(select(Project)).scalars().all()
 
