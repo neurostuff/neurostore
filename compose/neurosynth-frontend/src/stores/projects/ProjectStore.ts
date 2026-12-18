@@ -153,7 +153,7 @@ export const useProjectStore = create<TProjectStore>()(
             };
             const id = useProjectStore.getState().id;
 
-            const res = await API.NeurosynthServices.ProjectsService.projectsIdPut(id || '', true, {
+            const res = await API.NeurosynthServices.ProjectsService.projectsIdPut(id || '', true, undefined, {
                 neurostore_studyset_id: undefined,
                 neurostore_annotation_id: undefined,
                 provenance: emptyProvenance,

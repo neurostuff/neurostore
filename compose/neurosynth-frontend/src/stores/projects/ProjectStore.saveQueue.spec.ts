@@ -63,7 +63,7 @@ describe('project save queue', () => {
         await vi.advanceTimersByTimeAsync(2500);
 
         expect(projectsIdPut).toHaveBeenCalledTimes(1);
-        expect(projectsIdPut.mock.calls[0][2]).toMatchObject({ name: 'ab', description: 'd' });
+        expect(projectsIdPut.mock.calls[0][3]).toMatchObject({ name: 'ab', description: 'd' });
         expect(useProjectStore.getState().updated_at).toBe(T1);
     });
 
@@ -83,7 +83,7 @@ describe('project save queue', () => {
         resolveGet({ data: { updated_at: T0 } });
         await vi.advanceTimersByTimeAsync(0);
 
-        expect(projectsIdPut.mock.calls[0][2]).toMatchObject({ name: 'second' });
+        expect(projectsIdPut.mock.calls[0][3]).toMatchObject({ name: 'second' });
     });
 
     it('sends an edit made during the PUT in a second save, without a false out-of-sync error', async () => {
@@ -99,7 +99,7 @@ describe('project save queue', () => {
         await vi.advanceTimersByTimeAsync(0);
 
         expect(projectsIdPut).toHaveBeenCalledTimes(2);
-        expect(projectsIdPut.mock.calls[1][2]).toMatchObject({ name: 'second' });
+        expect(projectsIdPut.mock.calls[1][3]).toMatchObject({ name: 'second' });
         expect(enqueueSnackbar).not.toHaveBeenCalled();
         expect(peekProjectSaveQueue('p1')?.getSnapshot().status).toBe('idle');
     });
@@ -131,7 +131,7 @@ describe('project save queue', () => {
         useProjectStore.getState().updateProjectName('b');
         await vi.advanceTimersByTimeAsync(2500);
         expect(projectsIdPut).toHaveBeenCalledTimes(5);
-        expect(projectsIdPut.mock.calls[4][2]).toMatchObject({ name: 'b' });
+        expect(projectsIdPut.mock.calls[4][3]).toMatchObject({ name: 'b' });
         expect(peekProjectSaveQueue('p1')?.getSnapshot().status).toBe('idle');
     });
 
@@ -172,8 +172,8 @@ describe('project save queue: what is sent and to which project', () => {
         await vi.advanceTimersByTimeAsync(2500);
 
         expect(projectsIdPut).toHaveBeenCalledTimes(1);
-        expect(projectsIdPut.mock.calls[0][2].provenance).toEqual(useProjectStore.getState().provenance);
-        expect(projectsIdPut.mock.calls[0][2].provenance.curationMetadata.columns).toEqual(columns);
+        expect(projectsIdPut.mock.calls[0][3].provenance).toEqual(useProjectStore.getState().provenance);
+        expect(projectsIdPut.mock.calls[0][3].provenance.curationMetadata.columns).toEqual(columns);
     });
 
     it('does not save when another project is loaded before the save starts', async () => {

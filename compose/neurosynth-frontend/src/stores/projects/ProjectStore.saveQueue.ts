@@ -60,7 +60,7 @@ const sendProjectSave = async (projectId: string, { get, set }: TProjectStoreAcc
         provenance: { ...latest.provenance },
     };
 
-    const res = await API.NeurosynthServices.ProjectsService.projectsIdPut(projectId, true, update);
+    const res = await API.NeurosynthServices.ProjectsService.projectsIdPut(projectId, true, undefined, update);
 
     set({ updated_at: res.data.updated_at });
 
