@@ -31,7 +31,7 @@ dependencies = [
     "shortuuid~=1.0",
     "starlette>=1.10.0,<2",
     "sqlalchemy[asyncio]~=2.1.9",
-    "sqladmin~=0.32",
+    "sqladmin~=0.33",
     "sqltap",
     "webargs~=8.7",
     "wrapt~=2.5",
