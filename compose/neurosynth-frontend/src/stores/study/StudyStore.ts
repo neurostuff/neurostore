@@ -82,7 +82,11 @@ export const useStudyStore = create<
                         },
                     }));
                     try {
-                        const studyRes = await API.NeurostoreServices.StudiesService.studiesIdGet(studyId, true);
+                        const studyRes = await API.NeurostoreServices.StudiesService.studiesIdGet(
+                            studyId,
+                            undefined,
+                            true
+                        );
                         // const conditionsRes =
                         //     await API.NeurostoreServices.ConditionsService.conditionsGet();
 
@@ -179,6 +183,7 @@ export const useStudyStore = create<
                         // TODO: change return value of studiesIdPut to nested
                         const studyRes = (await API.NeurostoreServices.StudiesService.studiesIdGet(
                             state.study.id,
+                            undefined,
                             true
                         )) as AxiosResponse<StudyReturn>;
 

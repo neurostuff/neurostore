@@ -1,7 +1,7 @@
 import { ChangeHistory, Lock, Public } from '@mui/icons-material';
 import { Box, Chip, Link as MuiLink, Stepper, Typography } from '@mui/material';
 import { useGetMetaAnalysesByIds, useGetStudysetNonNestedById } from 'hooks';
-import { EAnalysisType, INeurosynthProjectReturn } from 'hooks/projects/Project.types';
+import { INeurosynthProjectReturn } from 'hooks/projects/Project.types';
 import { getCurationSummary } from 'hooks/useGetCurationSummary';
 import { getExtractionSummary } from 'hooks/useGetExtractionSummary';
 import { MetaAnalysis, ProjectReturnTypeEnum } from 'neurosynth-compose-typescript-sdk';
@@ -60,12 +60,16 @@ const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
     }, [provenance?.curationMetadata?.columns]);
 
     const extractionSummary = useMemo(() => {
-        if (!provenance.extractionMetadata.studysetId) return;
+        if (!provenance?.extractionMetadata?.studysetId) return;
 
         const studysetStudies = studyset?.studies ?? [];
-        const studyStatusesList = provenance.extractionMetadata?.studyStatusList ?? [];
+        const studyStatusesList = provenance?.extractionMetadata?.studyStatusList ?? [];
         return getExtractionSummary(studysetStudies, studyStatusesList);
-    }, [provenance.extractionMetadata?.studyStatusList, provenance.extractionMetadata.studysetId, studyset?.studies]);
+    }, [
+        provenance?.extractionMetadata?.studyStatusList,
+        provenance?.extractionMetadata?.studysetId,
+        studyset?.studies,
+    ]);
 
     const activeStep = useMemo(() => {
         if (!curationSummary) return -1;

@@ -79,10 +79,8 @@ def marks(before, after):
                 found.append((f"entity:{local_id}", "added"))
             elif item != was:
                 found.append((f"slot:{local_id}:analyses", "edited"))
-        found.extend(
-            (f"entity:{local_id}", "removed")
-            for local_id in old.keys() - new.keys() - set(rekeyed.values())
-        )
+        kept = new.keys() | set(rekeyed.values())
+        found.extend((f"entity:{local_id}", "removed") for local_id in old if local_id not in kept)
     return found
 
 

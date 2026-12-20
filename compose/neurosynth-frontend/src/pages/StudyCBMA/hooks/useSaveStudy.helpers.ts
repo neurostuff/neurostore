@@ -1,30 +1,35 @@
+import { AnalysisReturn } from 'neurostore-typescript-sdk';
 import {
     IStoreAnalysis,
     pointHasInvalidEntry,
     pointIsMissingCoordinate,
     pointIsUnset,
+    sentAnalysisOrder,
 } from 'stores/study/StudyStore.helpers';
 
-export const hasDuplicateStudyAnalysisNames = (
-    analyses: IStoreAnalysis[]
-): { errorMessage: string; isValid: boolean } => {
-    const set = new Set();
-    for (let i = 0; i < analyses.length; i++) {
-        const analysis = analyses[i];
+export const savedAnalysisIdsBySentId = (
+    sentAnalyses: IStoreAnalysis[],
+    savedAnalyses: AnalysisReturn[]
+): Map<string, string> => {
+    const saved = savedAnalyses.filter((analysis): analysis is AnalysisReturn & { id: string } => !!analysis.id);
+    const byId = new Map(saved.map((analysis) => [analysis.id, analysis.id]));
+    const bySourceId = new Map(
+        saved.filter((analysis) => analysis.source_id).map((analysis) => [analysis.source_id as string, analysis.id])
+    );
+    const byOrder = new Map(
+        saved.filter((analysis) => typeof analysis.order === 'number').map((analysis) => [analysis.order, analysis.id])
+    );
 
-        if (set.has(analysis.name)) {
-            return {
-                errorMessage: `Duplicate analysis name: ${analysis.name}. Please give your analyses unique names and try again.`,
-                isValid: false,
-            };
-        } else {
-            set.add(analysis.name);
-        }
-    }
-    return {
-        errorMessage: '',
-        isValid: true,
-    };
+    const savedIds = new Map<string, string>();
+    sentAnalyses.forEach((analysis, index) => {
+        if (!analysis.id) return;
+        const savedId = analysis.isNew
+            ? byOrder.get(sentAnalysisOrder(index))
+            : (byId.get(analysis.id) ?? bySourceId.get(analysis.id) ?? byOrder.get(sentAnalysisOrder(index)));
+        if (!savedId) throw new Error(`saved study has no analysis matching ${analysis.id}`);
+        savedIds.set(analysis.id, savedId);
+    });
+    return savedIds;
 };
 
 // If every point is empty, the analysis is empty and we treat it as such. We raise the error

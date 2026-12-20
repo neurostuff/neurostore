@@ -22,7 +22,8 @@ const analysisQueries = {
                     undefined,
                     false,
                     studyId as string,
-                    undefined,
+                    undefined, // role
+                    undefined, // name
                     true
                 );
                 return (res.data.results ?? []) as AnalysisReturnNested[];
@@ -33,7 +34,11 @@ const analysisQueries = {
         byId: (analysisId: string | undefined | null): UseQueryOptions<AnalysisReturnNested> => ({
             queryKey: [...analysisQueries.analyses.details(), analysisId] as const,
             queryFn: async () => {
-                const res = await API.NeurostoreServices.AnalysesService.analysesIdGet(analysisId as string, true);
+                const res = await API.NeurostoreServices.AnalysesService.analysesIdGet(
+                    analysisId as string,
+                    undefined,
+                    true
+                );
                 return res.data as AnalysisReturnNested;
             },
             enabled: !!analysisId,
@@ -60,7 +65,6 @@ const analysisQueries = {
             queryKey: [...analysisQueries.images.list(), 'uncategorized', 'study', studyId] as const,
             queryFn: async () => {
                 const res = await API.NeurostoreServices.ImagesService.imagesGet(
-                    undefined,
                     undefined,
                     undefined,
                     undefined,
