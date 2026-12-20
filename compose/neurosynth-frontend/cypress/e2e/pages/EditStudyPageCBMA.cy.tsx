@@ -443,9 +443,16 @@ describe(PAGE_NAME, () => {
             cy.fixture('study').then((study) => {
                 const savedStudy = study as Record<string, unknown> & { analyses: Array<Record<string, unknown>> };
                 savedStudy.id = 'b-mock-study-id';
+                // neurostore returns each analysis with the order it was sent with; the new one was sent last
                 savedStudy.analyses = [
-                    ...savedStudy.analyses,
-                    { ...savedStudy.analyses[0], id: 'saved-new-analysis-id', name: 'New analysis', points: [] },
+                    ...savedStudy.analyses.map((analysis, index) => ({ ...analysis, order: index + 1 })),
+                    {
+                        ...savedStudy.analyses[0],
+                        id: 'saved-new-analysis-id',
+                        name: 'New analysis',
+                        points: [],
+                        order: savedStudy.analyses.length + 1,
+                    },
                 ];
                 cy.intercept('GET', '**/api/studies/*', savedStudy).as('studyAfterSave');
             });

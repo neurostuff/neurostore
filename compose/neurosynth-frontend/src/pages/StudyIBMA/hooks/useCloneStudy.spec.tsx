@@ -15,7 +15,7 @@ import {
 import { useParams } from 'react-router-dom';
 import { Mock, vi } from 'vitest';
 import useCloneStudy from './useCloneStudy';
-import { StudyRequest } from 'neurostore-typescript-sdk';
+import { StudyReturn } from 'neurostore-typescript-sdk';
 
 vi.mock('react-router-dom');
 vi.mock('stores/projects/ProjectStore');
@@ -35,6 +35,7 @@ const clonedStudy = {
             id: 'cloned-analysis-1',
             name: 'Motor contrast',
             order: 1,
+            source_id: 'old-analysis-id',
             study: clonedStudyId,
             images: [],
         },
@@ -99,7 +100,7 @@ describe('useCloneStudy', () => {
         const studyRequest = { name: 'Cloned title' };
         const { result } = renderHook(() => useCloneStudy());
 
-        let returnedStudy: StudyRequest | undefined;
+        let returnedStudy: StudyReturn | undefined;
         await act(async () => {
             returnedStudy = await result.current.cloneStudy(studyRequest);
         });
@@ -133,11 +134,55 @@ describe('useCloneStudy', () => {
         );
     });
 
+    it('reapplies each note to the analysis copied from it when analyses share a name', async () => {
+        (useCreateStudy as Mock).mockReturnValue({
+            isPending: false,
+            mutateAsync: vi.fn().mockResolvedValue({
+                data: {
+                    id: clonedStudyId,
+                    analyses: [
+                        { id: 'cloned-a', name: 'Greater reduction', source_id: 'old-a' },
+                        { id: 'cloned-b', name: 'Greater reduction', source_id: 'old-b' },
+                    ],
+                },
+            }),
+        });
+        (useGetAnnotationById as Mock).mockReturnValue({
+            isLoading: false,
+            data: {
+                notes: [
+                    {
+                        study: sourceStudyId,
+                        analysis_name: 'Greater reduction',
+                        analysis: 'old-a',
+                        note: { included: true },
+                    },
+                    {
+                        study: sourceStudyId,
+                        analysis_name: 'Greater reduction',
+                        analysis: 'old-b',
+                        note: { included: false },
+                    },
+                ],
+            },
+        });
+        const { result } = renderHook(() => useCloneStudy());
+
+        await act(async () => {
+            await result.current.cloneStudy({ name: 'Cloned title' });
+        });
+
+        expect(mutateAsync(useUpdateAnnotationByAnnotationAndAnalysisIds as Mock)).toHaveBeenCalledWith([
+            expect.objectContaining({ analysis: 'cloned-a', note: { included: true } }),
+            expect.objectContaining({ analysis: 'cloned-b', note: { included: false } }),
+        ]);
+    });
+
     it('returns undefined when studyId is missing', async () => {
         (useParams as Mock).mockReturnValue({ projectId, studyId: undefined });
         const { result } = renderHook(() => useCloneStudy());
 
-        let returnedStudy: StudyRequest | undefined;
+        let returnedStudy: StudyReturn | undefined;
         await act(async () => {
             returnedStudy = await result.current.cloneStudy({});
         });

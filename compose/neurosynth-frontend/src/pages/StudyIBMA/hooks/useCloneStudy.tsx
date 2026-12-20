@@ -59,13 +59,11 @@ const useCloneStudy = () => {
         if (!annotationId) return;
         const annotationNotes = (annotation?.notes || []) as NoteCollectionReturn[];
 
-        /**
-         * The old annotations are not persisted for the cloned study, so we need to apply the old
-         * annotation values to the new study. As we enforce unique analysis names, we can use the name as an identifier.
-         */
         const notesUpdate = (clone.analyses ?? [])
-            .map(({ id, name }) => {
-                const foundNote = annotationNotes.find((note) => note.study === studyId && note.analysis_name === name);
+            .map(({ id, source_id }) => {
+                const foundNote = source_id
+                    ? annotationNotes.find((note) => note.study === studyId && note.analysis === source_id)
+                    : undefined;
                 if (!foundNote) return;
                 return {
                     ...foundNote,
