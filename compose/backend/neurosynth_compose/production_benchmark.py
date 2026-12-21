@@ -1102,14 +1102,21 @@ def _ensure_result_for_meta_analysis(meta_analysis_id: str):
     return result.id
 
 
+# Seeded jobs by execution ARN, for the status stub (which receives the ARN).
+_SEEDED_JOB_IDS_BY_ARN = {}
+
+
 def _seed_jobs(job_store, *, meta_analysis_id: str, count: int, user_id="user1-id"):
     job_ids = []
     for index in range(count):
-        job_id = f"arn:aws:states:local:execution:{meta_analysis_id}:{index}"
+        execution_arn = f"arn:aws:states:local:execution:{meta_analysis_id}:{index}"
+        job_id = f"benchmark-{meta_analysis_id}-{index}"
+        _SEEDED_JOB_IDS_BY_ARN[execution_arn] = job_id
         payload = {
             "job_id": job_id,
+            "execution_arn": execution_arn,
             "meta_analysis_id": meta_analysis_id,
-            "artifact_prefix": f"benchmark/{meta_analysis_id}/{index}",
+            "artifact_prefix": job_id,
             "status": "SUCCEEDED" if index % 2 else "RUNNING",
             "environment": "testing",
             "no_upload": False,
@@ -1218,14 +1225,16 @@ def run(
             if url and "logs" in url:
                 return {"events": []}
             if url and "status" in url:
+                seeded_job_id = _SEEDED_JOB_IDS_BY_ARN.get(payload["job_id"])
                 cached_payload = (
-                    meta_analysis_jobs_view._load_job(payload["job_id"]) or {}
-                )
+                    meta_analysis_jobs_view._load_job(seeded_job_id)
+                    if seeded_job_id
+                    else None
+                ) or {}
                 return {
                     "job_id": payload["job_id"],
                     "status": cached_payload.get("status", "RUNNING"),
                     "artifact_prefix": cached_payload.get("artifact_prefix"),
-                    "output": cached_payload.get("output"),
                     "start_time": cached_payload.get("created_at"),
                     "stop_time": cached_payload.get("updated_at"),
                 }
