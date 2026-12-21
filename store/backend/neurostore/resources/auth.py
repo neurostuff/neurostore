@@ -13,6 +13,7 @@ from connexion.lifecycle import ConnexionResponse
 from jose import jwt
 from sqlalchemy import select, update
 
+from neurostore.agent_activity import note_channel
 from neurostore.database import db
 from neurostore.exceptions.handlers import error_response
 from neurostore.paths import is_review_path
@@ -214,7 +215,9 @@ async def decode_token(
     if token.startswith(API_KEY_PREFIX):
         if request is None:
             raise RuntimeError("API keys are checked against a request's method")
-        return await verify_api_key(token, request.method)
+        payload = await verify_api_key(token, request.method)
+        note_channel(request, payload)
+        return payload
     if settings is None:
         if request is None:
             raise RuntimeError("decode_token requires a request or settings")
@@ -224,4 +227,5 @@ async def decode_token(
         if request is None:
             raise RuntimeError("Agent tokens are checked against a request's method")
         authorize_delegated(payload, request)
+    note_channel(request, payload)
     return payload

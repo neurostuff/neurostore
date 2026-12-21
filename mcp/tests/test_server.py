@@ -6,7 +6,9 @@ import re
 
 import pytest
 from fastmcp import Client
+from mcp.types import Implementation
 
+from neurostore_mcp import __version__
 from neurostore_mcp import server as server_module
 from neurostore_mcp.auth import Settings
 from neurostore_mcp.operations import OPERATIONS
@@ -164,6 +166,15 @@ async def test_a_read_calls_its_operation_with_the_arguments(anonymous_server, a
     assert request.url.params["search"] == "stroop"
     assert request.url.params["page_size"] == "2"
     assert "authorization" not in request.headers
+
+
+async def test_calls_name_the_mcp_client_and_this_server(anonymous_server, apis):
+    info = Implementation(name="Claude Code", version="2.1.4")
+    async with Client(anonymous_server, client_info=info) as client:
+        await client.call_tool("search_base_studies", {"search": "stroop"})
+    (request,) = apis.requests
+    assert request.headers["neurostore-agent"] == "claude-code/2.1.4"
+    assert request.headers["neurostore-tool"] == f"neurostore-mcp/{__version__}"
 
 
 async def test_meta_analysis_results_are_listed_for_one_meta_analysis(anonymous_server, apis):
