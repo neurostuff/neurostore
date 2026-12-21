@@ -54,6 +54,20 @@ def test_desc_and_sort_col(session, app, auth_client, user_data, endpoint, sort_
 
 
 @pytest.mark.parametrize(
+    "endpoint",
+    [
+        "meta-analyses",
+        "projects",
+        "meta-analysis-results",
+    ],
+)
+@pytest.mark.parametrize("sort_col", ["desc", "not_a_column"])
+def test_invalid_sort_col(session, app, auth_client, user_data, endpoint, sort_col):
+    resp = auth_client.get(f"/api/{endpoint}?page_size=3&sort={sort_col}")
+    assert resp.status_code == 422
+
+
+@pytest.mark.parametrize(
     "endpoint,search_term",
     [
         ("meta-analyses", "meta analysis"),

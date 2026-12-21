@@ -6,6 +6,7 @@ import sqlalchemy.sql.expression as sae
 from connexion import request
 from marshmallow.exceptions import ValidationError
 from sqlalchemy import func, select
+from sqlalchemy import inspect as sa_inspect
 from webargs import fields
 
 from neurosynth_compose.asgi_requests import (
@@ -219,6 +220,13 @@ class ListView(BaseView):
     def sort_query(self, query, args):
         sort_col = args["sort"]
         direction = {False: "asc", True: "desc"}[args["desc"]]
+        sortable_columns = set(sa_inspect(self._model).column_attrs.keys())
+        if sort_col not in sortable_columns:
+            raise_http_error(
+                422,
+                f"invalid sort column '{sort_col}'; "
+                f"expected one of {sorted(sortable_columns)}",
+            )
         attr = getattr(self._model, sort_col)
         if sort_col not in ("created_at", "updated_at"):
             attr = func.lower(attr)
