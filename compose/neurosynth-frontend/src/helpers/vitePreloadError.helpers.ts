@@ -43,7 +43,6 @@ export function handleVitePreloadError(
 
 /**
  * Vite resolves a failed import with undefined when its vite:preloadError event was cancelled.
- * The user can also cancel the reload, but only when unsaved changes make the browser prompt.
  */
 export function resolveLazyModule<T>(moduleObject: T | undefined): Promise<T> {
     if (moduleObject === undefined || moduleObject === null) {
