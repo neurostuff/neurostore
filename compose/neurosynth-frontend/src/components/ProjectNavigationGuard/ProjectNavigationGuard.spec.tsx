@@ -70,7 +70,7 @@ describe('ProjectNavigationGuard', () => {
 
         await waitFor(() => expect(router.state.location.pathname).toBe('/projects'));
         expect(projectsIdPut).toHaveBeenCalledTimes(1);
-        expect(projectsIdPut.mock.calls[0][2]).toMatchObject({ name: 'edited' });
+        expect(projectsIdPut.mock.calls[0][3]).toMatchObject({ name: 'edited' });
     });
 
     it('stays, keeps the edit, and offers to try again when the save fails', async () => {

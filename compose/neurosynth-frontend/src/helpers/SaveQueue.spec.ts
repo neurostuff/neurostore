@@ -151,6 +151,52 @@ describe('SaveQueue', () => {
         });
     });
 
+    describe('nextBatch', () => {
+        it('sends the pending ops in the slices it picks, one after another, in one flush', async () => {
+            const send = vi.fn().mockResolvedValue(undefined);
+            const q = make(send, { nextBatch: (pending) => (pending[0] === 'x' ? 1 : pending.length) });
+            q.enqueue('a');
+            q.enqueue('x');
+            q.enqueue('b');
+            q.enqueue('c');
+            await q.flush();
+            expect(send.mock.calls).toEqual([[['a', 'x', 'b', 'c']]]);
+
+            send.mockClear();
+            q.enqueue('x');
+            q.enqueue('b');
+            await q.flush();
+            expect(send.mock.calls).toEqual([[['x']], [['b']]]);
+            expect(q.getSnapshot()).toMatchObject({ status: 'idle', pendingCount: 0 });
+        });
+
+        it('keeps sent slices saved and puts only the failed slice back, in front of the rest', async () => {
+            const send = vi
+                .fn()
+                .mockResolvedValueOnce(undefined)
+                .mockRejectedValueOnce(new Error('boom'))
+                .mockResolvedValue(undefined);
+            const q = make(send, { nextBatch: () => 1, classifyError: () => 'fail' });
+            q.enqueue('a');
+            q.enqueue('b');
+            q.enqueue('c');
+            await expect(q.flush()).rejects.toBeInstanceOf(SaveQueueError);
+            expect(q.getSnapshot()).toMatchObject({ status: 'failed', pendingCount: 2 });
+
+            await q.flush();
+            expect(send.mock.calls.slice(2)).toEqual([[['b']], [['c']]]);
+        });
+
+        it('sends at least one op when it picks none', async () => {
+            const send = vi.fn().mockResolvedValue(undefined);
+            const q = make(send, { nextBatch: () => 0 });
+            q.enqueue('a');
+            q.enqueue('b');
+            await q.flush();
+            expect(send.mock.calls).toEqual([[['a']], [['b']]]);
+        });
+    });
+
     describe('errors and retries', () => {
         it('retries 3 times, 2 s apart, then fails and keeps the ops', async () => {
             const onError = vi.fn();

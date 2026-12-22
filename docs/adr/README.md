@@ -31,5 +31,6 @@ Decisions behind neurostore's /review app and its base studies that are hard to 
 | [0025](0025-project-saves-go-through-a-save-queue.md) | Compose project saves go through a standalone save queue, not a debounce inside the store | accepted, built |
 | [0026](0026-curation-frontend-moves-in-three-stacked-prs.md) | The curation frontend moves off the whole-provenance PUT in three PRs, stacked on #1977 | superseded by 0028 |
 | [0027](0027-compose-uses-a-data-router.md) | The Compose frontend uses a react-router data router instead of `<BrowserRouter>` | accepted, built |
+| [0028](0028-frontend-saves-stubs-by-changeset.md) | The Compose frontend saves stub edits as changesets and settings as a stub-less PUT, through one queue | accepted, building; supersedes 0026 |
 
 Each file has Status, Context, Decision and Consequences, and names what was rejected.

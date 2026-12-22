@@ -85,6 +85,9 @@ describe('Curation focus key navigation', () => {
                 });
                 req.reply(project);
             }).as('updateProject');
+            cy.intercept('POST', `**/api/projects/*/curation-stubs`, (req) => {
+                req.reply({ updated_at: project.updated_at });
+            }).as('saveStubs');
 
             cy.login('mocked').visit('/projects/abc123/curation').wait('@projectFixture');
             cy.wait('@taskExtraction');
