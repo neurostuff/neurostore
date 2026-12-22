@@ -299,6 +299,10 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
             set((state) => ({
                 ...state,
                 ...project,
+                provenance: {
+                    ...state.provenance,
+                    ...(project.provenance ?? {}),
+                },
             }));
         },
         updateProjectMetadata: (metadataUpdate) => {
@@ -773,7 +777,7 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
 export const useProjectMetadataHasUnsavedchanges = () => useProjectStore((state) => state.metadata.hasUnsavedChanges);
 
 // higher level project retrieval hooks
-export const useProjectAnalysisType = () => useProjectStore((state) => state.provenance.type);
+export const useProjectAnalysisType = () => useProjectStore((state) => state.provenance?.type);
 export const useProjectIsPublic = () => useProjectStore((state) => state.public);
 export const useProjectCreatedAt = () =>
     useProjectStore((state) => (state.created_at ? new Date(state.created_at || '') : undefined));
