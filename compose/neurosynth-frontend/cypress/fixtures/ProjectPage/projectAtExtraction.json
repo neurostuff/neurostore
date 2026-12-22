@@ -2,7 +2,7 @@
     "created_at": "2023-11-02T15:48:04.630172+00:00",
     "description": "this is a bulk import test",
     "id": "abc123",
-    "meta_analyses": ["3xHJJQWFURob"],
+    "meta_analyses": [],
     "name": "Bulk import test",
     "neurostore_study": {
         "created_at": "2023-11-02T15:48:04.640598+00:00",

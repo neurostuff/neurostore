@@ -10,6 +10,7 @@ import ForbiddenPage from 'pages/Forbidden/Forbidden';
 import HelpPage from 'pages/HelpPage/HelpPage';
 import NotFoundPage from 'pages/NotFound/NotFoundPage';
 import ProjectEditMetaAnalyses from 'pages/Project/components/ProjectEditMetaAnalyses';
+import ProjectLandingRedirect from 'pages/Project/components/ProjectLandingRedirect';
 import ProjectViewMetaAnalyses from 'pages/Project/components/ProjectViewMetaAnalyses';
 import ProjectPage from 'pages/Project/ProjectPage';
 import ProjectsPage from 'pages/Projects/ProjectsPage';
@@ -17,12 +18,13 @@ import BaseStudyPage from 'pages/Study/BaseStudyPage';
 import TermsAndConditions from 'pages/TermsAndConditions/TermsAndConditions';
 import UserProfilePage from 'pages/UserProfile/UserProfilePage';
 import React, { Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import LandingPage from '../LandingPage/LandingPage';
 import BaseNavigationStyles from './BaseNavigation.styles';
 import ProtectedRoute from './components/ProtectedRoute';
 import { CurationBoardGroupsProvider } from 'pages/Curation/context/CurationBoardGroupsContext';
 import AnnotationGuard from './components/AnnotationGuard';
+import SkippedCurationGuard from './components/SkippedCurationGuard';
 
 const EditStudyPage = React.lazy(() => import('pages/Study/EditStudyPage'));
 const ProjectStudyPage = React.lazy(() => import('pages/Study/ProjectStudyPage'));
@@ -93,18 +95,20 @@ const BaseNavigation = () => {
                                 path="meta-analyses"
                                 element={<ProjectViewMetaAnalyses />}
                             />,
-                            <Route key="project-id-index" index element={<Navigate replace to="project" />} />,
+                            <Route key="project-id-index" index element={<ProjectLandingRedirect />} />,
                         ]}
                     />
                     <Route
                         path="/projects/:projectId/curation"
                         element={
                             <ProtectedProjectRoute errorMessage="You do not have access to this page">
-                                <Box sx={BaseNavigationStyles.curationPageContainer}>
-                                    <CurationBoardGroupsProvider>
-                                        <CurationPage />
-                                    </CurationBoardGroupsProvider>
-                                </Box>
+                                <SkippedCurationGuard>
+                                    <Box sx={BaseNavigationStyles.curationPageContainer}>
+                                        <CurationBoardGroupsProvider>
+                                            <CurationPage />
+                                        </CurationBoardGroupsProvider>
+                                    </Box>
+                                </SkippedCurationGuard>
                             </ProtectedProjectRoute>
                         }
                     />
@@ -115,9 +119,11 @@ const BaseNavigation = () => {
                                 onlyOwnerCanAccess
                                 errorMessage="You do not own this project, so you cannot search for studies in it."
                             >
-                                <Box sx={BaseNavigationStyles.pagesContainer}>
-                                    <CurationSearchPage />
-                                </Box>
+                                <SkippedCurationGuard>
+                                    <Box sx={BaseNavigationStyles.pagesContainer}>
+                                        <CurationSearchPage />
+                                    </Box>
+                                </SkippedCurationGuard>
                             </ProtectedProjectRoute>
                         }
                     />
@@ -125,11 +131,13 @@ const BaseNavigation = () => {
                         path="/projects/:projectId/extraction"
                         element={
                             <ProtectedProjectRoute errorMessage="You do not have access to this page">
-                                <AnnotationGuard>
-                                    <Box sx={BaseNavigationStyles.pagesContainer}>
-                                        <ExtractionPage />
-                                    </Box>
-                                </AnnotationGuard>
+                                <SkippedCurationGuard allowWithStudyset>
+                                    <AnnotationGuard>
+                                        <Box sx={BaseNavigationStyles.pagesContainer}>
+                                            <ExtractionPage />
+                                        </Box>
+                                    </AnnotationGuard>
+                                </SkippedCurationGuard>
                             </ProtectedProjectRoute>
                         }
                     />
@@ -140,9 +148,11 @@ const BaseNavigation = () => {
                                 onlyOwnerCanAccess
                                 errorMessage="You do not have access to this page"
                             >
-                                <AnnotationGuard>
-                                    <EditStudyPage />
-                                </AnnotationGuard>
+                                <SkippedCurationGuard allowWithStudyset>
+                                    <AnnotationGuard>
+                                        <EditStudyPage />
+                                    </AnnotationGuard>
+                                </SkippedCurationGuard>
                             </ProtectedProjectRoute>
                         }
                     />
@@ -150,9 +160,11 @@ const BaseNavigation = () => {
                         path="/projects/:projectId/extraction/studies/:studyId"
                         element={
                             <ProtectedProjectRoute errorMessage="You do not have access to this page">
-                                <Box sx={BaseNavigationStyles.pagesContainer}>
-                                    <ProjectStudyPage />
-                                </Box>
+                                <SkippedCurationGuard allowWithStudyset>
+                                    <Box sx={BaseNavigationStyles.pagesContainer}>
+                                        <ProjectStudyPage />
+                                    </Box>
+                                </SkippedCurationGuard>
                             </ProtectedProjectRoute>
                         }
                     />
@@ -160,9 +172,11 @@ const BaseNavigation = () => {
                         path="/projects/:projectId/extraction/annotations"
                         element={
                             <ProtectedProjectRoute errorMessage="You do not have access to this page">
-                                <Box sx={BaseNavigationStyles.pagesContainer}>
-                                    <AnnotationsPage />
-                                </Box>
+                                <SkippedCurationGuard allowWithStudyset>
+                                    <Box sx={BaseNavigationStyles.pagesContainer}>
+                                        <AnnotationsPage />
+                                    </Box>
+                                </SkippedCurationGuard>
                             </ProtectedProjectRoute>
                         }
                     />
