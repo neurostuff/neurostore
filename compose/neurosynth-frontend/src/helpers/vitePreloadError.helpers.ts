@@ -1,12 +1,19 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import { hasUnsavedChanges } from './BeforeUnload.helpers';
 
 export const CHUNK_RELOAD_AT_KEY = 'chunk-reload-at';
 
 const CHUNK_RELOAD_GUARD_MS = 10_000;
 
-const RELOAD_TIMEOUT_MS = 5_000;
+const CANCELLABLE_RELOAD_TIMEOUT_MS = 5_000;
+
+const SLOW_RELOAD_TIMEOUT_MS = 30_000;
 
 let isReloadUnderWay = false;
+
+function getReloadTimeoutMs(): number {
+    return hasUnsavedChanges() ? CANCELLABLE_RELOAD_TIMEOUT_MS : SLOW_RELOAD_TIMEOUT_MS;
+}
 
 /**
  * Vite rethrows the load error unless the event is cancelled. One page can fire several
@@ -31,17 +38,20 @@ export function handleVitePreloadError(
     reload();
     setTimeout(() => {
         isReloadUnderWay = false;
-    }, RELOAD_TIMEOUT_MS);
+    }, getReloadTimeoutMs());
 }
 
 /**
  * Vite resolves a failed import with undefined when its vite:preloadError event was cancelled.
- * The user can also cancel the reload at the browser's unsaved changes prompt.
+ * The user can also cancel the reload, but only when unsaved changes make the browser prompt.
  */
 export function resolveLazyModule<T>(moduleObject: T | undefined): Promise<T> {
     if (moduleObject === undefined || moduleObject === null) {
         return new Promise<T>((_, reject) => {
-            setTimeout(() => reject(new Error('Page did not reload after a chunk failed to load')), RELOAD_TIMEOUT_MS);
+            setTimeout(
+                () => reject(new Error('Page did not reload after a chunk failed to load')),
+                getReloadTimeoutMs()
+            );
         });
     }
     return Promise.resolve(moduleObject);

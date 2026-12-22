@@ -1,4 +1,4 @@
-import { Box, Link, Typography } from '@mui/material';
+import { Box } from '@mui/material';
 import { ErrorBoundary } from '@sentry/react';
 import ProgressLoader from 'components/ProgressLoader';
 import AnnotationsPage from 'pages/Annotations/AnnotationsPage';
@@ -23,6 +23,7 @@ import BaseNavigationStyles from './BaseNavigation.styles';
 import ProtectedRoute from './components/ProtectedRoute';
 import { CurationBoardGroupsProvider } from 'pages/Curation/context/CurationBoardGroupsContext';
 import AnnotationGuard from './components/AnnotationGuard';
+import NavigationErrorFallback from './components/NavigationErrorFallback';
 import { lazyWithReload } from 'helpers/vitePreloadError.helpers';
 
 const EditStudyPage = lazyWithReload(() => import('pages/Study/EditStudyPage'));
@@ -36,19 +37,7 @@ const CurationPage = lazyWithReload(() => import('pages/Curation/CurationPage'))
 
 const BaseNavigation = () => {
     return (
-        <ErrorBoundary
-            fallback={
-                <Box sx={BaseNavigationStyles.pagesContainer}>
-                    <Typography color="error">
-                        There was an error.{' '}
-                        <Link style={{ cursor: 'pointer' }} href="/" underline="hover">
-                            Click here
-                        </Link>{' '}
-                        to go back to the home page.
-                    </Typography>
-                </Box>
-            }
-        >
+        <ErrorBoundary fallback={NavigationErrorFallback}>
             <Suspense
                 fallback={
                     <div

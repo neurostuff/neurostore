@@ -1,6 +1,7 @@
 import { ErrorBoundary } from '@sentry/react';
 import { act, render, screen } from '@testing-library/react';
 import { Suspense, type ComponentType } from 'react';
+import { clearUnloadHandlers, setUnloadHandler } from './BeforeUnload.helpers';
 import {
     CHUNK_RELOAD_AT_KEY,
     handleVitePreloadError,
@@ -22,6 +23,7 @@ describe('vite preload error', () => {
     afterEach(() => {
         vi.runAllTimers();
         vi.useRealTimers();
+        clearUnloadHandlers();
     });
 
     it('reloads on the first preload failure and cancels the error', () => {
@@ -68,7 +70,8 @@ describe('vite preload error', () => {
         expect(secondEvent.defaultPrevented).toBe(true);
     });
 
-    it('stops cancelling failures when the reload has not happened after 5 seconds', () => {
+    it('stops cancelling failures 5 seconds after a reload the user could have cancelled', () => {
+        setUnloadHandler('project');
         const reload = vi.fn();
         handleVitePreloadError(createPreloadErrorEvent(), reload);
 
@@ -78,6 +81,18 @@ describe('vite preload error', () => {
 
         expect(reload).toHaveBeenCalledOnce();
         expect(lateEvent.defaultPrevented).toBe(false);
+    });
+
+    it('keeps cancelling failures during a slow reload when there are no unsaved changes', () => {
+        const reload = vi.fn();
+        handleVitePreloadError(createPreloadErrorEvent(), reload);
+
+        vi.advanceTimersByTime(20_000);
+        const lateEvent = createPreloadErrorEvent();
+        handleVitePreloadError(lateEvent, reload);
+
+        expect(reload).toHaveBeenCalledOnce();
+        expect(lateEvent.defaultPrevented).toBe(true);
     });
 
     it('reloads once and cancels every vite:preloadError the installed listener gets during the reload', () => {
@@ -151,6 +166,7 @@ describe('lazyWithReload', () => {
     afterEach(() => {
         vi.useRealTimers();
         vi.restoreAllMocks();
+        clearUnloadHandlers();
     });
 
     it('renders the page when its chunk loads', async () => {
@@ -165,18 +181,24 @@ describe('lazyWithReload', () => {
         expect(screen.getByText('error page')).toBeInTheDocument();
     });
 
-    it('keeps the loading state while the page is about to reload', async () => {
+    it('shows the error page 5 seconds after a reload the user could have cancelled', async () => {
+        setUnloadHandler('project');
         await renderPage(cancelledImport);
-        await act(async () => vi.advanceTimersByTimeAsync(4_999));
 
+        await act(async () => vi.advanceTimersByTimeAsync(4_999));
         expect(screen.getByText('loading')).toBeInTheDocument();
-        expect(screen.queryByText('error page')).not.toBeInTheDocument();
+
+        await act(async () => vi.advanceTimersByTimeAsync(1));
+        expect(screen.getByText('error page')).toBeInTheDocument();
     });
 
-    it('shows the error page when the reload has not happened after 5 seconds', async () => {
+    it('waits 30 seconds for a slow reload when there are no unsaved changes', async () => {
         await renderPage(cancelledImport);
-        await act(async () => vi.advanceTimersByTimeAsync(5_000));
 
+        await act(async () => vi.advanceTimersByTimeAsync(29_999));
+        expect(screen.getByText('loading')).toBeInTheDocument();
+
+        await act(async () => vi.advanceTimersByTimeAsync(1));
         expect(screen.getByText('error page')).toBeInTheDocument();
     });
 });
