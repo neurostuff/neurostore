@@ -49,7 +49,7 @@ describe('NavToolbarPopupSubMenu', () => {
         // and then get its first child, as that is what the click event listener is attached to.
         // UserEvent.click(documet.body) does not seem to work
         const backdrop = screen.getByRole('presentation').firstChild;
-        if (!backdrop) fail('Expected backdrop but did not receive anything');
+        if (!backdrop) throw new Error('Expected backdrop but did not receive anything');
 
         // wait for menu to disappear
         fireEvent.click(backdrop);

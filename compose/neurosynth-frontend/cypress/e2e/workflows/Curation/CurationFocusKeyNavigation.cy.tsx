@@ -142,7 +142,7 @@ describe('Curation focus key navigation', () => {
                 .then((scrolledDown) => {
                     pressKey('ArrowUp');
                     expectSettledScrollTop((scrollTop) => {
-                        expect(scrollTop).to.be.lessThan(scrolledDown);
+                        expect(scrollTop).to.be.lessThan(scrolledDown as number);
                     });
                 });
         });
