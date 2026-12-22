@@ -1,4 +1,5 @@
 import { useAuth0 } from '@auth0/auth0-react';
+import CreateProjectButton from 'components/Buttons/CreateProjectButton';
 import { INeurosynthProjectReturn } from 'hooks/projects/Project.types';
 import useGetProjects, { ProjectSearchCriteria } from 'hooks/projects/useGetProjects';
 import { SortBy } from 'pages/Study/Study.types';
@@ -39,6 +40,8 @@ const RecentProjects = () => {
             errorMessage="Couldn't load your projects."
             onRetry={() => refetch()}
             viewAll={{ label: 'View all projects', href: '/projects' }}
+            headerAction={<CreateProjectButton />}
+            emptyMessage="No projects yet"
             items={(projects || []).map((project) => ({
                 id: project.id || '',
                 name: project.name || '',

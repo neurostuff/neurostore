@@ -5,6 +5,7 @@ import StudiesSearchContainer from 'components/Search/StudiesSearchContainer';
 import { getSearchResultRowNumber } from 'components/Search/search.helpers';
 import StateHandlerComponent from 'components/StateHandlerComponent/StateHandlerComponent';
 import { useNavigate } from 'react-router-dom';
+import { DEFAULT_OWNER_NAME } from 'helpers/utils';
 import { usePrerenderReady, usePageMetadata } from '../../../seo/hooks';
 import useSearchStudies from 'pages/Studies/hooks/useSearchStudies';
 import { SearchDataType } from 'pages/Study/Study.types';
@@ -26,9 +27,9 @@ const StudiesPage = () => {
     const isPrerenderReady = !isLoading && (!!studyData || !!error);
 
     usePageMetadata({
-        title: 'Base Studies | Neurosynth Compose',
+        title: 'Base Studies | Neurosynth',
         description:
-            'Search curated neuroimaging studies with coordinates, metadata, and provenance for meta-analysis in Neurosynth Compose.',
+            'Search curated neuroimaging studies with coordinates, metadata, and provenance for meta-analysis in Neurosynth.',
         canonicalPath: '/base-studies',
     });
     usePrerenderReady(isPrerenderReady);
@@ -118,7 +119,7 @@ const StudiesPage = () => {
                                 <TableCell>
                                     {studyrow?.publication || <Box sx={{ color: 'warning.dark' }}>No Publication</Box>}
                                 </TableCell>
-                                <TableCell>{studyrow?.username || 'Neurosynth-Compose'}</TableCell>
+                                <TableCell>{studyrow?.username || DEFAULT_OWNER_NAME}</TableCell>
                             </TableRow>
                         ))}
                     />

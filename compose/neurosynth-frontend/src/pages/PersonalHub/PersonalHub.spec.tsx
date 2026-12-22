@@ -88,13 +88,13 @@ describe('PersonalHub', () => {
     it('leaves out the landing page marketing', () => {
         render(<PersonalHub />);
 
-        expect(screen.queryByText(/welcome to neurosynth compose/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/welcome to neurosynth/i)).not.toBeInTheDocument();
         expect(screen.queryByText(/platform comparison/i)).not.toBeInTheDocument();
         expect(screen.queryByText(/supported by the following organizations/i)).not.toBeInTheDocument();
     });
 
     it("replaces the previous page's title and canonical link with the hub's", () => {
-        document.title = 'Public Meta-Analyses | Neurosynth Compose';
+        document.title = 'Public Meta-Analyses | Neurosynth';
         const canonical = document.createElement('link');
         canonical.setAttribute('rel', 'canonical');
         canonical.setAttribute('href', `${window.location.origin}/meta-analyses`);
@@ -102,7 +102,7 @@ describe('PersonalHub', () => {
 
         render(<PersonalHub />);
 
-        expect(document.title).toBe('Home | Neurosynth Compose');
+        expect(document.title).toBe('Home | Neurosynth');
         const canonicalHref = document.head.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? '';
         expect(new URL(canonicalHref).pathname).toBe('/');
     });

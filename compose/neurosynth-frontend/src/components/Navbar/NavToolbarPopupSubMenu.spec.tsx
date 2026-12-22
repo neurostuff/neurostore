@@ -1,9 +1,18 @@
-import { vi } from 'vitest';
+import { expectTypeOf, vi } from 'vitest';
 import { fireEvent, render, screen, waitForElementToBeRemoved } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import NavToolbarPopupSubMenu from './NavToolbarPopupSubMenu';
+import NavToolbarPopupSubMenu, { INavToolbarPopupSubMenu } from './NavToolbarPopupSubMenu';
+
+type Option = INavToolbarPopupSubMenu['options'][number];
 
 describe('NavToolbarPopupSubMenu', () => {
+    it('takes options that are either live with an onClick or coming soon, never neither or both', () => {
+        expectTypeOf<{ label: string; onClick: () => void }>().toExtend<Option>();
+        expectTypeOf<{ label: string; comingSoon: true }>().toExtend<Option>();
+        expectTypeOf<{ label: string }>().not.toExtend<Option>();
+        expectTypeOf<{ label: string; comingSoon: true; onClick: () => void }>().not.toExtend<Option>();
+    });
+
     const mockOptions = [
         {
             label: 'test-primary-text-1',

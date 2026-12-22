@@ -1,5 +1,5 @@
 import { ListItem, ListItemButton, ListItemIcon, ListItemText } from '@mui/material';
-import { type ReactNode,  useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { KeyboardArrowDownOutlined, KeyboardArrowUpOutlined } from '@mui/icons-material';
 
 interface IDrawerToggleSubMenu {
