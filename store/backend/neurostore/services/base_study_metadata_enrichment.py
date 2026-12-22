@@ -787,6 +787,12 @@ class BaseStudyMerge:
 
 _PARSE_VERSIONS = (STUDY_SOURCE, HISTORY_SOURCE)
 
+
+def _not_a_record(model):
+    """The rows uq_psr__config_run_study holds to one per run: a record's run is per parse."""
+    return model.parse_id.is_(None) | (model.parse_id == model.result_data["parse_id"].astext)
+
+
 # (model, the columns two rows share when they would collide on the keeper, a filter on
 # the old's row, a filter on the keeper's, what the collision means). Each mirrors a
 # unique constraint or a one-per-paper rule of the study_schema ingest. The old's current
@@ -802,16 +808,9 @@ _CLASH_RULES = (
     (
         PipelineStudyResult,
         ("config_id", "run_id"),
-        lambda m: m.run_id.is_not(None),
-        lambda m: m.run_id.is_not(None),
+        lambda m: m.run_id.is_not(None) & _not_a_record(m),
+        lambda m: m.run_id.is_not(None) & _not_a_record(m),
         "a result of the same pipeline run",
-    ),
-    (
-        PipelineAnalysisResult,
-        ("config_id", "source_table_analysis"),
-        None,
-        None,
-        "a result for the same pipeline config and analysis",
     ),
 )
 
@@ -897,8 +896,8 @@ def _kept_pipeline_rows(model, keeper_id, old_id):
     Each stays where the keeper already has a row under the key its readers rank by
     recency, so a moved row would replace the keeper's: for pipeline results the
     pipeline (the release's features and latest-record lookups), for embeddings the
-    config (semantic search). Stored parses always move: they are looked up by parse
-    id, with the version they belong to."""
+    config (semantic search). Stored parses move, since they are looked up by parse id
+    with the version they belong to, unless the keeper stores the same parse."""
     if model is PipelineEmbedding:
         kept = aliased(PipelineEmbedding)
         rows = db.session.execute(
@@ -929,7 +928,22 @@ def _kept_pipeline_rows(model, keeper_id, old_id):
             Pipeline.name != PARSE_PIPELINE,
         )
     ).all()
-    return {row_id: f"keeper has a {name} result" for row_id, name in rows}
+    kept = {row_id: f"keeper has a {name} result" for row_id, name in rows}
+    keeper_parse = aliased(PipelineStudyResult)
+    same_parses = db.session.execute(
+        sa.select(PipelineStudyResult.id, PipelineStudyResult.parse_id).where(
+            PipelineStudyResult.base_study_id == old_id,
+            PipelineStudyResult.parse_id.is_not(None),
+            sa.exists().where(
+                keeper_parse.base_study_id == keeper_id,
+                keeper_parse.config_id == PipelineStudyResult.config_id,
+                keeper_parse.parse_id == PipelineStudyResult.parse_id,
+            ),
+        )
+    ).all()
+    for row_id, parse_id in same_parses:
+        kept.setdefault(row_id, f"keeper stores parse {parse_id}")
+    return kept
 
 
 def _demote_current_parse(keeper, old):

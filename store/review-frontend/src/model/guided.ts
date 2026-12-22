@@ -1,9 +1,9 @@
 import type { ReviewBundle } from '../contract/generated/review-bundle';
 import type { AnyTarget } from '../contract/generated/review-ops';
 import { referenceSlotOf } from './schema';
-import type { Reference } from '../contract/references';
+import { referenceSlotsOf, type Reference } from '../contract/references';
 import { fromSchema } from '../contract/schemas';
-import { currentAnalyses, guidedOrder, RECORD_LINK } from './coordinates';
+import { currentAnalyses, guidedOrder, RECORD_LINK, RECORD_SETS } from './coordinates';
 import { ROOT_ENTITY } from './paths';
 import type { EntityNode, RecordIndex, SlotNode } from './record';
 import { analysisTarget, relationshipKey, relationshipTarget, targetKey } from './targetKey';
@@ -12,10 +12,11 @@ import type { ProvenanceMap } from './applyOp';
 import type { StepId } from './steps';
 import { labelOf } from './labels';
 
-/** The class of the record entities that report a coordinate analysis: the one declaring its link slot. */
+/** The class of the record entities that report a coordinate analysis: the one a coordinate set's link slot names. */
 const analysisClass = fromSchema('extraction-record', (schema) => {
-    const defs = schema.$defs as Record<string, { properties?: Record<string, unknown> }>;
-    return Object.keys(defs).find((name) => RECORD_LINK in (defs[name].properties ?? {})) ?? '';
+    const sets = (schema.properties as Record<string, { items?: { $ref?: string } }>)[RECORD_SETS];
+    const setClass = sets?.items?.$ref?.split('/').pop();
+    return referenceSlotsOf(schema).find((r) => r.class === setClass && r.slot === RECORD_LINK)?.target ?? '';
 });
 
 /** A link from the reference slot `slot` of `entity`. */

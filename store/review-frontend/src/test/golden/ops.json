@@ -122,14 +122,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -557,6 +550,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -711,14 +719,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -1157,6 +1158,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -1311,14 +1327,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -1746,6 +1755,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -1916,14 +1940,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -2356,6 +2373,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -2519,14 +2551,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -2963,6 +2988,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -3137,14 +3177,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -3572,6 +3605,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -3717,14 +3765,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -4139,6 +4180,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -4285,14 +4341,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -4721,6 +4770,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -4867,14 +4931,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -5310,6 +5367,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -5456,14 +5528,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -5878,6 +5943,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -6071,14 +6151,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -6506,6 +6579,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -6658,14 +6746,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -7093,6 +7174,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -7217,14 +7313,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -7652,6 +7741,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -7781,14 +7885,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -8216,6 +8313,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -8360,14 +8472,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -8795,6 +8900,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -8949,14 +9069,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -9384,6 +9497,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -9550,14 +9678,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -9985,6 +10106,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -10255,14 +10391,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -10690,6 +10819,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -10831,14 +10975,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -11266,6 +11403,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -11403,14 +11555,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -11838,6 +11983,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -11990,14 +12150,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -12425,6 +12578,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -12581,14 +12749,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -13017,6 +13178,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -13159,14 +13335,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -13594,6 +13763,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -13732,14 +13916,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -14167,6 +14344,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -14322,14 +14514,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -14757,6 +14942,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -14894,14 +15094,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -15329,6 +15522,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -15485,14 +15693,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -15920,6 +16121,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -16065,14 +16281,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -16487,6 +16696,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -16632,14 +16856,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -17068,6 +17285,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -17215,14 +17447,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -17659,6 +17884,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -17801,14 +18041,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -18236,6 +18469,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -18378,14 +18626,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -18813,6 +19054,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",
@@ -18952,14 +19208,7 @@
           ],
           "acquisitions": [
             "acq_1"
-          ],
-          "source_table_analysis": {
-            "value": "analysis#12d544dad3a9b2df",
-            "extraction_status": "extracted",
-            "evidence": {
-              "status": "not_found"
-            }
-          }
+          ]
         },
         {
           "local_id": "an_3",
@@ -19387,6 +19636,21 @@
           }
         }
       },
+      "coordinate_sets": [
+        {
+          "local_id": "analysis#12d544dad3a9b2df",
+          "role": {
+            "value": "result",
+            "extraction_status": "extracted",
+            "evidence": {
+              "status": "not_found"
+            }
+          },
+          "analyses": [
+            "an_1"
+          ]
+        }
+      ],
       "description": {
         "value": "Two groups, one session.",
         "extraction_status": "extracted",

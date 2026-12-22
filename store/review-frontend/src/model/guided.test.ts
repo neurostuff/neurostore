@@ -26,7 +26,7 @@ const record = {
     measures: [{ local_id: 'mea_1', name: ev('BOLD') }],
     tasks: [{ local_id: 'task_1', name: ev('Stroop'), conditions: [{ local_id: 'cond_1', name: ev('Incongruent') }] }],
     regions: [{ local_id: 'reg_h', name: ev('Insula') }],
-    coordinate_sets: [{ local_id: 'cs_1', name: ev('Table 1'), analysis: 'a_1' }],
+    coordinate_sets: [{ local_id: 'cs_1', name: ev('Table 1'), analyses: ['a_1'] }],
 };
 
 const entities = entityRows(

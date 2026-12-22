@@ -1232,10 +1232,10 @@ def test_the_other_ops_keep_every_stable_id():
 
 
 def split_review():
-    """stamped(), its analysis an_1 reading the two-point analysis of records.coordinate_parse()
-    and the split of that analysis in two."""
-    record, parse = stamped(), records.coordinate_parse()
-    record["analyses"][0]["source_table_analysis"] = fx.extracted(parse["analyses"][1]["key"])
+    """records.build() stamped, its analysis an_1 listed by the set of the two-point analysis
+    of records.coordinate_parse(), and the split of that analysis in two."""
+    parse = records.coordinate_parse()
+    record = records.stamped(records.link(records.build(), "an_1", parse["analyses"][1]["key"]))
     review = ReviewState(record=record, coordinate_parse=parse)
     parts = {"parts": [{"indices": [0]}, {"indices": [1]}]}
     return review, coordinate(review, 1, "split", payload=parts)
@@ -1244,12 +1244,16 @@ def split_review():
 def test_a_split_keeps_the_stable_id_on_the_first_part_and_mints_one_for_the_copy():
     review, split = split_review()
 
-    after, _ = apply_with(review, mints("copy"), split)
+    after, _ = apply_with(review, mints("set copy", "copy"), split)
 
     first, copied = after.record["analyses"]
     assert (first["local_id"], first["stable_id"]) == ("an_1", stable_id("an_1"))
     assert copied["local_id"].startswith("rv_")
     assert copied["stable_id"] == stable_id("copy")
+    key = review.coordinate_parse["analyses"][1]["key"]
+    assert [s["stable_id"] for s in after.record["coordinate_sets"]] == [
+        stable_id(key), stable_id("set copy"),
+    ]
 
 
 def test_an_added_result_analysis_gets_a_minted_stable_id():
@@ -1258,18 +1262,19 @@ def test_an_added_result_analysis_gets_a_minted_stable_id():
              "coordinate_space": "MNI", "role": "result", "points": [fx.point((12, -40, 6))]}
 
     after, _ = apply_with(
-        review, mints("added"),
+        review, mints("added", "added set"),
         op("coordinate", target={"kind": "coordinate_parse"}, action="add",
            payload={"analysis": added}),
     )
 
     assert after.record["analyses"][-1].get("stable_id") == stable_id("added")
+    assert after.record["coordinate_sets"][-1].get("stable_id") == stable_id("added set")
     assert held(after.record)["an_1"] == stable_id("an_1")
 
 
 def test_undoing_a_split_restores_the_record_with_its_stable_ids():
     review, split = split_review()
-    after, stored = apply_with(review, mints("copy"), split)
+    after, stored = apply_with(review, mints("set copy", "copy"), split)
 
     restored, _ = apply_with(after, mints(), *inverse(stored[0], "undo-0001"))
 
@@ -1278,7 +1283,7 @@ def test_undoing_a_split_restores_the_record_with_its_stable_ids():
 
 def test_a_restore_that_puts_back_a_stable_id_the_review_never_held_is_refused():
     review, split = split_review()
-    after, stored = apply_with(review, mints("copy"), split)
+    after, stored = apply_with(review, mints("set copy", "copy"), split)
     [undo] = inverse(stored[0], "undo-0001")
     undo["payload"]["record"]["insert"][0]["entity"]["stable_id"] = stable_id("forged")
 
@@ -1293,7 +1298,7 @@ def test_a_restore_that_puts_back_a_stable_id_the_review_never_held_is_refused()
 
 def test_a_restore_that_puts_back_a_stable_id_another_entity_carries_is_refused():
     review, split = split_review()
-    after, stored = apply_with(review, mints("copy"), split)
+    after, stored = apply_with(review, mints("set copy", "copy"), split)
     [undo] = inverse(stored[0], "undo-0001")
     undo["payload"]["record"]["insert"][0]["entity"]["stable_id"] = stable_id("grp_a")
 

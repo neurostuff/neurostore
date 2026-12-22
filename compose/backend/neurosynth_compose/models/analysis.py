@@ -297,8 +297,17 @@ class NeurovaultCollection(BaseMixin, db.Model):
     __tablename__ = "neurovault_collections"
 
     collection_id = Column(Integer, unique=True)
+    # An unlisted collection: NeuroVault serves it, and takes uploads to it, only at its
+    # private token, never at collection_id.
+    private = Column(Boolean, default=False, nullable=False, server_default="false")
+    private_token = Column(Text)
     result_id = Column(Text, ForeignKey("meta_analysis_results.id"), unique=True)
     files = relationship("NeurovaultFile", back_populates="neurovault_collection")
+
+    @property
+    def neurovault_id(self):
+        """What NeuroVault knows this collection by in a URL."""
+        return self.private_token or self.collection_id
     result = relationship(
         "MetaAnalysisResult", back_populates="neurovault_collection", uselist=False
     )

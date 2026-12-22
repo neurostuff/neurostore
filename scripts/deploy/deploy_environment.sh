@@ -28,6 +28,9 @@ Notes:
   Existing repo env files on the deployment host are copied into the deploy worktree.
   Backend env files are expected at store/.env.<track> and compose/.env.<track>.
   Compose frontend assets remain host-built during deploy via npm install + npm run build:<mode>.
+  Databases come from the dumps production pushes to this host every night
+  (NEUROSTORE_BACKUPS, default /srv/neurostore-backups): staging restores the full
+  dumps, dev the reduced ones.
 EOF
 }
 
@@ -133,7 +136,7 @@ RESTORE_JOBS="${RESTORE_JOBS:-8}"
 
 if [ "${TRACK}" = "dev" ]; then
   FRONTEND_MODE="dev"
-  STORE_DB="store_test_db"
+  STORE_DB="${DEV_DB_NAME:-store_dev_db}"
   COMPOSE_DB="compose_test_db"
 fi
 
@@ -532,21 +535,19 @@ sync_vocabulary_releases() {
   compose_for "${service_root}" "${project}" exec -T neurostore manage sync-vocabulary-releases --backfill
 }
 
-# Restore the latest production backup through a pristine template per backup (see
-# restore_latest_backup.py --template): restored the first time a deploy sees that backup,
-# then copied into the database the services use.
+# Restore the newest backup production pushed to this host, through a pristine template
+# per backup (see restore_latest_backup.py --template): restored the first
+# time a deploy sees that backup, then copied into the database the services use.
 restore_staging_database() {
   local service_root="$1"
   local project="$2"
-  local bucket="$3"
-  local container="$4"
-  local database="$5"
-  local cache_name="$6"
-  shift 6
+  local container="$3"
+  local database="$4"
+  local cache_name="$5"
+  shift 5
 
   python3 "${REPO_ROOT}/scripts/deploy/restore_latest_backup.py" \
     --compose-dir "${service_root}" \
-    --bucket "${bucket}" \
     --project-name "${project}" \
     --container "${container}" \
     --database "${database}" \
@@ -558,11 +559,12 @@ restore_staging_database() {
 }
 
 STORE_RESTORE=(
-  "${WORKTREE_DIR}/store" "neurostore-${TRACK}-store" "neurostore-backup" "store-pgsql17" "${STORE_DB}" "store-dumps"
-  --with-vector-extension
+  "${WORKTREE_DIR}/store" "neurostore-${TRACK}-store" "store-pgsql17" "${STORE_DB}" "store-dumps"
+  --backups store --with-vector-extension
 )
 COMPOSE_RESTORE=(
-  "${WORKTREE_DIR}/compose" "neurostore-${TRACK}-compose" "neurosynth-backup" "compose-pgsql17" "${COMPOSE_DB}" "compose-dumps"
+  "${WORKTREE_DIR}/compose" "neurostore-${TRACK}-compose" "compose-pgsql17" "${COMPOSE_DB}" "compose-dumps"
+  --backups compose
 )
 
 # Restore a new backup into its template; a no-op when the template exists.
@@ -659,7 +661,7 @@ deploy_store_dev() {
   wait_for_pg "${service_root}" "${project}" "store-pgsql17"
   "${REPO_ROOT}/scripts/deploy/bootstrap_reduced_backup_seed.sh" \
     --compose-dir "${service_root}" \
-    --bucket "neurostore-backup" \
+    --backups store/dev-reduced \
     --project-name "${project}" \
     --container "store-pgsql17" \
     --target-database "${STORE_DB}" \
@@ -685,7 +687,7 @@ deploy_compose_dev() {
   wait_for_pg "${service_root}" "${project}" "compose-pgsql17"
   "${REPO_ROOT}/scripts/deploy/bootstrap_reduced_backup_seed.sh" \
     --compose-dir "${service_root}" \
-    --bucket "neurosynth-backup" \
+    --backups compose/dev-reduced \
     --project-name "${project}" \
     --container "compose-pgsql17" \
     --target-database "${COMPOSE_DB}" \

@@ -800,18 +800,6 @@ def _shared_run(session, pair):
         )
 
 
-def _shared_analysis_result(session, pair):
-    session.add(
-        PipelineAnalysisResult(
-            config_id=pair["configs"]["analyses"],
-            base_study_id=pair["keeper"],
-            source_table_analysis="tbl1:0",
-            result_data={},
-            status="SUCCESS",
-        )
-    )
-
-
 def _same_record_on_identical_copies(session, pair):
     keeper = session.get(BaseStudy, pair["keeper"])
     same = _text(keeper, "pubget", "the pubget copy of the paper")
@@ -832,7 +820,6 @@ def _claims_on_both(session, pair):
     [
         (_keeper_history_of_the_old_parse, "studies: both hold a history version"),
         (_shared_run, "both hold a result of the same pipeline run (config_id="),
-        (_shared_analysis_result, "both hold a result for the same pipeline config"),
         (_same_record_on_identical_copies, "review_sources: both copies of the same full"),
         (_claims_on_both, "study_entities: both hold claim entities"),
     ],
@@ -847,6 +834,36 @@ def test_a_clash_refuses_the_pair_and_changes_nothing(session, pair, seed, messa
     assert outcome.status == "refused"
     assert message in outcome.refusal
     assert _snapshot(session) == before
+
+
+def test_a_parse_the_keeper_already_stores_stays_on_the_old_base_study(session, pair):
+    # The record read from the parse names it too; the stored parse is the one holding it.
+    old_parse = PipelineStudyResult.query.filter(
+        PipelineStudyResult.base_study_id == pair["old"],
+        PipelineStudyResult.result_data["parse_id"].astext == pair["parse"]["parse_id"],
+    ).one()
+    session.add(
+        PipelineStudyResult(
+            config_id=old_parse.config_id,
+            base_study_id=pair["keeper"],
+            parse_id=old_parse.parse_id,
+            result_data=old_parse.result_data,
+            status="SUCCESS",
+        )
+    )
+    session.commit()
+
+    outcome = _merge(pair)
+
+    assert outcome.status == "merged"
+    assert session.get(PipelineStudyResult, old_parse.id).base_study_id == pair["old"]
+    assert (
+        "pipeline_study_results",
+        old_parse.id,
+        "kept",
+        None,
+        f"keeper stores parse {old_parse.parse_id}",
+    ) in {tuple(change) for change in outcome.changes}
 
 
 @pytest.mark.parametrize(

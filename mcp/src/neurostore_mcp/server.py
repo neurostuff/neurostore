@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import json
 import logging
 import os
 import time
@@ -21,7 +22,7 @@ from fastmcp.server.providers.openapi import MCPType, OpenAPIProvider
 from fastmcp.tools import ToolResult
 from mcp.types import TextContent
 
-from neurostore_mcp import __version__
+from neurostore_mcp import __version__, shrink
 from neurostore_mcp.auth import (
     LazyAuth,
     Settings,
@@ -31,7 +32,7 @@ from neurostore_mcp.auth import (
     security_schemes,
 )
 from neurostore_mcp.operations import OPERATIONS, SCHEMA_DEPTH, annotations, reads
-from neurostore_mcp.schema import compact
+from neurostore_mcp.schema import argument_names, compact
 
 logger = logging.getLogger(__name__)
 
@@ -42,8 +43,19 @@ API_URLS = {
 }
 TIMEOUT = httpx2.Timeout(float(os.environ.get("NEUROSTORE_MCP_TIMEOUT", "60")), connect=10.0)
 HEADERS = {"User-Agent": f"neurostore-mcp/{__version__}", "Accept": "application/json"}
-# Claude Code caps a tool result at 25,000 tokens by default, claude.ai near 150,000 characters.
-MAX_RESULT_CHARS = int(os.environ.get("NEUROSTORE_MCP_MAX_RESULT_CHARS", "60000"))
+# The default fits every client we know of. Codex passes the model about 40,000 characters
+# of a tool result and cuts the middle out of a longer one; in code mode it escapes the JSON
+# first, so 35,000 is the most that reached the model whole (measured, codex-cli 0.160.0).
+# Claude Code moves a text result over 50,000 characters (or 25,000 tokens) out of the
+# conversation into a file; claude.ai and Claude Desktop take about 150,000 characters.
+# https://code.claude.com/docs/en/mcp#mcp-output-limits-and-warnings
+# https://claude.com/docs/connectors/building
+MAX_RESULT_CHARS = int(os.environ.get("NEUROSTORE_MCP_MAX_RESULT_CHARS", "30000"))
+# A call can ask for another size with this argument, from 1,000 characters up to the
+# ceiling. Claude Code takes up to 500,000 characters, reading a large result from a file.
+LIMIT_ARGUMENT = "max_result_chars"
+MIN_RESULT_CHARS = 1_000
+MAX_RESULT_CHARS_CEILING = max(500_000, MAX_RESULT_CHARS)
 
 INSTRUCTIONS = """\
 Neurostore (neurostore.org) is a database of neuroimaging papers with their reported
@@ -63,7 +75,9 @@ sign-in. Tools that change records sign you in and act as you: you can change on
 records.
 
 To build and run a meta-analysis: create_studyset with the studies; create_annotation over
-it with a boolean column (e.g. "included"), then update_annotation to set it per analysis;
+it with a boolean column (e.g. "included", default false); update_annotation_analyses to
+set it true on just the analyses you choose, each note's id being
+"<annotation id>_<analysis id>" (a note is replaced whole, so send all its columns);
 create_project with the Neurostore studyset and annotation ids; create_specification with
 that column as its filter; create_meta_analysis with the project and specification;
 run_meta_analysis; poll get_meta_analysis_job; then list_meta_analysis_results. Compose reads
@@ -95,19 +109,108 @@ def needs_sign_in(spec: dict[str, Any], operation: dict[str, Any]) -> bool:
 
 
 class CapResults(Middleware):
-    """Cut a result too large for the client, and say how to ask for less."""
+    """Fit a result too large for the client by giving less of it, and say what was left out.
+
+    The result stays valid JSON: lists are shortened and large fields dropped (`shrink`),
+    and a `truncated` object lists them, with the call that gets the rest when there is one.
+    """
 
     async def on_call_tool(self, context: MiddlewareContext, call_next) -> ToolResult:
+        arguments = dict(context.message.arguments or {})
+        if LIMIT_ARGUMENT in arguments:  # ours, not the API's
+            asked = arguments.pop(LIMIT_ARGUMENT)
+            update = {"arguments": arguments}
+            context = context.copy(message=context.message.model_copy(update=update))
+        else:
+            asked = None
+        limit = _limit(asked)
         result = await call_next(context)
         text = "".join(c.text for c in result.content if isinstance(c, TextContent))
-        if len(text) <= MAX_RESULT_CHARS:
+        if len(text) <= limit:
             # The text is the JSON; the structured copy would send it twice.
             return ToolResult(content=result.content)
-        note = (
-            f"\n\n[Cut at {MAX_RESULT_CHARS} of {len(text)} characters. Ask for less: a smaller "
-            "page_size, nested=false, or one record at a time.]"
-        )
-        return ToolResult(content=[TextContent(type="text", text=text[:MAX_RESULT_CHARS] + note)])
+        try:
+            value = json.loads(text)
+        except ValueError:
+            note = f"\n\n[Cut at {limit} of {len(text)} characters.]"
+            text = text[: max(limit - len(note), 0)] + note
+            return ToolResult(content=[TextContent(type="text", text=text)])
+        name = context.message.name
+        if asked is not None:  # the rest comes at the size asked for
+            arguments[LIMIT_ARGUMENT] = limit
+        accepted = await _argument_names(context, name)
+        value, _ = shrink.shrink(value, limit, _describe(name, arguments, accepted, limit))
+        return ToolResult(content=[TextContent(type="text", text=shrink.dumps(value))])
+
+
+def _limit(asked: Any) -> int:
+    """The size a call asked for, kept between the floor and the ceiling."""
+    if asked is None:
+        return MAX_RESULT_CHARS
+    try:
+        asked = int(asked)
+    except (TypeError, ValueError):
+        return MAX_RESULT_CHARS
+    return min(max(asked, MIN_RESULT_CHARS), MAX_RESULT_CHARS_CEILING)
+
+
+def with_limit_argument(parameters: dict[str, Any]) -> dict[str, Any]:
+    """A tool's input schema, with the argument that sets its result size."""
+    argument = {
+        "type": "integer",
+        "minimum": MIN_RESULT_CHARS,
+        "maximum": MAX_RESULT_CHARS_CEILING,
+        "description": f"Largest result, in characters (default {MAX_RESULT_CHARS}). A "
+        "larger result is shrunk, with a `truncated` note. Ask for more only if your "
+        "client takes it.",
+    }
+    properties = {**parameters.get("properties", {}), LIMIT_ARGUMENT: argument}
+    return {**parameters, "properties": properties}
+
+
+async def _argument_names(context: MiddlewareContext, name: str) -> set[str]:
+    server = context.fastmcp_context.fastmcp if context.fastmcp_context else None
+    tool = await server.get_tool(name) if server else None
+    return set((tool.parameters or {}).get("properties", {})) if tool else set()
+
+
+def _describe(name: str, arguments: dict[str, Any], accepted: set[str], limit: int):
+    """What a shrunk result's `truncated` object says about getting the rest."""
+
+    def describe(doc: dict[str, Any], marker: dict[str, Any]) -> None:
+        cut = {entry["path"]: entry for entry in marker.get("lists", [])}
+        call = None
+        if "results" in cut and "page_size" in accepted:
+            returned = cut["results"]["returned"]
+            page = arguments.get("page") or 1
+            size = arguments.get("page_size")
+            start = (page - 1) * (size or 0) + returned
+            if (page == 1 or size) and start % returned == 0:
+                more = {"page_size": returned, "page": start // returned + 1}
+                call = {"tool": name, "arguments": {**arguments, **more}}
+        said = []
+        if marker.get("lists"):
+            said.append("each list in `lists` keeps its first `returned` items")
+        if marker.get("omitted"):
+            said.append("the fields in `omitted` are left out")
+        hint = f"Shortened to fit: {' and '.join(said)}." if said else "Too large to shorten."
+        if call:
+            marker["next"] = call
+            hint += " `next` gets the rest."
+        else:
+            marker.pop("next", None)
+        # Anything cut but the list `next` pages through: say how to ask for less.
+        if not call or len(cut) > 1 or marker.get("omitted"):
+            ways = ["a smaller page_size"] if "page_size" in accepted else []
+            if arguments.get("nested") and "nested" in accepted:
+                ways.append("nested=false")
+            ways.append("one record at a time")
+            hint += f" Ask for less: {', '.join(ways)}."
+        if limit < MAX_RESULT_CHARS_CEILING:
+            hint += f" Or ask for more: {LIMIT_ARGUMENT} up to {MAX_RESULT_CHARS_CEILING}."
+        marker["hint"] = hint
+
+    return describe
 
 
 def _provider(
@@ -146,9 +249,18 @@ def _provider(
         tool.description = f"{lead}\n\n{rest}".strip() if rest and rest != lead else lead
         tool.annotations = annotations(service, route.method, route.path)
         tool.parameters = compact(tool.parameters, max_depth=SCHEMA_DEPTH.get(tool.name, 2))
+        # Claude drops a tool with a `$select` argument: list it as `select`, send it as
+        # `$select`. The old name stays in the map, so a caller sending it still works.
+        tool.parameters, renames = argument_names(tool.parameters)
+        if renames:
+            route.parameter_map = {
+                **route.parameter_map,
+                **{new: route.parameter_map[old] for new, old in renames.items()},
+            }
         tool.output_schema = None  # results are the API's JSON, possibly cut by CapResults
         schemes = security_schemes(tool.name in sign_in, tool.name in write)
         tool.meta = {**(tool.meta or {}), "securitySchemes": schemes}
+        tool.parameters = with_limit_argument(tool.parameters)  # taken by CapResults
 
     client = httpx2.AsyncClient(
         base_url=API_URLS[service],

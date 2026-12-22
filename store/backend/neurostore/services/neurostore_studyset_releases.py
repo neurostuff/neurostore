@@ -16,7 +16,7 @@ from sqlalchemy.orm import load_only, selectinload
 from study_schema.models.paper_parse import AnalysisOutcome
 from study_schema.vocabularies import vocabularies
 
-from neurostore.analysis_feature_columns import FEATURE_COLUMNS, ONE_HOT_COLUMNS
+from neurostore.analysis_feature_columns import FEATURE_COLUMNS, ONE_HOT_COLUMNS, merged
 from neurostore.database import db
 from neurostore.map_types import map_type_label
 from neurostore.models import (
@@ -440,17 +440,19 @@ def sync_studyset_membership(studyset, selected):
         )
 
 
-def feature_note(row, display):
-    """An analysis's note: each feature column its record states (a list as an array), and
-    a true `<prefix>:<id>` for each id of the one-hot columns."""
+def feature_note(rows):
+    """An analysis's note from its ``rows`` (each an AnalysisFeature row and its display):
+    each feature column some row states (a list as an array; rows that differ, their
+    distinct values), and a true `<prefix>:<id>` for each id of the one-hot columns."""
     note = {}
-    for column, (_kind, read) in FEATURE_COLUMNS.items():
-        value = read(row, display)
+    for column, (note_type, read) in FEATURE_COLUMNS.items():
+        value = merged(note_type, [read(row, display) for row, display in rows])
         if value is not None:
             note[column] = value
     for prefix, column in ONE_HOT_COLUMNS.items():
-        for term in getattr(row, column) or ():
-            note[f"{prefix}:{term}"] = True
+        for row, _ in rows:
+            for term in getattr(row, column) or ():
+                note[f"{prefix}:{term}"] = True
     return note
 
 
@@ -459,19 +461,34 @@ def fetch_feature_notes(study_ids):
     a record describes; the counts are how many of them each vocabulary release and each
     normalizer stamped."""
     features = AnalysisFeature.__table__
-    by_study = {}
-    releases, tools = Counter(), Counter()
+    displays = AnalysisFeatureDisplay.__table__
+    rows_by_study = {}
     for batch in chunked(sorted(study_ids), FEATURE_BATCH_SIZE):
         rows = db.session.execute(
-            sa.select(features, AnalysisFeatureDisplay.display)
-            .select_from(features.outerjoin(AnalysisFeatureDisplay))
+            sa.select(features, displays.c.display)
+            .select_from(
+                features.outerjoin(
+                    displays,
+                    sa.and_(
+                        displays.c.analysis_id == features.c.analysis_id,
+                        displays.c.record_analysis_id == features.c.record_analysis_id,
+                    ),
+                )
+            )
             .where(features.c.study_id.in_(batch))
+            .order_by(features.c.analysis_id, features.c.record_analysis_id)
         )
         for row in rows:
-            note = feature_note(row, row.display or {})
-            by_study.setdefault(row.study_id, {})[row.analysis_id] = note
-            releases.update(row.vocabulary_releases or ())
-            tools.update(row.mapping_tools or ())
+            rows_by_study.setdefault(row.study_id, {}).setdefault(row.analysis_id, []).append(
+                (row, row.display or {})
+            )
+    by_study = {}
+    releases, tools = Counter(), Counter()
+    for study_id, analyses in rows_by_study.items():
+        for analysis_id, rows in analyses.items():
+            by_study.setdefault(study_id, {})[analysis_id] = feature_note(rows)
+            releases.update({r for row, _ in rows for r in row.vocabulary_releases or ()})
+            tools.update({t for row, _ in rows for t in row.mapping_tools or ()})
     counts = {
         "vocabulary_releases": dict(sorted(releases.items())),
         "mapping_tools": dict(sorted(tools.items())),

@@ -60,9 +60,17 @@ class PipelineStudyResultSchema(BaseSchema):
     result_data = fields.Dict(
         allow_none=True, metadata={"description": "Pipeline execution results"}
     )
-    file_inputs = fields.Dict(
+    # An object, or a list of inputs (a study_schema record's parse and parsed paper).
+    file_inputs = fields.Raw(
         allow_none=True,
         metadata={"description": "Files used as input for the pipeline"},
+    )
+    parse_id = fields.String(
+        dump_only=True,
+        metadata={
+            "description": "A stored coordinate parse's own parse_id, or the parse a "
+            "study_schema record read"
+        },
     )
 
     # Pipeline execution status
