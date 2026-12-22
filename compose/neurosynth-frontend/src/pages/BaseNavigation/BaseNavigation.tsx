@@ -32,8 +32,6 @@ const StudiesPage = lazyWithReload(() => import('pages/Studies/StudiesPage'));
 const MetaAnalysesPage = lazyWithReload(() => import('pages/MetaAnalyses/MetaAnalysesPage'));
 const MetaAnalysisPage = lazyWithReload(() => import('pages/MetaAnalysis/MetaAnalysisPage'));
 
-// const ProjectsPage = React.lazy(() => import('pages/Projects/ProjectsPage'));
-
 const CurationPage = lazyWithReload(() => import('pages/Curation/CurationPage'));
 
 const BaseNavigation = () => {
