@@ -1,6 +1,6 @@
 import { DropResult, ResponderProvided } from '@hello-pangea/dnd';
-import { EAnalysisType, IProvenance } from 'hooks/projects/Project.types';
-import { ProjectReturnTypeEnum } from 'neurosynth-compose-typescript-sdk';
+import { EAnalysisType, INeurosynthProjectReturn, IProvenance } from 'hooks/projects/Project.types';
+import { MetaAnalysisReturn, ProjectReturnTypeEnum } from 'neurosynth-compose-typescript-sdk';
 import { ICurationColumn, ICurationMetadata, ICurationStubStudy, ITag } from 'pages/Curation/Curation.types';
 import { EExtractionStatus, IStudyExtractionStatus } from 'pages/Extraction/Extraction.types';
 import {
@@ -10,7 +10,9 @@ import {
     createNewExclusionHelper,
     demoteStubHelper,
     generateNewProjectData,
+    hasSkippedCuration,
     getExclusionsHelper,
+    getMetaAnalysisIds,
     getNextUntitledProjectName,
     handleDragEndHelper,
     initCurationHelper,
@@ -22,6 +24,7 @@ import {
     setGivenStudyStatusesAsCompleteHelper,
     updateExclusionTagHelper,
     updateStubFieldHelper,
+    withDefaultProvenance,
 } from 'stores/projects/ProjectStore.helpers';
 import {
     defaultExclusionTags,
@@ -674,5 +677,106 @@ describe('generateNewProjectData', () => {
         expect(project.provenance?.type).toBe(IBMA);
         expect(project.name).toBe('');
         expect(project.description).toBe('');
+    });
+});
+
+describe('withDefaultProvenance', () => {
+    const withProvenance = (provenance: unknown, project: object = {}) =>
+        withDefaultProvenance({ ...project, provenance } as INeurosynthProjectReturn);
+
+    it('gives the provenance of a new project in place of null', () => {
+        expect(withProvenance(null)).toEqual(generateNewProjectData(CBMA).provenance);
+        expect(withProvenance(null, { type: ProjectReturnTypeEnum.Ibma })).toEqual(
+            generateNewProjectData(IBMA).provenance
+        );
+    });
+
+    it('fills missing and null parts and keeps the rest', () => {
+        const columns = [makeColumn('col1', [makeStub('s1')])];
+        const provenance = withProvenance({
+            type: IBMA,
+            curationMetadata: {
+                columns,
+                infoTags: null,
+                prismaConfig: { isPrisma: true, screening: { exclusionTags: [{ id: 'tag' }] }, eligibility: null },
+            },
+            extractionMetadata: null,
+        });
+
+        expect(provenance).toEqual({
+            type: 'IBMA',
+            curationMetadata: {
+                columns,
+                prismaConfig: {
+                    isPrisma: true,
+                    identification: { exclusionTags: [] },
+                    screening: { exclusionTags: [{ id: 'tag' }] },
+                    eligibility: { exclusionTags: [] },
+                },
+                infoTags: [],
+                exclusionTags: [],
+                identificationSources: [],
+                imports: [],
+            },
+            extractionMetadata: { studysetId: undefined, annotationId: undefined, studyStatusList: [] },
+            metaAnalysisMetadata: { canEditMetaAnalyses: false },
+        });
+    });
+
+    it('prefers the extraction ids in the provenance over the ones on the project', () => {
+        const provenance = withProvenance(
+            { extractionMetadata: { studysetId: 'extraction-studyset', annotationId: null } },
+            { neurostore_studyset_id: 'project-studyset', neurostore_annotation_id: 'project-annotation' }
+        );
+
+        expect(provenance.extractionMetadata.studysetId).toBe('extraction-studyset');
+        expect(provenance.extractionMetadata.annotationId).toBe('project-annotation');
+    });
+});
+
+describe('getMetaAnalysisIds', () => {
+    it('reads ids from both ids and objects', () => {
+        expect(getMetaAnalysisIds(['ma-1', 'ma-2'])).toEqual(['ma-1', 'ma-2']);
+        expect(getMetaAnalysisIds([{ id: 'ma-1' }, { name: 'no id' }] as MetaAnalysisReturn[])).toEqual(['ma-1']);
+    });
+
+    it('gives an empty list when there are none', () => {
+        expect(getMetaAnalysisIds(undefined)).toEqual([]);
+        expect(getMetaAnalysisIds(null)).toEqual([]);
+    });
+});
+
+describe('hasSkippedCuration', () => {
+    const project = (meta_analyses: unknown, provenance: unknown) =>
+        ({ meta_analyses, provenance }) as INeurosynthProjectReturn;
+    const emptyProvenance = generateNewProjectData(CBMA).provenance;
+    const curatedProvenance = {
+        ...emptyProvenance,
+        curationMetadata: { ...emptyProvenance.curationMetadata, columns: [makeColumn('col1', [])] },
+    };
+
+    it('is true with meta-analyses and no curation columns', () => {
+        expect(hasSkippedCuration(project(['ma-1'], null))).toBe(true);
+        expect(hasSkippedCuration(project([{ id: 'ma-1' }], emptyProvenance))).toBe(true);
+    });
+
+    it('is false once curation has started', () => {
+        expect(hasSkippedCuration(project(['ma-1'], curatedProvenance))).toBe(false);
+    });
+
+    it('stays true once extraction has been worked on', () => {
+        const extractedProvenance = {
+            ...emptyProvenance,
+            extractionMetadata: {
+                ...emptyProvenance.extractionMetadata,
+                studyStatusList: [{ id: 's1', status: EExtractionStatus.COMPLETED }],
+            },
+        };
+        expect(hasSkippedCuration(project(['ma-1'], extractedProvenance))).toBe(true);
+    });
+
+    it('is false without meta-analyses', () => {
+        expect(hasSkippedCuration(project([], null))).toBe(false);
+        expect(hasSkippedCuration(project(null, emptyProvenance))).toBe(false);
     });
 });
