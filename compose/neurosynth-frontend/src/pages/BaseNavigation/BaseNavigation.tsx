@@ -18,7 +18,7 @@ import TermsAndConditions from 'pages/TermsAndConditions/TermsAndConditions';
 import UserProfilePage from 'pages/UserProfile/UserProfilePage';
 import React, { Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import LandingPage from '../LandingPage/LandingPage';
+import HomePage from 'pages/HomePage/HomePage';
 import BaseNavigationStyles from './BaseNavigation.styles';
 import ProtectedRoute from './components/ProtectedRoute';
 import { CurationBoardGroupsProvider } from 'pages/Curation/context/CurationBoardGroupsContext';
@@ -66,7 +66,7 @@ const BaseNavigation = () => {
                 }
             >
                 <Routes>
-                    <Route path="/" element={<LandingPage />} />
+                    <Route path="/" element={<HomePage />} />
                     <Route
                         path="/projects"
                         element={

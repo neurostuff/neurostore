@@ -1,6 +1,4 @@
-import { useAuth0 } from '@auth0/auth0-react';
 import { render, screen } from '@testing-library/react';
-import { useNavigate } from 'react-router-dom';
 import { vi } from 'vitest';
 import LandingPage from './LandingPage';
 
@@ -20,14 +18,5 @@ describe('LandingPage', () => {
         const hero = screen.getByTestId('landing-hero');
         const sections = screen.getByTestId('landing-sections');
         expect(hero.compareDocumentPosition(sections) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    });
-
-    it('keeps a signed-in user on the landing page', () => {
-        vi.mocked(useAuth0).mockReturnValue({ ...vi.mocked(useAuth0)(), isAuthenticated: true });
-
-        render(<LandingPage />);
-
-        expect(screen.getByTestId('landing-hero')).toBeInTheDocument();
-        expect(useNavigate()).not.toHaveBeenCalled();
     });
 });

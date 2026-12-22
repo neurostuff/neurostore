@@ -1,10 +1,11 @@
 import { ChangeHistory, Lock, Public } from '@mui/icons-material';
 import { Box, Chip, Link as MuiLink, Stepper, Typography } from '@mui/material';
-import { useGetMetaAnalysesByIds, useGetStudysetNonNestedById } from 'hooks';
+import { useGetStudysetNonNestedById } from 'hooks';
 import { INeurosynthProjectReturn } from 'hooks/projects/Project.types';
+import useProjectActiveStep from 'hooks/projects/useProjectActiveStep';
 import { getCurationSummary } from 'hooks/useGetCurationSummary';
 import { getExtractionSummary } from 'hooks/useGetExtractionSummary';
-import { MetaAnalysis, ProjectReturnTypeEnum } from 'neurosynth-compose-typescript-sdk';
+import { ProjectReturnTypeEnum } from 'neurosynth-compose-typescript-sdk';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import ProjectsPageCardStep from './ProjectsPageCardStep';
@@ -35,7 +36,6 @@ const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
     } = props;
 
     const { data: studyset } = useGetStudysetNonNestedById(provenance?.extractionMetadata?.studysetId);
-    const { data: metaAnalyses = [] } = useGetMetaAnalysesByIds(meta_analyses as string[]);
 
     const lastUpdateDate = useMemo(() => {
         const lastUpdated = new Date(updated_at || '');
@@ -71,31 +71,18 @@ const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
         studyset?.studies,
     ]);
 
-    const activeStep = useMemo(() => {
-        if (!curationSummary) return -1;
-        if (!extractionSummary) return 0;
-        if (!provenance?.metaAnalysisMetadata?.canEditMetaAnalyses) return 1;
-
-        const metaAnalysesWithResults = ((metaAnalyses || []) as Array<MetaAnalysis>).filter(
-            (analysis) => (analysis.results?.length || 0) > 0
-        );
-        if (metaAnalyses?.length === 0 || metaAnalysesWithResults.length === 0) return 2;
-        return 3; // getting here means that at least one meta-analysis has been run
-    }, [curationSummary, extractionSummary, metaAnalyses, provenance?.metaAnalysisMetadata?.canEditMetaAnalyses]);
+    const { activeStep, curationSkipped, metaAnalyses, metaAnalysesWithResults } = useProjectActiveStep(props);
 
     const metaAnalysisOptionalText = useMemo(() => {
-        if (!metaAnalyses || metaAnalyses.length === 0) {
+        if (metaAnalyses.length === 0) {
             return 'Not started';
         }
-        const metaAnalysesWithResultsList = ((metaAnalyses || []) as Array<MetaAnalysis>).filter(
-            (analysis) => (analysis.results?.length || 0) > 0
-        );
-        if (metaAnalysesWithResultsList.length === 0) {
+        if (metaAnalysesWithResults.length === 0) {
             return 'In progress.';
         } else {
-            return `Ran ${metaAnalysesWithResultsList.length}/${metaAnalyses.length} meta-analyses`;
+            return `Ran ${metaAnalysesWithResults.length}/${metaAnalyses.length} meta-analyses`;
         }
-    }, [metaAnalyses]);
+    }, [metaAnalyses, metaAnalysesWithResults]);
 
     return (
         <Box sx={{ display: 'flex', padding: '1rem', marginBottom: '0.5rem' }}>
@@ -122,8 +109,18 @@ const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
                 >
                     <ProjectsPageCardStep
                         title="Curation"
-                        optionalText={activeStep < 0 ? 'Not started' : activeStep === 0 ? 'In progress' : ''}
+                        optionalText={
+                            curationSkipped
+                                ? 'Skipped'
+                                : activeStep < 0
+                                  ? 'Not started'
+                                  : activeStep === 0
+                                    ? 'In progress'
+                                    : ''
+                        }
                         isActive={activeStep === 0}
+                        // Left undefined, the stepper marks every step before the active one done.
+                        completed={curationSkipped ? false : undefined}
                     />
                     <ProjectsPageCardStep
                         title="Extraction"
