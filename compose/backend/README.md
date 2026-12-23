@@ -101,7 +101,7 @@ objects, or exercise HTTP routes with an ASGI test client.
 Because each branch might change the schema independently, recreate the database before starting work on a different branch so that Alembic can replay only the migrations that exist on that branch.
 
 ```sh
-docker compose stop compose compose_worker compose_nginx compose-pghero compose-grafana
+docker compose stop compose compose_worker compose_nginx
 docker compose exec compose-pgsql17 psql -U postgres -c "DROP DATABASE IF EXISTS compose_test_db;"
 docker compose exec compose-pgsql17 psql -U postgres -c "CREATE DATABASE compose_test_db;"
 docker compose up -d
@@ -138,3 +138,37 @@ docker compose exec compose-pgsql17 psql -U postgres -d compose_test_db \
 docker compose exec compose-pgsql17 psql -U postgres -d compose_test_db \
   -c "INSERT INTO roles_users (user_id, role_id) VALUES ('user-id', 'admin');"
 ```
+
+## Monitoring consoles (pgHero and Grafana)
+
+[pgHero](https://github.com/ankane/pghero) and Grafana are off by default, are never served
+by nginx, and listen on the host's loopback only. They connect as the roles `pghero` and
+`grafana`, which can read server statistics but no application table, so a Grafana panel
+that queries application tables needs its own `GRANT SELECT` on them. pgHero's Explain and
+kill are off. Never put either console behind a public route.
+
+1. In `compose/.env`, set `PGHERO_PASSWORD`, `PGHERO_DB_PASSWORD`, `GRAFANA_ADMIN_PASSWORD` and
+   `GRAFANA_DB_PASSWORD`, each to its own `openssl rand -hex 32`.
+2. Start them. `compose-monitoring-roles` creates or updates the two roles first, and nothing
+   starts if a password is missing or reused:
+
+   ```sh
+   docker compose --profile monitoring up -d compose-pghero compose-grafana
+   ```
+
+3. From your own machine, tunnel in, then open <http://localhost:8086> (pgHero) or
+   <http://localhost:3032> (Grafana):
+
+   ```sh
+   ssh -N -L 8086:127.0.0.1:8086 -L 3032:127.0.0.1:3032 <host>
+   ```
+
+4. Stop them when done:
+
+   ```sh
+   docker compose --profile monitoring rm -sf compose-pghero compose-grafana compose-monitoring-roles
+   ```
+
+`PGHERO_PORT` and `GRAFANA_PORT` change the ports. Grafana reads `GRAFANA_ADMIN_PASSWORD`
+only when its volume is new; to change it later, run
+`docker compose exec compose-grafana grafana cli admin reset-admin-password <new>`.

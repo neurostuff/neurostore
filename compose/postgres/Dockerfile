@@ -1,9 +1,11 @@
-FROM postgres:17.6
+FROM postgres:17.12-trixie
 # One layer: a cached `apt-get update` goes stale and its package URLs 404.
+# --no-install-recommends keeps out the mail server cron would bring.
 RUN apt-get update \
-    && apt-get install -yq dos2unix python3-pip python-dev-is-python3 build-essential cron openssh-client rsync \
+    && apt-get install -yq --no-install-recommends \
+        awscli ca-certificates cron dos2unix openssh-client rsync \
     && rm -rf /var/lib/apt/lists/*
-RUN pip3 install --break-system-packages awscli
+
 COPY backup /home
 RUN chmod +x /home/backup.sh /home/s3-autodelete.sh /home/build-reduced-dev-backup.sh
 RUN crontab /home/backup.txt

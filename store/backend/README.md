@@ -109,7 +109,7 @@ objects, or exercise HTTP routes with an ASGI test client.
 Because each branch might change the schema independently, recreate the database before starting work on a different branch so that Alembic can replay only the migrations that exist on that branch.
 
 ```sh
-    docker compose stop neurostore store_outbox_worker store_metadata_outbox_worker store_nginx store-pghero store-grafana
+    docker compose stop neurostore store_outbox_worker store_metadata_outbox_worker store_nginx
     docker compose exec store-pgsql17 psql -U postgres -c "DROP DATABASE IF EXISTS store_dev_db;"
     docker compose exec store-pgsql17 psql -U postgres -c "CREATE DATABASE store_dev_db;"
     docker compose up -d
@@ -149,35 +149,36 @@ docker compose exec store-pgsql17 psql -U postgres -d store_dev_db \
   -c "INSERT INTO roles_users (user_id, role_id) VALUES ('user-id', 'admin');"
 ```
 
-## pgHero Service
+## Monitoring consoles (pgHero and Grafana)
 
-[pgHero](https://github.com/ankane/pghero) is a PostgreSQL monitoring tool that provides insights into database performance and queries through a web UI.
+[pgHero](https://github.com/ankane/pghero) and Grafana are off by default, are never served
+by nginx, and listen on the host's loopback only. They connect as the roles `pghero` and
+`grafana`, which can read server statistics but no application table, so a Grafana panel
+that queries application tables needs its own `GRANT SELECT` on them. pgHero's Explain and
+kill are off. Never put either console behind a public route.
 
-### Starting pgHero with Docker Compose
+1. In `store/.env`, set `PGHERO_PASSWORD`, `PGHERO_DB_PASSWORD`, `GRAFANA_ADMIN_PASSWORD` and
+   `GRAFANA_DB_PASSWORD`, each to its own `openssl rand -hex 32`.
+2. Start them. `store-monitoring-roles` creates or updates the two roles first, and nothing
+   starts if a password is missing or reused:
 
-To start the pgHero service, ensure Docker Compose is set up and run:
+   ```sh
+   docker compose --profile monitoring up -d store-pghero store-grafana
+   ```
 
-```sh
-docker compose up -d store-pghero
-```
+3. From your own machine, tunnel in, then open <http://localhost:8085> (pgHero) or
+   <http://localhost:3031> (Grafana):
 
-### Accessing the pgHero Web UI
+   ```sh
+   ssh -N -L 8085:127.0.0.1:8085 -L 3031:127.0.0.1:3031 <host>
+   ```
 
-Once running, access the pgHero dashboard at: [http://localhost/pghero](http://localhost/pghero) (replace "localhost" with your server's address as needed).
+4. Stop them when done:
 
-The `/pghero` route is proxied by nginx to the pgHero service, so you do not need to specify a port.
+   ```sh
+   docker compose --profile monitoring rm -sf store-pghero store-grafana store-monitoring-roles
+   ```
 
-pgHero follows the same environment-based database resolution as the rest of the
-store stack. It resolves the target database from `APP_ENV`.
-
-Typical local choices:
-
-- Inspect the local development app database: set `APP_ENV=development`
-- Inspect the staging/production-style database name locally: set `APP_ENV=staging` or `APP_ENV=production`
-
-### Derived Connection Settings
-
-`DATABASE_URL` is derived at container startup from `POSTGRES_USER`,
-`POSTGRES_PASSWORD`, `POSTGRES_HOST`, and the database resolved from `APP_ENV`.
-
-Refer to the `docker-compose.yml` for additional configuration options.
+`PGHERO_PORT` and `GRAFANA_PORT` change the ports. Grafana reads `GRAFANA_ADMIN_PASSWORD`
+only when its volume is new; to change it later, run
+`docker compose exec store-grafana grafana cli admin reset-admin-password <new>`.
