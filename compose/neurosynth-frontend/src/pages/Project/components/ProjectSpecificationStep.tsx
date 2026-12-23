@@ -1,7 +1,11 @@
 import { KeyboardDoubleArrowRight } from '@mui/icons-material';
 import { Box, Button, Step, StepContent, StepLabel, StepProps, Typography } from '@mui/material';
 import { IProjectPageLocationState } from 'pages/Project/ProjectPage';
-import { useAllowEditMetaAnalyses, useProjectMetaAnalysisCanEdit } from 'stores/projects/ProjectStore';
+import {
+    useAllowEditMetaAnalyses,
+    useProjectHasSkippedCuration,
+    useProjectMetaAnalysisCanEdit,
+} from 'stores/projects/ProjectStore';
 import { useEffect } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import ProjectComponentsStyles from './Project.styles';
@@ -17,6 +21,7 @@ const ProjectSpecificationStep = (props: ISpecificationStep & StepProps) => {
     const location = useLocation();
     const allowEditMetaAnalyses = useAllowEditMetaAnalyses();
     const canEditMetaAnalyses = useProjectMetaAnalysisCanEdit();
+    const projectHasSkippedCuration = useProjectHasSkippedCuration();
 
     useEffect(() => {
         if (disabled) return;
@@ -28,7 +33,7 @@ const ProjectSpecificationStep = (props: ISpecificationStep & StepProps) => {
     }, [disabled, location?.state]);
 
     const handleClickProceed = () => {
-        allowEditMetaAnalyses(true);
+        if (!projectHasSkippedCuration) allowEditMetaAnalyses(true);
         navigate(`/projects/${projectId}/meta-analyses`);
     };
 
@@ -70,7 +75,7 @@ const ProjectSpecificationStep = (props: ISpecificationStep & StepProps) => {
                             disableElevation
                             sx={{ width: '100%', height: '100%' }}
                         >
-                            {disabled
+                            {disabled && !projectHasSkippedCuration
                                 ? 'Complete Curation and Extraction to continue'
                                 : canEditMetaAnalyses
                                   ? 'View meta-analyses'

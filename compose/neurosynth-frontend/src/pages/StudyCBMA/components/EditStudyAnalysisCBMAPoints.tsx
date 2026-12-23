@@ -2,7 +2,7 @@ import EditStudyAnalysisCBMAPointsTableContainer from 'pages/StudyCBMA/component
 import { Box, Link, Tooltip, Typography } from '@mui/material';
 import RelegateExtractionStudyDialog from './RelegateExtractionStudyDialog';
 import { useNavigate } from 'react-router-dom';
-import { useProjectId } from 'stores/projects/ProjectStore';
+import { useProjectHasSkippedCuration, useProjectId } from 'stores/projects/ProjectStore';
 import { allPointsHaveCoordinates } from 'stores/study/StudyStore.helpers';
 import { useCallback, useLayoutEffect, useState } from 'react';
 import { useSnackbar } from 'notistack';
@@ -14,6 +14,7 @@ import EditStudyAnalysisCBMAPointSpaceAndStatistic from 'pages/StudyCBMA/compone
 const EditStudyAnalysisCBMAPoints = ({ analysisId }: { analysisId?: string }) => {
     const navigate = useNavigate();
     const projectId = useProjectId();
+    const projectHasSkippedCuration = useProjectHasSkippedCuration();
     const { enqueueSnackbar } = useSnackbar();
     const { pointsTableSeed } = useStudyCBMAContext();
     const snapshot = useEditAnalysisPointsHotTable(analysisId, pointsTableSeed);
@@ -57,7 +58,7 @@ const EditStudyAnalysisCBMAPoints = ({ analysisId }: { analysisId?: string }) =>
                         <Help color="primary" />
                     </Tooltip>
                 </Box>
-                {showRelegateCoordinatesLink && (
+                {showRelegateCoordinatesLink && !projectHasSkippedCuration && (
                     <Box sx={{ marginLeft: { xs: 0, md: 'auto' } }}>
                         <RelegateExtractionStudyDialog
                             isOpen={relegateExtractionStudyDialogState}

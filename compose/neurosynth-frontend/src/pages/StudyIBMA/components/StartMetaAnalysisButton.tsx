@@ -22,6 +22,11 @@ const StartMetaAnalysisButton: React.FC<ButtonProps> = ({ sx: sxProp, ...restPro
     const extractionIsComplete = extractionSummary.total > 0 && extractionSummary.completed === extractionSummary.total;
 
     const startMetaAnalysis = () => {
+        if (metaAnalysisStepInitialized) {
+            navigate(`/projects/${projectId}/meta-analyses`);
+            return;
+        }
+
         if (extractionIsComplete) {
             navigate(`/projects/${projectId}/project`, {
                 state: {

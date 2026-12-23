@@ -44,6 +44,7 @@ export type ProjectStoreActions = {
     updateProjectDescription: (description: string) => void;
     initProjectStore: (project: INeurosynthProjectReturn | undefined) => void;
     updateProjectMetaAnalyses: (meta_analyses: string[]) => void;
+    addMissingProjectLinks: (project: INeurosynthProjectReturn) => void;
     updateProjectMetadata: (metadata: Partial<ProjectStoreMetadata>) => void;
     clearProjectStore: () => void;
     initCuration: (cols: string[], isPrisma: boolean) => void;

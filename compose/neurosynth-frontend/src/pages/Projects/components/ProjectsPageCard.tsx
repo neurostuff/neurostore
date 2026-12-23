@@ -7,6 +7,7 @@ import { getExtractionSummary } from 'hooks/useGetExtractionSummary';
 import { MetaAnalysis, ProjectReturnTypeEnum } from 'neurosynth-compose-typescript-sdk';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { getMetaAnalysisIds, hasSkippedCuration, withDefaultProvenance } from 'stores/projects/ProjectStore.helpers';
 import ProjectsPageCardStep from './ProjectsPageCardStep';
 import ProjectsPageCardSummaryCuration from './ProjectsPageCardSummaryCuration';
 import ProjectsPageCardExtractionSummary from './ProjectsPageCardSummaryExtraction';
@@ -31,11 +32,15 @@ const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
         type,
         id,
         public: isPublic, // public is a reserved keyword
-        meta_analyses = [],
+        meta_analyses,
     } = props;
 
-    const { data: studyset } = useGetStudysetNonNestedById(provenance?.extractionMetadata?.studysetId);
-    const { data: metaAnalyses = [] } = useGetMetaAnalysesByIds(meta_analyses as string[]);
+    const metaAnalysisIds = getMetaAnalysisIds(meta_analyses);
+    const skippedCuration = hasSkippedCuration(props);
+
+    const { studysetId } = withDefaultProvenance(props).extractionMetadata;
+    const { data: studyset } = useGetStudysetNonNestedById(studysetId);
+    const { data: metaAnalyses = [] } = useGetMetaAnalysesByIds(metaAnalysisIds);
 
     const lastUpdateDate = useMemo(() => {
         const lastUpdated = new Date(updated_at || '');
@@ -60,28 +65,46 @@ const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
     }, [provenance?.curationMetadata?.columns]);
 
     const extractionSummary = useMemo(() => {
-        if (!provenance?.extractionMetadata?.studysetId) return;
+        if (!studysetId) return;
 
         const studysetStudies = studyset?.studies ?? [];
         const studyStatusesList = provenance?.extractionMetadata?.studyStatusList ?? [];
         return getExtractionSummary(studysetStudies, studyStatusesList);
-    }, [
-        provenance?.extractionMetadata?.studyStatusList,
-        provenance?.extractionMetadata?.studysetId,
-        studyset?.studies,
-    ]);
+    }, [provenance?.extractionMetadata?.studyStatusList, studysetId, studyset?.studies]);
 
     const activeStep = useMemo(() => {
-        if (!curationSummary) return -1;
-        if (!extractionSummary) return 0;
-        if (!provenance?.metaAnalysisMetadata?.canEditMetaAnalyses) return 1;
+        if (!skippedCuration) {
+            if (!curationSummary) return -1;
+            if (!extractionSummary) return 0;
+            if (!provenance?.metaAnalysisMetadata?.canEditMetaAnalyses) return 1;
+        }
 
         const metaAnalysesWithResults = ((metaAnalyses || []) as Array<MetaAnalysis>).filter(
             (analysis) => (analysis.results?.length || 0) > 0
         );
         if (metaAnalyses?.length === 0 || metaAnalysesWithResults.length === 0) return 2;
         return 3; // getting here means that at least one meta-analysis has been run
-    }, [curationSummary, extractionSummary, metaAnalyses, provenance?.metaAnalysisMetadata?.canEditMetaAnalyses]);
+    }, [
+        skippedCuration,
+        curationSummary,
+        extractionSummary,
+        metaAnalyses,
+        provenance?.metaAnalysisMetadata?.canEditMetaAnalyses,
+    ]);
+
+    const extractionOptionalText = useMemo(() => {
+        if (skippedCuration) {
+            if (!studysetId) return 'Not available';
+            return studyset && extractionSummary
+                ? `${extractionSummary.completed}/${extractionSummary.total} studies complete`
+                : '';
+        }
+        if (activeStep < 1) return 'Not started';
+        return activeStep === 1 ? 'In progress' : '';
+    }, [activeStep, extractionSummary, skippedCuration, studyset, studysetId]);
+
+    const extractionIsComplete =
+        !!extractionSummary && extractionSummary.total > 0 && extractionSummary.completed === extractionSummary.total;
 
     const metaAnalysisOptionalText = useMemo(() => {
         if (!metaAnalyses || metaAnalyses.length === 0) {
@@ -122,12 +145,22 @@ const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
                 >
                     <ProjectsPageCardStep
                         title="Curation"
-                        optionalText={activeStep < 0 ? 'Not started' : activeStep === 0 ? 'In progress' : ''}
+                        {...(skippedCuration ? { completed: false, disabled: true } : {})}
+                        optionalText={
+                            skippedCuration
+                                ? 'Not available'
+                                : activeStep < 0
+                                  ? 'Not started'
+                                  : activeStep === 0
+                                    ? 'In progress'
+                                    : ''
+                        }
                         isActive={activeStep === 0}
                     />
                     <ProjectsPageCardStep
                         title="Extraction"
-                        optionalText={activeStep < 1 ? 'Not started' : activeStep === 1 ? 'In progress' : ''}
+                        {...(skippedCuration ? { completed: extractionIsComplete, disabled: !studysetId } : {})}
+                        optionalText={extractionOptionalText}
                         isActive={activeStep === 1}
                     />
                     <ProjectsPageCardStep
@@ -177,7 +210,7 @@ const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
                 <MuiLink
                     component={Link}
                     to={
-                        provenance?.metaAnalysisMetadata?.canEditMetaAnalyses
+                        skippedCuration || provenance?.metaAnalysisMetadata?.canEditMetaAnalyses
                             ? `/projects/${id}/meta-analyses`
                             : `/projects/${id}`
                     }
@@ -218,10 +251,7 @@ const ProjectsPageCard = (props: INeurosynthProjectReturn) => {
                     ) : activeStep === 1 && extractionSummary ? (
                         <ProjectsPageCardExtractionSummary projectId={id || ''} {...extractionSummary} />
                     ) : (
-                        <ProjectsPageCardSummaryMetaAnalyses
-                            projectId={id || ''}
-                            metaAnalysisIds={meta_analyses as string[]}
-                        />
+                        <ProjectsPageCardSummaryMetaAnalyses projectId={id || ''} metaAnalysisIds={metaAnalysisIds} />
                     )}
                 </Box>
             </Box>
