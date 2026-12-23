@@ -236,14 +236,16 @@ Start Store in order:
 
 ```bash
 cd store
-docker compose stop store_nginx neurostore store_outbox_worker store_metadata_outbox_worker store_release_worker store-pghero store-grafana || true
+docker compose stop store_nginx neurostore store_outbox_worker store_metadata_outbox_worker store_release_worker || true
+# Consoles an older release started and served publicly: removed for good.
+docker compose --profile monitoring rm -sf store-pghero store-grafana
 docker compose up -d store-pgsql17 store_redis
 docker compose run --rm --no-deps neurostore manage db upgrade --revision heads
 # One time, when deploying f1a3c5e7b9d2: set roles before workers recompute flags or
 # a release builds (see "Studyset Release Contents" below).
 docker compose run --rm --no-deps neurostore manage backfill-analysis-roles
 docker compose run --rm --no-deps neurostore manage backfill-analysis-roles --apply
-docker compose up -d --no-build neurostore store_outbox_worker store_metadata_outbox_worker store-pghero store-grafana
+docker compose up -d --no-build neurostore store_outbox_worker store_metadata_outbox_worker
 docker compose exec -T store_redis redis-cli FLUSHDB
 # One time, with the backfill above: rebuild every cached shard.
 docker compose run --rm --no-deps store_release_worker \
@@ -259,12 +261,24 @@ Start Compose in order:
 
 ```bash
 cd ../compose
-docker compose stop compose_nginx compose compose_worker compose-pghero compose-grafana || true
+docker compose stop compose_nginx compose compose_worker || true
+docker compose --profile monitoring rm -sf compose-pghero compose-grafana
 docker compose up -d compose-pgsql17 compose_redis
 docker compose run --rm --no-deps compose manage db upgrade --revision heads
-docker compose up -d --no-build compose_worker compose compose-pghero compose-grafana
+docker compose up -d --no-build compose_worker compose
 docker compose exec -T compose bash -lc "cd /compose/neurosynth-frontend && npm install && npm run build:prod"
 docker compose up -d --no-build compose_nginx
+```
+
+Check from outside that the monitoring consoles are unreachable; each must print 404
+(`{store,compose}/backend/README.md`, "Monitoring consoles", has how to reach them):
+
+```bash
+for host in <production-store-host> <production-compose-host>; do
+  for path in pghero/ pghero/explain grafana/ grafana/login; do
+    curl -sS -o /dev/null -w "%{http_code} $host/$path\n" "https://$host/$path"
+  done
+done
 ```
 
 Service ordering notes:

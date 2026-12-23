@@ -732,7 +732,7 @@ jobs:
       run: |
         set -o pipefail
         cd store
-        docker compose pull store_redis store-pghero store-grafana
+        docker compose pull store_redis
         docker compose \
           -f docker-compose.yml \
           -f docker-compose.dev.yml \

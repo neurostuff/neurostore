@@ -77,9 +77,10 @@ write_cron_env() {
 }
 
 install_pgpass "/root" "root"
-install_pgpass "/var/lib/postgresql" "postgres"
 install_aws_config "/root" "root"
-install_aws_config "/var/lib/postgresql" "postgres"
+# The backup cron runs as root. Nothing the postgres user can read holds its credentials:
+# a superuser session runs programs and reads files as that user.
+rm -rf /var/lib/postgresql/.aws /var/lib/postgresql/.pgpass
 export POSTGRES_DB="$("/usr/local/bin/resolve-app-db.sh" neurostore)"
 write_cron_env
 
@@ -90,4 +91,5 @@ else
   cron
 fi
 
-exec docker-entrypoint.sh "$@"
+# Out of the server's own environment too, which the postgres user reads in /proc.
+exec env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u PG_PASSWORD docker-entrypoint.sh "$@"

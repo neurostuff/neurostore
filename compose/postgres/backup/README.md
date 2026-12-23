@@ -52,8 +52,8 @@ One-time setup:
 The S3 upload needs `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`
 and `S3_PATH` in the container's environment. Set `ENABLE_DEV_REDUCED_BACKUP=0` to skip
 the reduced dump, and `PG_HOST` / `PG_USER` to override the defaults taken from the
-postgres environment. The entrypoint writes `.pgpass` and the AWS config for `root` and
-`postgres` so cron runs without prompts.
+postgres environment. The entrypoint writes `.pgpass` and the AWS config for `root`, which
+cron runs as; the `postgres` user can read neither.
 
 ## Manual backup
 

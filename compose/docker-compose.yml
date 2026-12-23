@@ -86,8 +86,24 @@ services:
       - ${BACKUP_PUSH_SSH_DIR:-./backup-push-ssh}:/run/backup-push:ro
     expose:
       - '5432'
-    env_file:
-      - .env
+    # Only what Postgres and its backup cron need, never all of .env: whoever reaches a
+    # superuser session can read this container's environment and files.
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DEV_DB_NAME: ${DEV_DB_NAME:-}
+      TEST_DB_NAME: ${TEST_DB_NAME:-}
+      POSTGRES_HOST: ${POSTGRES_HOST:-compose-pgsql17}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      PG_HOST: ${PG_HOST:-}
+      PG_USER: ${PG_USER:-}
+      PG_PASSWORD: ${PG_PASSWORD:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+      S3_PATH: ${S3_PATH:-neurosynth-backup}
+      BACKUP_PUSH_TARGET: ${BACKUP_PUSH_TARGET:-}
+      ENABLE_DEV_REDUCED_BACKUP: ${ENABLE_DEV_REDUCED_BACKUP:-1}
     command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
@@ -95,49 +111,78 @@ services:
       timeout: 3s
       retries: 10
 
-  compose-pghero:
-    image: ankane/pghero
-    restart: always
-    expose:
-      - "8080"
-    env_file:
-      - .env
+  # Monitoring consoles, in the `monitoring` profile so nothing starts them by default.
+  # They listen on the host's loopback only (reach them over SSH), connect as roles that
+  # can read statistics and nothing else, and get only the variables they use.
+  # backend/README.md, "Monitoring consoles", has the steps.
+  compose-monitoring-roles:
+    image: compose_pgsql17
+    profiles: [monitoring]
+    restart: "no"
     environment:
-      RAILS_RELATIVE_URL_ROOT: "/pghero"
+      POSTGRES_HOST: ${POSTGRES_HOST:-compose-pgsql17}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      PGHERO_DB_PASSWORD: ${PGHERO_DB_PASSWORD:-}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-}
+      PGHERO_PASSWORD: ${PGHERO_PASSWORD:-}
+      GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
     volumes:
-      - ./postgres/resolve-app-db.sh:/usr/local/bin/resolve-app-db.sh:ro
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - 'export PATH="/usr/local/bundle/bin:${PATH}"; db_name="$(/usr/local/bin/resolve-app-db.sh compose)"; export DATABASE_URL="postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:5432/$${db_name}"; exec puma -C /app/config/puma.rb'
+      - ./postgres/setup-monitoring-roles.sh:/usr/local/bin/setup-monitoring-roles.sh:ro
+    entrypoint: ["/bin/bash", "/usr/local/bin/setup-monitoring-roles.sh"]
+    command: []
     depends_on:
       compose-pgsql17:
         condition: service_healthy
 
-  compose-grafana:
-    image: grafana/grafana
-    restart: always
-    expose:
-      - "3030"
-    env_file:
-      - .env
+  compose-pghero:
+    image: ankane/pghero:v4.1.1
+    profiles: [monitoring]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PGHERO_PORT:-8086}:8080"
     environment:
-      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER}
-      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
-      - GF_SERVER_ROOT_URL=/grafana
-      - GF_SERVER_SERVE_FROM_SUB_PATH="true"
-      - GF_SERVER_HTTP_PORT=3030
+      APP_ENV: ${APP_ENV:-development}
+      DEV_DB_NAME: ${DEV_DB_NAME:-}
+      TEST_DB_NAME: ${TEST_DB_NAME:-}
+      POSTGRES_HOST: ${POSTGRES_HOST:-compose-pgsql17}
+      PGHERO_DB_PASSWORD: ${PGHERO_DB_PASSWORD:-}
+      PGHERO_USERNAME: ${PGHERO_USERNAME:-admin}
+      PGHERO_PASSWORD: ${PGHERO_PASSWORD:-}
+    volumes:
+      - ./postgres/resolve-app-db.sh:/usr/local/bin/resolve-app-db.sh:ro
+      - ./postgres/pghero.yml:/app/config/pghero.yml:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'db_name="$$(/usr/local/bin/resolve-app-db.sh compose)"; export DATABASE_URL="postgres://pghero:$${PGHERO_DB_PASSWORD}@$${POSTGRES_HOST}:5432/$${db_name}"; exec puma -C /app/config/puma.rb'
+    depends_on:
+      compose-monitoring-roles:
+        condition: service_completed_successfully
+
+  compose-grafana:
+    image: grafana/grafana:13.4.1
+    profiles: [monitoring]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3032}:3000"
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DEV_DB_NAME: ${DEV_DB_NAME:-}
+      TEST_DB_NAME: ${TEST_DB_NAME:-}
+      POSTGRES_HOST: ${POSTGRES_HOST:-compose-pgsql17}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-}
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
     volumes:
       - grafana_data:/var/lib/grafana
-      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./postgres/resolve-app-db.sh:/usr/local/bin/resolve-app-db.sh:ro
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - 'export PATH="/usr/share/grafana/bin:${PATH}"; export POSTGRES_DB="$(/usr/local/bin/resolve-app-db.sh compose)"; exec /run.sh'
+      - 'export POSTGRES_DB="$$(/usr/local/bin/resolve-app-db.sh compose)"; exec /run.sh'
     depends_on:
-      compose-pgsql17:
-        condition: service_healthy
-    networks:
-      - default
+      compose-monitoring-roles:
+        condition: service_completed_successfully
 
   # compose_monitor:
   #   image: compose_monitor

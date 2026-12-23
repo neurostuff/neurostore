@@ -10,3 +10,6 @@ services:
 
   compose-pgsql17:
     image: ghcr.io/${GHCR_OWNER}/compose_pgsql17:${IMAGE_TAG}
+
+  compose-monitoring-roles:
+    image: ghcr.io/${GHCR_OWNER}/compose_pgsql17:${IMAGE_TAG}

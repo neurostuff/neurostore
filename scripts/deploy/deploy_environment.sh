@@ -605,9 +605,7 @@ deploy_store_staging() {
     neurostore \
     store_outbox_worker \
     store_metadata_outbox_worker \
-    store_release_worker \
-    store-pghero \
-    store-grafana
+    store_release_worker
   compose_for "${service_root}" "${project}" exec -T neurostore manage db upgrade --revision heads
   # The restore replaced staging's users with production's: give the upload clients in
   # store/.env's ADMIN_CLIENT_IDS their admin user back.
@@ -641,9 +639,7 @@ deploy_compose_staging() {
     "${service_root}" \
     "${project}" \
     compose \
-    compose_worker \
-    compose-pghero \
-    compose-grafana
+    compose_worker
   compose_for "${service_root}" "${project}" exec -T compose manage db upgrade --revision heads
   # Frontend assets remain host-built on the deployment host because env files are host-managed.
   compose_for "${service_root}" "${project}" exec -T compose \
@@ -655,7 +651,7 @@ deploy_store_dev() {
   local service_root="${WORKTREE_DIR}/store"
   local project="neurostore-${TRACK}-store"
 
-  compose_for "${service_root}" "${project}" down -v --remove-orphans || true
+  compose_for "${service_root}" "${project}" --profile '*' down -v --remove-orphans || true
   build_store_images "${service_root}" "${project}"
   compose_for "${service_root}" "${project}" up -d --no-build store-pgsql17 store_redis
   wait_for_pg "${service_root}" "${project}" "store-pgsql17"
@@ -681,7 +677,7 @@ deploy_compose_dev() {
   local service_root="${WORKTREE_DIR}/compose"
   local project="neurostore-${TRACK}-compose"
 
-  compose_for "${service_root}" "${project}" down -v --remove-orphans || true
+  compose_for "${service_root}" "${project}" --profile '*' down -v --remove-orphans || true
   build_compose_images "${service_root}" "${project}"
   compose_for "${service_root}" "${project}" up -d --no-build compose-pgsql17 compose_redis
   wait_for_pg "${service_root}" "${project}" "compose-pgsql17"
@@ -694,7 +690,7 @@ deploy_compose_dev() {
     --cache-dir "${STATE_ROOT}/compose-seed" \
     --refresh-latest
   ensure_compose_dev_schema_bootstrappable "${service_root}" "${project}"
-  compose_for "${service_root}" "${project}" up -d --no-build compose compose_redis compose_worker compose-pghero compose-grafana
+  compose_for "${service_root}" "${project}" up -d --no-build compose compose_redis compose_worker
   compose_for "${service_root}" "${project}" up -d --no-build compose_nginx
   compose_for "${service_root}" "${project}" exec -T compose manage db upgrade --revision heads
   # Frontend assets remain host-built on the deployment host because env files are host-managed.

@@ -8,11 +8,11 @@ datasources:
 
     # Connection
     url: $__env{POSTGRES_HOST}:5432
-    user: $__env{POSTGRES_USER}
+    user: grafana
     database: $__env{POSTGRES_DB}
 
     secureJsonData:
-      password: $__env{POSTGRES_PASSWORD}
+      password: $__env{GRAFANA_DB_PASSWORD}
 
     jsonData:
       sslmode: "disable"
