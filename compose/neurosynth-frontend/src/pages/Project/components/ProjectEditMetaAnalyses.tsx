@@ -44,37 +44,32 @@ const ProjectEditMetaAnalyses = () => {
     const activeStep = projectHasSkippedCuration ? 2 : +!disableExtractionStep + +!disableSpecificationStep;
 
     return (
-        <>
-            {projectHasSkippedCuration && (
-                <Alert severity="info" sx={{ marginBottom: '1.5rem' }}>
-                    {getSkippedCurationMessage(hasStudyset)}
-                </Alert>
+        <Stepper activeStep={activeStep} orientation="vertical" sx={[ProjectPageStyles.stepper]}>
+            {projectHasSkippedCuration ? (
+                <ProjectUnavailableStep
+                    title="Search & Curate"
+                    description="Import, exclude, and include studies of interest"
+                >
+                    <Alert severity="info">{getSkippedCurationMessage(hasStudyset)}</Alert>
+                </ProjectUnavailableStep>
+            ) : (
+                <ProjectCurationStep
+                    disabled={!canEdit}
+                    curationStepHasBeenInitialized={curationStepHasBeenInitialized}
+                />
             )}
-            <Stepper activeStep={activeStep} orientation="vertical" sx={[ProjectPageStyles.stepper]}>
-                {projectHasSkippedCuration ? (
-                    <ProjectUnavailableStep
-                        title="Search & Curate"
-                        description="Import, exclude, and include studies of interest"
-                    />
-                ) : (
-                    <ProjectCurationStep
-                        disabled={!canEdit}
-                        curationStepHasBeenInitialized={curationStepHasBeenInitialized}
-                    />
-                )}
-                {projectHasSkippedCuration && !hasStudyset ? (
-                    <ProjectUnavailableStep title="Extract & Annotate" description="Add relevant study data" />
-                ) : (
-                    <ProjectExtractionStep
-                        completed={projectHasSkippedCuration ? extractionIsComplete : undefined}
-                        extractionStepHasBeenInitialized={extractionStepHasBeenInitialized}
-                        disabled={!canEdit || disableExtractionStep}
-                    />
-                )}
-                <ProjectSpecificationStep disabled={!canEdit || disableSpecificationStep} />
-                <DangerZone />
-            </Stepper>
-        </>
+            {projectHasSkippedCuration && !hasStudyset ? (
+                <ProjectUnavailableStep title="Extract & Annotate" description="Add relevant study data" />
+            ) : (
+                <ProjectExtractionStep
+                    completed={projectHasSkippedCuration ? extractionIsComplete : undefined}
+                    extractionStepHasBeenInitialized={extractionStepHasBeenInitialized}
+                    disabled={!canEdit || disableExtractionStep}
+                />
+            )}
+            <ProjectSpecificationStep disabled={!canEdit || disableSpecificationStep} />
+            <DangerZone />
+        </Stepper>
     );
 };
 

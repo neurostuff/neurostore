@@ -106,6 +106,11 @@ const expectPath = (path: string) =>
 const CURATION_NOTE = 'This project was created without curation, so curation is not available.';
 const NOTE = /created without curation, so curation and extraction are not available/i;
 
+const expectInCurationStep = (note: HTMLElement) => {
+    expect(screen.getByText('Search & Curate')).toAppearBefore(note);
+    expect(note).toAppearBefore(screen.getByText('Extract & Annotate'));
+};
+
 describe('BaseNavigation project routes', () => {
     beforeEach(() => {
         updateProject.mockClear();
@@ -142,7 +147,7 @@ describe('BaseNavigation project routes', () => {
         it('says why curation and extraction are not available when there is no studyset', () => {
             visit('/project', { provenance: null, meta_analyses: ['ma-1'] });
 
-            expect(screen.getByText(NOTE)).toBeInTheDocument();
+            expectInCurationStep(screen.getByText(NOTE));
             expect(screen.queryByRole('button', { name: /get started|curation|extraction/i })).not.toBeInTheDocument();
         });
 
@@ -193,7 +198,7 @@ describe('BaseNavigation project routes', () => {
         it('shows the extraction step and only says curation is not available', () => {
             visit('/project', project);
 
-            expect(screen.getByText(CURATION_NOTE)).toBeInTheDocument();
+            expectInCurationStep(screen.getByText(CURATION_NOTE));
             expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
             expect(screen.getByText('studyset-1')).toBeInTheDocument();
             expect(screen.getByText('annotation-1')).toBeInTheDocument();
