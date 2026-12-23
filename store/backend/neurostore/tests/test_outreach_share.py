@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from neurostore.database import db
 from neurostore.ingest.study_schema import ingest_upload
 from neurostore.models import OutreachEvent, OutreachIssue, OutreachPerson, OutreachUpload
-from neurostore.outreach import map_sets
+from neurostore.outreach import map_sets, matching, share
 from neurostore.outreach.drafts import build_draft, check_draft, create_link, mark_sent
 from neurostore.tests import study_schema_fixtures as fx
 from neurostore.tests.test_outreach_matching import PEAKS_A, PEAKS_B, PEAKS_C, synthetic_map
@@ -24,7 +24,7 @@ def _table(table_id, name, peaks):
                              [fx.point(peak) for peak in peaks])
 
 
-def _paper(pmid="1001"):
+def _paper(pmid="1001", tables=2):
     paper = fx.parsed_paper(pmid=pmid)
     paper["bibliography"]["publication_year"] = 2026
     paper["bibliography"]["authors"] = [{
@@ -35,15 +35,16 @@ def _paper(pmid="1001"):
     analyses = [
         _table("t1", "Faces > Houses", PEAKS_A),
         _table("t2", "Houses > Scrambled", PEAKS_B),
-    ]
+        _table("t3", "Scrambled > Faces", PEAKS_C),
+    ][:tables]
     return ingest_upload(
         {"coordinate_parse": fx.parse(analyses, pmid=pmid), "parsed_paper": paper}
     )["base_study_id"]
 
 
-def _sent_draft(preview=False):
+def _sent_draft(preview=False, tables=2):
     """A checked draft emailed with a live link: (draft, token)."""
-    draft = build_draft(_paper())
+    draft = build_draft(_paper(tables=tables))
     check_draft(draft, "admin-user-id")
     _, token = create_link(draft, "admin-user-id")
     mark_sent(draft, "admin-user-id")
@@ -104,7 +105,7 @@ async def test_a_link_s_token_becomes_a_cookie_for_its_draft_only(author, sessio
     assert "httponly" in opened.headers["set-cookie"].lower()
     names = [a["name"] for a in again.json()["analyses"]]
     assert names == ["Faces > Houses", "Houses > Scrambled"]
-    assert again.json()["limits"]["max_files"] == 6  # a t/z, effect and variance map each
+    assert again.json()["limits"]["max_files"] == 100  # per draft, however many analyses
     assert "pi@example.org" not in again.text
 
 
@@ -152,7 +153,9 @@ async def test_uploads_are_kept_checked_and_matched_to_their_analyses(author, se
 
 
 async def test_files_outside_the_limits_are_refused_and_bad_ones_flagged(author, session,
-                                                                         share_settings):
+                                                                         share_settings,
+                                                                         monkeypatch):
+    monkeypatch.setattr(share, "MAX_FILES", 6)
     draft, token = _sent_draft()
     tmp = share_settings
     await author.post("/api/share/session", json={"token": token})
@@ -171,7 +174,7 @@ async def test_files_outside_the_limits_are_refused_and_bad_ones_flagged(author,
     flagged = unreadable.json()["uploads"][0]
     assert (flagged["check_status"], flagged["problem"]) == (
         "problem", "This is not a readable NIfTI file.")
-    assert too_many.status_code == 409  # three files per analysis: six here
+    assert too_many.status_code == 409  # the draft is full at six files (set small here)
 
 
 async def test_the_author_s_assignment_stands_and_files_can_be_removed(author, session,
@@ -185,15 +188,327 @@ async def test_the_author_s_assignment_stands_and_files_can_be_removed(author, s
 
     assigned = await author.patch(f"/api/share/uploads/{upload_id}",
                                   json={"analysis_keys": [houses], "map_type": "t"})
-    rematched = await author.post("/api/share/match")
     removed = await author.post(f"/api/share/uploads/{upload_id}/remove")
 
     assert assigned.json()["uploads"][0]["analysis_keys"] == [houses]
     assert assigned.json()["uploads"][0]["assigned_by"] == "author"
-    assert rematched.json()["uploads"][0]["analysis_keys"] == [houses]  # not overridden
     assert removed.json()["uploads"] == []
     row = db.session.get(OutreachUpload, upload_id)
     assert row.deleted_by == "author" and row.path is None
+
+
+async def test_a_map_has_no_label_to_describe_it(author, session, share_settings):
+    draft, token = _sent_draft()
+    tmp = share_settings
+    await author.post("/api/share/session", json={"token": token})
+    uploaded = await _upload(author, "a.nii.gz", _nifti(tmp, "a.nii.gz", synthetic_map(PEAKS_A)))
+    upload_id = uploaded.json()["uploads"][0]["id"]
+
+    patched = await author.patch(f"/api/share/uploads/{upload_id}", json={"label": "Faces only"})
+
+    assert "label" not in uploaded.json()["uploads"][0]
+    assert "label" not in patched.json()["uploads"][0]
+    assert not hasattr(OutreachUpload, "label")
+
+
+async def _scored_map(author, tmp, outcomes, tables=3):
+    """An uploaded map the matcher read as ``outcomes`` (analysis name to outcome): the draft, the
+    map's id and what the author's PATCH returns, via ``patch(keys)``."""
+    draft, token = _sent_draft(tables=tables)
+    await author.post("/api/share/session", json={"token": token})
+    uploaded = await _upload(author, "a.nii.gz", _nifti(tmp, "a.nii.gz", synthetic_map(PEAKS_A)))
+    upload_id = uploaded.json()["uploads"][0]["id"]
+    row = db.session.get(OutreachUpload, upload_id)
+    details = dict(row.check_details or {})
+    scores = dict(details.get("scores") or {})
+    scores["pairs"] = {
+        _key(draft, name): matching.PairScore(
+            map_id=upload_id, analysis_id=_key(draft, name), outcome=outcome, score=0.9
+        ).to_dict()
+        for name, outcome in outcomes.items()
+    }
+    details["scores"] = scores
+    row.check_details = details
+    db.session.commit()
+
+    async def patch(names):
+        return await author.patch(
+            f"/api/share/uploads/{upload_id}",
+            json={"analysis_keys": [_key(draft, name) for name in names]},
+        )
+
+    return draft, upload_id, patch
+
+
+FACES, HOUSES, SCRAMBLED = "Faces > Houses", "Houses > Scrambled", "Scrambled > Faces"
+
+
+async def test_a_map_may_sit_on_a_contrast_and_its_reverse(author, session, share_settings):
+    draft, upload_id, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign"}
+    )
+
+    both = await patch([FACES, HOUSES])
+
+    assert both.status_code == 200
+    assert both.json()["uploads"][0]["analysis_keys"] == [_key(draft, FACES), _key(draft, HOUSES)]
+    # The one it already held stays as it was; the one the author added is theirs.
+    assert both.json()["uploads"][0]["key_by"][_key(draft, HOUSES)] == "author"
+
+
+async def test_a_map_may_sit_on_any_analyses_whatever_the_fits(author, session, share_settings):
+    """The author is the authority on where a map belongs: no limit, and no check on the fits."""
+    draft, _, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "no_match"}
+    )
+
+    response = await patch([FACES, HOUSES, SCRAMBLED])
+
+    assert response.status_code == 200
+    upload = response.json()["uploads"][0]
+    assert upload["analysis_keys"] == [_key(draft, name) for name in (FACES, HOUSES, SCRAMBLED)]
+    added = [upload["key_by"][_key(draft, name)] for name in (HOUSES, SCRAMBLED)]
+    assert added == ["author", "author"]
+
+
+async def test_a_map_still_goes_only_on_this_drafts_analyses(author, session, share_settings):
+    _, upload_id, _ = await _scored_map(author, share_settings, {})
+    refused = await author.patch(
+        f"/api/share/uploads/{upload_id}", json={"analysis_keys": ["nope"]}
+    )
+    assert refused.status_code >= 400
+
+
+@pytest.mark.parametrize("field", ["analysis_keys", "confirm_keys"])
+@pytest.mark.parametrize("bad", ["x", {"a": 1}, [["x"]], [{}], [1]])
+async def test_malformed_keys_are_refused_like_other_bad_input(
+    author, session, share_settings, field, bad
+):
+    _, upload_id, _ = await _scored_map(author, share_settings, {})
+
+    refused = await author.patch(f"/api/share/uploads/{upload_id}", json={field: bad})
+
+    assert 400 <= refused.status_code < 500
+
+
+def _suggest_on(draft, upload_id, names):
+    """Leave the map on ``names`` as the system's suggestion, the way an upload does."""
+    row = db.session.get(OutreachUpload, upload_id)
+    details = dict(row.check_details or {})
+    keys = [_key(draft, name) for name in names]
+    details.update(analysis_keys=keys, key_by={key: "suggestion" for key in keys},
+                   assigned_by="suggestion")
+    row.check_details = details
+    db.session.commit()
+
+
+async def test_each_analysis_is_confirmed_on_its_own(author, session, share_settings):
+    draft, upload_id, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign"})
+    _suggest_on(draft, upload_id, [FACES, HOUSES])
+
+    confirmed = await author.patch(f"/api/share/uploads/{upload_id}",
+                                   json={"confirm_keys": [_key(draft, FACES)]})
+
+    upload = confirmed.json()["uploads"][0]
+    assert upload["key_by"] == {_key(draft, FACES): "author", _key(draft, HOUSES): "suggestion"}
+    assert upload["analysis_keys"] == [_key(draft, FACES), _key(draft, HOUSES)]
+    assert upload["assigned_by"] == "suggestion"  # something is still a suggestion
+
+
+async def test_sending_exactly_the_held_analyses_approves_every_row(
+    author, session, share_settings
+):
+    draft, upload_id, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign"})
+    _suggest_on(draft, upload_id, [FACES, HOUSES])
+
+    same = await patch([HOUSES, FACES])  # the order does not matter
+
+    key_by = same.json()["uploads"][0]["key_by"]
+    assert key_by == {_key(draft, FACES): "author", _key(draft, HOUSES): "author"}
+
+
+async def test_a_list_that_differs_leaves_untouched_suggestions_as_suggestions(
+    author, session, share_settings
+):
+    draft, upload_id, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign"})
+    _suggest_on(draft, upload_id, [FACES, HOUSES])
+
+    changed = await patch([FACES, HOUSES, SCRAMBLED])
+
+    key_by = changed.json()["uploads"][0]["key_by"]
+    assert key_by == {_key(draft, FACES): "suggestion", _key(draft, HOUSES): "suggestion",
+                      _key(draft, SCRAMBLED): "author"}
+
+
+async def test_confirm_keys_approves_only_the_rows_it_names(author, session, share_settings):
+    draft, upload_id, _ = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign"})
+    _suggest_on(draft, upload_id, [FACES, HOUSES])
+
+    confirmed = await author.patch(f"/api/share/uploads/{upload_id}",
+                                   json={"confirm_keys": [_key(draft, HOUSES)]})
+
+    key_by = confirmed.json()["uploads"][0]["key_by"]
+    assert key_by == {_key(draft, FACES): "suggestion", _key(draft, HOUSES): "author"}
+
+
+async def test_rejecting_one_analysis_leaves_the_others_as_they_were(
+    author, session, share_settings
+):
+    draft, upload_id, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign"})
+    _suggest_on(draft, upload_id, [FACES, HOUSES])
+
+    rejected = await patch([FACES])  # the map's other analysis goes
+
+    upload = rejected.json()["uploads"][0]
+    assert upload["analysis_keys"] == [_key(draft, FACES)]
+    assert upload["key_by"] == {_key(draft, FACES): "suggestion"}
+
+
+async def test_adding_an_analysis_is_the_authors_choice_and_keeps_the_rest(
+    author, session, share_settings
+):
+    draft, upload_id, patch = await _scored_map(author, share_settings, {FACES: "match"})
+    _suggest_on(draft, upload_id, [FACES])
+
+    added = await patch([FACES, HOUSES])
+
+    assert added.json()["uploads"][0]["key_by"] == {
+        _key(draft, FACES): "suggestion", _key(draft, HOUSES): "author"}
+
+
+async def test_a_rejected_analysis_is_not_suggested_again(author, session, share_settings):
+    draft, upload_id, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign"})
+    _suggest_on(draft, upload_id, [FACES, HOUSES])
+    await patch([FACES])  # the author rejects the map's other analysis
+
+    retyped = await author.patch(f"/api/share/uploads/{upload_id}", json={"map_type": "t"})
+
+    assert retyped.json()["uploads"][0]["analysis_keys"] == [_key(draft, FACES)]
+
+
+async def test_putting_a_rejected_analysis_back_makes_it_suggestible_again(
+    author, session, share_settings
+):
+    draft, upload_id, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign"})
+    _suggest_on(draft, upload_id, [FACES, HOUSES])
+    await patch([FACES])
+    added = await patch([FACES, HOUSES])  # the author ticks it again
+
+    assert added.json()["uploads"][0]["key_by"][_key(draft, HOUSES)] == "author"
+
+
+async def test_rejecting_every_analysis_stays_rejected_after_a_retype(
+    author, session, share_settings
+):
+    draft, upload_id, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign"})
+    _suggest_on(draft, upload_id, [FACES, HOUSES])
+    await patch([])  # the original is rejected: everything goes
+
+    retyped = await author.patch(f"/api/share/uploads/{upload_id}", json={"map_type": "t"})
+
+    upload = retyped.json()["uploads"][0]
+    assert upload["analysis_keys"] == []
+    assert upload["assigned_by"] == "author"
+
+
+async def test_an_authors_analysis_survives_a_retype_beside_new_suggestions(
+    author, session, share_settings
+):
+    draft, upload_id, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "reversed_sign"})
+    await patch([SCRAMBLED])  # the author's own choice, which the matcher did not suggest
+
+    retyped = await author.patch(f"/api/share/uploads/{upload_id}", json={"map_type": "t"})
+
+    upload = retyped.json()["uploads"][0]
+    assert _key(draft, SCRAMBLED) in upload["analysis_keys"]
+    assert upload["key_by"][_key(draft, SCRAMBLED)] == "author"
+
+
+async def test_a_single_analysis_is_always_allowed(author, session, share_settings):
+    _, _, patch = await _scored_map(author, share_settings, {})
+    assert (await patch([FACES])).status_code == 200
+    assert (await patch([])).status_code == 200
+
+
+async def test_sending_the_same_analyses_again_is_never_refused(author, session, share_settings):
+    """Confirming a suggestion sends back what it already holds, whatever the fits say."""
+    draft, upload_id, patch = await _scored_map(
+        author, share_settings, {FACES: "match", HOUSES: "match"})
+    row = db.session.get(OutreachUpload, upload_id)
+    details = dict(row.check_details or {})
+    details["analysis_keys"] = [_key(draft, FACES), _key(draft, HOUSES)]
+    details["assigned_by"] = "suggestion"
+    row.check_details = details
+    db.session.commit()
+
+    confirmed = await patch([HOUSES, FACES])  # same set, any order
+
+    assert confirmed.status_code == 200
+    assert confirmed.json()["uploads"][0]["assigned_by"] == "author"
+
+
+async def _upload_view(author, tmp, name, peaks):
+    return (await _upload(author, name, _nifti(tmp, name, synthetic_map(peaks)))).json()
+
+
+def _by_name(view):
+    return {u["filename"]: u for u in view["uploads"]}
+
+
+async def test_placing_a_map_does_not_change_another_map_s_suggestion(
+    author, session, share_settings
+):
+    draft, token = _sent_draft()
+    tmp = share_settings
+    await author.post("/api/share/session", json={"token": token})
+    await _upload_view(author, tmp, "a.nii.gz", PEAKS_A)
+    both = _by_name(await _upload_view(author, tmp, "b.nii.gz", PEAKS_B))
+    faces = _key(draft, FACES)
+    assert both["a.nii.gz"]["analysis_keys"] == [faces]  # suggested on upload
+
+    # The author puts the other map on that same analysis.
+    placed = await author.patch(f"/api/share/uploads/{both['b.nii.gz']['id']}",
+                                json={"analysis_keys": [faces]})
+
+    after = _by_name(placed.json())
+    assert after["b.nii.gz"]["analysis_keys"] == [faces]
+    assert after["a.nii.gz"]["analysis_keys"] == [faces]  # not bumped by the author's choice
+
+
+async def test_removing_a_map_does_not_hand_its_analysis_to_another(
+    author, session, share_settings
+):
+    draft, token = _sent_draft()
+    tmp = share_settings
+    await author.post("/api/share/session", json={"token": token})
+    faces = _key(draft, FACES)
+    first = _by_name(await _upload_view(author, tmp, "b.nii.gz", PEAKS_B))
+    await author.patch(f"/api/share/uploads/{first['b.nii.gz']['id']}",
+                       json={"analysis_keys": [faces]})
+    second = _by_name(await _upload_view(author, tmp, "a.nii.gz", PEAKS_A))
+    assert second["a.nii.gz"]["analysis_keys"] == []  # the author's map holds that analysis
+
+    removed = await author.post(f"/api/share/uploads/{first['b.nii.gz']['id']}/remove")
+
+    assert _by_name(removed.json())["a.nii.gz"]["analysis_keys"] == []  # nothing is recomputed
+
+
+async def test_there_is_no_route_to_rematch_the_draft(author, session, share_settings):
+    _, token = _sent_draft()
+    await author.post("/api/share/session", json={"token": token})
+
+    response = await author.post("/api/share/match")
+
+    assert response.status_code in (404, 405)
 
 
 async def test_authors_can_say_an_analysis_is_wrong_or_ask_for_help(author, session,
@@ -244,6 +559,46 @@ async def test_submitting_needs_a_usable_map_and_a_name_then_locks_the_draft(aut
     assert submitted.json()["status"] == "submitted"
     assert submitted.json()["submitter_orcid"] == "0000-0002-1825-0097"
     assert late.status_code == 409
+
+
+async def test_submitting_records_whether_unassigned_maps_go_to_neurovault(
+        author, session, share_settings):
+    draft, token = _sent_draft()
+    tmp = share_settings
+    await author.post("/api/share/session", json={"token": token})
+    await _upload(author, "a.nii.gz", _nifti(tmp, "a.nii.gz", synthetic_map(PEAKS_A)))
+    await _upload(author, "c.nii.gz", _nifti(tmp, "c.nii.gz", synthetic_map(PEAKS_C, seed=3)))
+
+    not_a_flag = await author.post(
+        "/api/share/submit", json={"name": "Ada", "upload_unassigned": "no"})
+    submitted = await author.post(
+        "/api/share/submit", json={"name": "Ada", "upload_unassigned": False})
+
+    session.refresh(draft)
+    assert not_a_flag.status_code == 409
+    assert submitted.json()["status"] == "submitted"
+    assert draft.upload_unassigned is False
+    # Part A only records the choice: both files are still kept for whatever reads it.
+    kept = db.session.scalars(
+        sa.select(OutreachUpload).where(OutreachUpload.draft_id == draft.id)).all()
+    assert len(kept) == 2 and all(u.path and u.deleted_at is None for u in kept)
+    event = db.session.scalars(
+        sa.select(OutreachEvent).where(
+            OutreachEvent.draft_id == draft.id, OutreachEvent.kind == "submitted")).one()
+    assert event.data["upload_unassigned"] is False
+
+
+async def test_unassigned_maps_go_to_neurovault_unless_the_author_says_not(
+        author, session, share_settings):
+    draft, token = _sent_draft()
+    tmp = share_settings
+    await author.post("/api/share/session", json={"token": token})
+    await _upload(author, "a.nii.gz", _nifti(tmp, "a.nii.gz", synthetic_map(PEAKS_A)))
+
+    await author.post("/api/share/submit", json={"name": "Ada"})
+
+    session.refresh(draft)
+    assert draft.upload_unassigned is True
 
 
 async def test_a_preview_shows_the_page_but_keeps_nothing(author, session, share_settings):
@@ -354,6 +709,33 @@ def test_effect_maps_pair_with_the_statistic_map_beside_them_that_they_track():
     assert pairs["cope1.feat/stats/varcope1.nii.gz"]["by"] == "name"  # variance: names only
 
 
+def test_a_variance_map_goes_with_the_z_map_when_a_t_map_matches_its_name_too():
+    maps = _maps(
+        ("cope1.feat/stats/tstat1.nii.gz", "t"),
+        ("cope1.feat/stats/zstat1.nii.gz", "z"),
+        ("cope1.feat/stats/varcope1.nii.gz", "variance"),
+    )
+    found = map_sets.pair(maps, lambda a, b: None)["cope1.feat/stats/varcope1.nii.gz"]
+    assert (found["partner_id"], found["by"]) == ("cope1.feat/stats/zstat1.nii.gz", "name")
+
+
+def test_a_variance_map_prefers_a_t_map_to_an_f_map():
+    maps = _maps(
+        ("cope1.feat/stats/fstat1.nii.gz", "f"),
+        ("cope1.feat/stats/tstat1.nii.gz", "t"),
+        ("cope1.feat/stats/varcope1.nii.gz", "variance"),
+    )
+    found = map_sets.pair(maps, lambda a, b: None)["cope1.feat/stats/varcope1.nii.gz"]
+    assert found["partner_id"] == "cope1.feat/stats/tstat1.nii.gz"
+
+
+def test_a_variance_map_with_two_equally_good_statistic_maps_stays_unpaired():
+    maps = [{"id": id_, "filename": name, "path": None, "map_type": kind} for id_, name, kind in (
+        ("1", "zstat1.nii.gz", "z"), ("2", "zstat1.nii.gz", "z"),
+        ("3", "varcope1.nii.gz", "variance"))]
+    assert map_sets.pair(maps, lambda a, b: None) == {}
+
+
 def test_a_name_s_beta_and_t_suffixes_make_a_set():
     maps = [{"id": n, "filename": n, "path": None, "map_type": t} for n, t in (
         ("AllFoodsValuation_Beta.nii.gz", "effect"), ("AllFoodsValuation_T.nii.gz", "t"),
@@ -431,7 +813,9 @@ async def test_a_chosen_folder_s_sets_are_matched_through_their_statistic_maps(
     assert effect1["assigned_by"] == "set"
 
 
-async def test_the_author_can_pair_or_unpair_a_map_themselves(author, session, share_settings):
+async def test_a_map_pairs_by_itself_once_it_is_told_it_is_an_effect_map(
+    author, session, share_settings
+):
     draft, token = _sent_draft()
     tmp = share_settings
     await author.post("/api/share/session", json={"token": token})
@@ -443,18 +827,16 @@ async def test_the_author_can_pair_or_unpair_a_map_themselves(author, session, s
 
     typed = await author.patch(f"/api/share/uploads/{by_name['renamed.nii.gz']['id']}",
                                json={"map_type": "effect"})
-    unpaired = await author.patch(f"/api/share/uploads/{by_name['renamed.nii.gz']['id']}",
-                                  json={"partner_id": None})
-    bad = await author.patch(f"/api/share/uploads/{by_name['zstat1.nii.gz']['id']}",
-                             json={"partner_id": by_name["renamed.nii.gz"]["id"]})
+    # The author has no say in pairing: a partner_id in the request changes nothing.
+    ignored = await author.patch(f"/api/share/uploads/{by_name['renamed.nii.gz']['id']}",
+                                 json={"partner_id": None})
 
-    renamed = {u["filename"]: u for u in typed.json()["uploads"]}["renamed.nii.gz"]
-    # Told it is an effect map, it pairs by correlation though its name says nothing.
-    assert (renamed["partner_id"], renamed["partner_by"]) == (
-        by_name["zstat1.nii.gz"]["id"], "correlation")
-    after = {u["filename"]: u for u in unpaired.json()["uploads"]}["renamed.nii.gz"]
-    assert (after["partner_id"], after["partner_by"]) == (None, "author")
-    assert bad.status_code == 409  # a map goes with a statistic map, not an effect map
+    for response in (typed, ignored):
+        assert response.status_code == 200
+        found = {u["filename"]: u for u in response.json()["uploads"]}["renamed.nii.gz"]
+        # Told it is an effect map, it pairs by correlation though its name says nothing.
+        assert (found["partner_id"], found["partner_by"]) == (
+            by_name["zstat1.nii.gz"]["id"], "correlation")
 
 
 async def test_an_effect_map_is_scored_as_one_and_rescored_when_relabelled(author, session,
