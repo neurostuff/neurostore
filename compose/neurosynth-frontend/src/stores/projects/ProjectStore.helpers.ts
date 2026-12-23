@@ -501,7 +501,7 @@ export const hasSkippedCuration = (project: Pick<INeurosynthProjectReturn, 'meta
     hasMetaAnalyses(project.meta_analyses) && !project.provenance?.curationMetadata?.columns?.length;
 
 export const getSkippedCurationMessage = (hasStudyset: boolean): string =>
-    `This project was created without curation, so ${hasStudyset ? 'curation is' : 'curation and extraction are'} not available.`;
+    `This project was automatically generated, so ${hasStudyset ? 'curation is' : 'curation and extraction are'} not available.`;
 
 export const generateNewProjectData = (
     analysisType: EAnalysisType,

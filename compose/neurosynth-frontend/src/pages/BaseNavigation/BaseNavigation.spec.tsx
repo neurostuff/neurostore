@@ -103,8 +103,8 @@ const renderAt = (url: string, viewer = OWNER, links: string[] = []) => {
 const expectPath = (path: string) =>
     expect(screen.getByTestId('location')).toHaveTextContent(new RegExp(`^/projects/${projectId}${path}$`));
 
-const CURATION_NOTE = 'This project was created without curation, so curation is not available.';
-const NOTE = /created without curation, so curation and extraction are not available/i;
+const CURATION_NOTE = 'This project was automatically generated, so curation is not available.';
+const NOTE = /automatically generated, so curation and extraction are not available/i;
 
 const expectInCurationStep = (note: HTMLElement) => {
     expect(screen.getByText('Search & Curate')).toAppearBefore(note);
