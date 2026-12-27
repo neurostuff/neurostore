@@ -310,7 +310,8 @@ class _Applier:
         held = coordinates.reasons(parse, revision)
         self.state.coordinate_revision = coordinates.annotate(parse, revision, op)
         now = coordinates.reasons(parse, self.state.coordinate_revision)
-        return {k: held.get(k) for k in held.keys() | now.keys() if held.get(k) != now.get(k)}
+        keys = sorted(held.keys() | now.keys())
+        return {k: held.get(k) for k in keys if held.get(k) != now.get(k)}
 
     def apply_coordinate(self, op):
         revision, before, after, marks, replacements = coordinates.revise(
