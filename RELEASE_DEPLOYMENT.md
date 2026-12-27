@@ -236,9 +236,7 @@ Start Store in order:
 
 ```bash
 cd store
-docker compose stop store_nginx neurostore store_outbox_worker store_metadata_outbox_worker store_release_worker || true
-# Consoles an older release started and served publicly: removed for good.
-docker compose --profile monitoring rm -sf store-pghero store-grafana
+docker compose stop store_nginx neurostore store_outbox_worker store_metadata_outbox_worker store_release_worker store-pghero store-grafana || true
 docker compose up -d store-pgsql17 store_redis
 docker compose run --rm --no-deps neurostore manage db upgrade --revision heads
 # One time, when deploying f1a3c5e7b9d2: set roles before workers recompute flags or
@@ -261,8 +259,7 @@ Start Compose in order:
 
 ```bash
 cd ../compose
-docker compose stop compose_nginx compose compose_worker || true
-docker compose --profile monitoring rm -sf compose-pghero compose-grafana
+docker compose stop compose_nginx compose compose_worker compose-pghero compose-grafana || true
 docker compose up -d compose-pgsql17 compose_redis
 docker compose run --rm --no-deps compose manage db upgrade --revision heads
 docker compose up -d --no-build compose_worker compose
@@ -270,8 +267,19 @@ docker compose exec -T compose bash -lc "cd /compose/neurosynth-frontend && npm 
 docker compose up -d --no-build compose_nginx
 ```
 
-Check from outside that the monitoring consoles are unreachable; each must print 404
-(`{store,compose}/backend/README.md`, "Monitoring consoles", has how to reach them):
+Last, start the monitoring consoles in both stacks. Each `.env` needs `PGHERO_PASSWORD`,
+`PGHERO_DB_PASSWORD`, `GRAFANA_ADMIN_PASSWORD` and `GRAFANA_DB_PASSWORD`, each its own
+`openssl rand -hex 32`; the roles step refuses to run without them:
+
+```bash
+cd ../store && docker compose --profile monitoring up -d --no-build --force-recreate store-monitoring-roles store-pghero store-grafana
+cd ../compose && docker compose --profile monitoring up -d --no-build --force-recreate compose-monitoring-roles compose-pghero compose-grafana
+```
+
+Check that the monitoring consoles answer only the UT Austin network: from a host off the
+UT network (the UT VPN does not count: it does not carry Cloudflare's addresses) each must
+print 403. From campus, the pgHero paths print 401 (its login) and the Grafana paths 200
+or 302 (`{store,compose}/backend/README.md`, "Monitoring consoles"):
 
 ```bash
 for host in <production-store-host> <production-compose-host>; do

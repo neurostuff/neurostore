@@ -496,6 +496,18 @@ recreate_services_cleanly() {
   compose_for "${service_root}" "${project}" up -d --no-build "$@"
 }
 
+# pgHero and Grafana, after both stacks pass their smoke checks, so a console that fails to
+# start leaves both sites deployed. Fails the deploy if one does (most often a password
+# missing from the track's .env).
+start_monitoring() {
+  local stack="$1"
+  local service_root="${WORKTREE_DIR}/${stack}"
+  local project="neurostore-${TRACK}-${stack}"
+
+  compose_for "${service_root}" "${project}" --profile monitoring up -d --no-build --force-recreate \
+    "${stack}-monitoring-roles" "${stack}-pghero" "${stack}-grafana"
+}
+
 stop_services_quietly() {
   local service_root="$1"
   local project="$2"
@@ -847,6 +859,8 @@ main() {
 
   smoke_check_store
   smoke_check_compose
+  start_monitoring store
+  start_monitoring compose
 }
 
 main "$@"

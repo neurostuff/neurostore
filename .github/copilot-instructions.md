@@ -106,7 +106,7 @@ Navigate to `compose/neurosynth-frontend/`:
 - **Store API**: http://localhost/api (port 80)
 - **Compose API**: http://localhost:81/api (port 81)
 - **Frontend Dev**: http://localhost:3000 (when running `npm run start:dev`)
-- **pgHero and Grafana**: off by default and never proxied; see "Monitoring consoles" in `store/backend/README.md`
+- **pgHero and Grafana**: in the `monitoring` profile, served at `/pghero/` and `/grafana/` to the UT Austin network only; see "Monitoring consoles" in `store/backend/README.md`
 
 ## Linting & Code Quality
 

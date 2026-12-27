@@ -141,33 +141,34 @@ docker compose exec compose-pgsql17 psql -U postgres -d compose_test_db \
 
 ## Monitoring consoles (pgHero and Grafana)
 
-[pgHero](https://github.com/ankane/pghero) and Grafana are off by default, are never served
-by nginx, and listen on the host's loopback only. They connect as the roles `pghero` and
-`grafana`, which can read server statistics but no application table, so a Grafana panel
-that queries application tables needs its own `GRANT SELECT` on them. pgHero's Explain and
-kill are off. Never put either console behind a public route.
+[pgHero](https://github.com/ankane/pghero) and Grafana are in the `monitoring` profile:
+staging, dev and production deploys start them, a bare `docker compose up` does not.
+nginx serves them at `/pghero/` and `/grafana/` to the UT Austin network only, the prefixes
+UT's AS18 announces plus campus 10.x addresses, and answers 403 to everyone else. The rules
+are `nginx/monitoring-map.conf` and `nginx/monitoring-access.conf`, identical in both
+stacks. They connect as the roles `pghero` and `grafana`, which can read server statistics
+but no application table, so a Grafana panel that queries application tables needs its own
+`GRANT SELECT` on them. pgHero asks for `PGHERO_USERNAME`/`PGHERO_PASSWORD`; its Explain and
+kill are off.
 
-1. In `compose/.env`, set `PGHERO_PASSWORD`, `PGHERO_DB_PASSWORD`, `GRAFANA_ADMIN_PASSWORD` and
-   `GRAFANA_DB_PASSWORD`, each to its own `openssl rand -hex 32`.
-2. Start them. `compose-monitoring-roles` creates or updates the two roles first, and nothing
-   starts if a password is missing or reused:
+1. Set `PGHERO_PASSWORD`, `PGHERO_DB_PASSWORD`, `GRAFANA_ADMIN_PASSWORD` and
+   `GRAFANA_DB_PASSWORD`, each to its own `openssl rand -hex 32`, in `compose/.env` (production
+   and local) or in the track's `compose/.env.dev` / `compose/.env.staging` on the staging host.
+   While any is missing or reused, a deploy fails at its last step, after both sites pass
+   their smoke checks.
+2. Start them by hand (a deploy does this). `compose-monitoring-roles` creates or updates the
+   two roles first:
 
    ```sh
    docker compose --profile monitoring up -d compose-pghero compose-grafana
    ```
 
-3. From your own machine, tunnel in, then open <http://localhost:8086> (pgHero) or
-   <http://localhost:3032> (Grafana):
-
-   ```sh
-   ssh -N -L 8086:127.0.0.1:8086 -L 3032:127.0.0.1:3032 <host>
-   ```
-
-4. Stop them when done:
-
-   ```sh
-   docker compose --profile monitoring rm -sf compose-pghero compose-grafana compose-monitoring-roles
-   ```
+3. On campus, open `https://compose.neurosynth.org/pghero/` or `https://compose.neurosynth.org/grafana/`. The UT VPN reaches
+   staging and dev, which are on UT's network, but not production: the VPN carries only UT's
+   own addresses and production resolves to Cloudflare. Off campus, send the browser through
+   a campus host, e.g. `ssh -N -D 1080 <campus host>` and a SOCKS proxy of `localhost:1080`.
+4. A local stack (`docker-compose.dev.yml`) also publishes them on this machine's loopback:
+   <http://localhost:8086/pghero/> and <http://localhost:3032/grafana/>.
 
 `PGHERO_PORT` and `GRAFANA_PORT` change the ports. Grafana reads `GRAFANA_ADMIN_PASSWORD`
 only when its volume is new; to change it later, run

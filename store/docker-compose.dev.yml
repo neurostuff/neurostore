@@ -2,6 +2,8 @@ services:
   store_nginx:
     volumes:
       - ./nginx/nginx.dev.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/monitoring-map.conf:/etc/nginx/monitoring-map.conf:ro
+      - ./nginx/monitoring-access.conf:/etc/nginx/monitoring-access.conf:ro
     ports:
       - "82:80"
 
@@ -21,3 +23,11 @@ services:
 
   store_release_worker:
     restart: "no"
+
+  # Local only: the consoles on this machine's loopback (backend/README.md).
+  store-pghero:
+    ports:
+      - "127.0.0.1:${PGHERO_PORT:-8085}:8080"
+  store-grafana:
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3031}:3000"
