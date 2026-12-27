@@ -47,7 +47,17 @@ def test_the_allowlist_is_ut_austins_prefixes_and_campus_10_only():
     entries = geo_block("$monitoring_client", "$monitoring_allowed")
 
     assert entries[0] == ["default", "0"]
-    assert [net for net, value in entries[1:]] == ["128.62.0.0/16", "128.83.0.0/16", "129.116.0.0/16", "146.6.0.0/16", "198.213.192.0/18", "198.214.80.0/20", "198.214.250.0/23", "206.76.64.0/18", "10.0.0.0/8"]
+    assert [net for net, value in entries[1:]] == [
+        "128.62.0.0/16",
+        "128.83.0.0/16",
+        "129.116.0.0/16",
+        "146.6.0.0/16",
+        "198.213.192.0/18",
+        "198.214.80.0/20",
+        "198.214.250.0/23",
+        "206.76.64.0/18",
+        "10.0.0.0/8",
+    ]
     assert all(value == "1" for _, value in entries[1:])
 
 
@@ -57,9 +67,11 @@ def test_cloudflares_header_is_believed_only_from_cloudflare():
 
     assert entries[0] == ["default", "0"]
     assert "173.245.48.0/20" in trusted and "2606:4700::/32" in trusted
-    assert not [net for net in trusted if net.startswith(("0.", "::/", "10.", "172.16.", "192.168."))]
+    private = ("0.", "::/", "10.", "172.16.", "192.168.")
+    assert not [net for net in trusted if net.startswith(private)]
     assert re.search(
-        r"map \$monitoring_via_cloudflare \$monitoring_client \{\s*1 \$http_cf_connecting_ip;\s*default \$http_x_real_ip;\s*\}",
+        r"map \$monitoring_via_cloudflare \$monitoring_client \{\s*"
+        r"1 \$http_cf_connecting_ip;\s*default \$http_x_real_ip;\s*\}",
         MAP,
     )
 
