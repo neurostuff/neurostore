@@ -6,6 +6,7 @@ import { closeSnackbar, SnackbarProvider } from 'notistack';
 import BaseNavigation from 'pages/BaseNavigation/BaseNavigation';
 import useConfigureAPIWithAuth from './hooks/useConfigureAPIWithAuth';
 import Banner from 'components/Banner';
+import ProjectNavigationGuard from 'components/ProjectNavigationGuard/ProjectNavigationGuard';
 
 function App() {
     useConfigureAPIWithAuth();
@@ -27,6 +28,7 @@ function App() {
             <Banner />
             <Navbar />
             <BaseNavigation />
+            <ProjectNavigationGuard />
         </SnackbarProvider>
     );
 }

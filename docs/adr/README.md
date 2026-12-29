@@ -28,5 +28,8 @@ Decisions behind neurostore's /review app and its base studies that are hard to 
 | [0022](0022-fulltexts-served-by-licence.md) | Full texts are served by id, with the text only when its copy may be passed on | accepted, built |
 | [0023](0023-a-record-is-kept-per-parse-it-read.md) | A study_schema record result is one per config, paper and parse read, so a newer parse's record never replaces an older one | accepted, built |
 | [0024](0024-curation-stubs-as-rows.md) | A Compose project's curation is stored as rows, with citation fields shared per Neurostore id | accepted, backend built |
+| [0025](0025-project-saves-go-through-a-save-queue.md) | Compose project saves go through a standalone save queue, not a debounce inside the store | accepted, built |
+| [0026](0026-curation-frontend-moves-in-three-stacked-prs.md) | The curation frontend moves off the whole-provenance PUT in three PRs, stacked on #1977 | superseded by 0028 |
+| [0027](0027-compose-uses-a-data-router.md) | The Compose frontend uses a react-router data router instead of `<BrowserRouter>` | accepted, built |
 
 Each file has Status, Context, Decision and Consequences, and names what was rejected.

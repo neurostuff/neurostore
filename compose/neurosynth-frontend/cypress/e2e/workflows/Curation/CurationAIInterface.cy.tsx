@@ -735,7 +735,25 @@ describe('CurationAIInterface', () => {
                 cy.contains('No studies to review').should('not.exist');
                 cy.contains('button', 'Promote all studies and screen').click();
                 cy.contains('button', 'Continue').click();
-                cy.contains('No studies to review').should('exist');
+
+                cy.contains('li', '1. Identification').find('.MuiChip-label').should('have.text', 0);
+                cy.contains('li', '2. Screening').find('.Mui-selected').should('exist');
+                cy.contains('li', '2. Screening').find('.MuiChip-label').should('have.text', 80);
+                cy.fixture('projects/projectCurationPRISMAWithStudies').then(
+                    (projectFixture: INeurosynthProjectReturn) => {
+                        const toIds = (stubs: ICurationStubStudy[]) => stubs.map((stub) => stub.id);
+                        const originalIds = toIds(projectFixture.provenance.curationMetadata.columns[0].stubStudies);
+
+                        cy.wait('@updateProject').then(({ request }) => {
+                            const [identification, screening, eligibility, included] =
+                                request.body.provenance.curationMetadata.columns;
+                            expect(identification.stubStudies).to.have.length(0);
+                            expect(toIds(screening.stubStudies)).to.have.members(originalIds);
+                            expect(eligibility.stubStudies).to.have.length(0);
+                            expect(included.stubStudies).to.have.length(0);
+                        });
+                    }
+                );
             });
 
             it('should exclude the study', () => {
