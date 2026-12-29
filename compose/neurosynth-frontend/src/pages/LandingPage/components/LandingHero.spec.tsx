@@ -1,16 +1,16 @@
 import { useAuth0 } from '@auth0/auth0-react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useNavigate } from 'react-router-dom';
 import { vi } from 'vitest';
 import LandingHero from './LandingHero';
 
 const flags = vi.hoisted(() => ({ exploreSearchEnabled: false }));
+const startCreateProject = vi.hoisted(() => vi.fn());
 
 vi.mock('@auth0/auth0-react');
 vi.mock('react-router-dom');
 vi.mock('notistack');
-vi.mock('pages/LandingPage/LandingPage.consts', async (importOriginal) => ({
+vi.mock('components/Hub/Hub.consts', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     get EXPLORE_SEARCH_ENABLED() {
         return flags.exploreSearchEnabled;
@@ -21,6 +21,9 @@ vi.mock('components/NeurosynthActivitySummary', () => ({
 }));
 vi.mock('./LandingBrainViewer', () => ({
     default: () => <div data-testid="brain-viewer" />,
+}));
+vi.mock('components/Buttons/useCreateProjectFlow', () => ({
+    default: () => ({ startCreateProject, isCreating: false, dialogs: null }),
 }));
 
 const signIn = (isAuthenticated: boolean) => {
@@ -65,7 +68,7 @@ describe('LandingHero', () => {
         render(<LandingHero />);
 
         expect(screen.getByRole('button', { name: /compose it yourself/i })).toBeEnabled();
-        ['Explore meta-analyses', 'Data stories', 'Build one with Synthesizer'].forEach((label) => {
+        ['Meta-analyses', 'Build one with Synthesizer'].forEach((label) => {
             const destination = screen.getByRole('button', { name: new RegExp(label, 'i') });
             expect(destination).toBeDisabled();
             expect(destination).toHaveTextContent(/coming soon/i);
@@ -85,16 +88,16 @@ describe('LandingHero', () => {
         await userEvent.click(screen.getByRole('button', { name: /compose it yourself/i }));
 
         expect(useAuth0().getAccessTokenWithPopup).toHaveBeenCalled();
-        expect(useNavigate()).not.toHaveBeenCalledWith('/projects');
+        expect(startCreateProject).not.toHaveBeenCalled();
     });
 
-    it('takes a signed-in user to their projects when they choose to compose', async () => {
+    it('starts a new project for a signed-in user who chooses to compose', async () => {
         signIn(true);
         render(<LandingHero />);
 
         await userEvent.click(screen.getByRole('button', { name: /compose it yourself/i }));
 
-        expect(useNavigate()).toHaveBeenCalledWith('/projects');
+        expect(startCreateProject).toHaveBeenCalled();
         expect(useAuth0().getAccessTokenWithPopup).not.toHaveBeenCalled();
     });
 

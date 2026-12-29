@@ -7,7 +7,10 @@ import ProjectsPageCard from './ProjectsPageCard';
 
 vi.mock('hooks', () => ({
     useGetStudysetNonNestedById: () => ({ data: undefined }),
-    useGetMetaAnalysesByIds: () => ({ data: [] }),
+}));
+
+vi.mock('hooks/metaAnalyses/useGetMetaAnalysesByIds', () => ({
+    default: () => ({ data: [] }),
 }));
 
 vi.mock('./ProjectsPageCardSummaryMetaAnalyses', () => ({
@@ -39,5 +42,22 @@ describe('ProjectsPageCard', () => {
             } as unknown as INeurosynthProjectReturn['provenance'],
         });
         expect(screen.getByText('my project')).toBeInTheDocument();
+    });
+
+    it('shows a project made from a studyset, with no curation, at its meta-analyses with curation skipped', () => {
+        renderCard({
+            meta_analyses: ['meta-analysis-1'],
+            provenance: {
+                curationMetadata: { columns: [] },
+                extractionMetadata: { studysetId: 'studyset-1', studyStatusList: [] },
+                metaAnalysisMetadata: { canEditMetaAnalyses: true },
+            } as unknown as INeurosynthProjectReturn['provenance'],
+        });
+
+        expect(screen.queryByText(/has not been initialized/i)).not.toBeInTheDocument();
+        expect(screen.getByTestId('meta-analyses-summary')).toBeInTheDocument();
+        expect(screen.getByText('Skipped')).toBeInTheDocument();
+        expect(screen.getByText('Curation').closest('.MuiStepLabel-label')).not.toHaveClass('Mui-completed');
+        expect(screen.getByText('Extraction').closest('.MuiStepLabel-label')).toHaveClass('Mui-completed');
     });
 });

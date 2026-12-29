@@ -1,8 +1,8 @@
 import { Search } from '@mui/icons-material';
 import { InputAdornment, TextField } from '@mui/material';
-import LandingSearchBarStyles from './LandingSearchBar.styles';
+import HubSearchBarStyles from './HubSearchBar.styles';
 
-const LandingSearchBar = () => (
+const HubSearchBar = () => (
     <TextField
         fullWidth
         placeholder="Search for brain maps, tasks, or terms…"
@@ -14,8 +14,8 @@ const LandingSearchBar = () => (
                 </InputAdornment>
             ),
         }}
-        sx={LandingSearchBarStyles.root}
+        sx={HubSearchBarStyles.root}
     />
 );
 
-export default LandingSearchBar;
+export default HubSearchBar;

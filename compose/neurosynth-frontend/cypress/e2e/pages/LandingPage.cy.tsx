@@ -13,6 +13,14 @@ describe(PAGE_NAME, () => {
         }).as('baseStudiesFixture');
         cy.intercept('GET', `**/api/points/**`, { fixture: 'points' }).as('pointsFixture');
         cy.intercept('GET', `**/api/meta-analyses/**`, { statusCode: 404, body: {} }).as('metaAnalysesFixture');
+        cy.intercept(
+            { method: 'GET', pathname: '/api/projects' },
+            { body: { metadata: { total_count: 0 }, results: [] } }
+        ).as('projectsFixture');
+        cy.intercept(
+            { method: 'GET', pathname: '/api/meta-analyses' },
+            { body: { metadata: { total_count: 0 }, results: [] } }
+        ).as('metaAnalysesFixtureList');
     });
 
     it('should load successfully', () => {
@@ -24,8 +32,8 @@ describe(PAGE_NAME, () => {
     it('should show composing as the only live destination', () => {
         cy.visit('/');
         cy.contains('button', 'Compose it yourself').should('be.enabled');
-        cy.contains('button', 'Explore meta-analyses').should('be.disabled').and('contain', 'Coming soon');
-        cy.contains('button', 'Data stories').should('be.disabled').and('contain', 'Coming soon');
+        cy.contains('button', 'Meta-analyses').should('be.disabled').and('contain', 'Coming soon');
+        cy.contains('button', 'Data stories').should('not.exist');
         cy.contains('button', 'Build one with Synthesizer').should('be.disabled').and('contain', 'Coming soon');
     });
 
@@ -34,18 +42,118 @@ describe(PAGE_NAME, () => {
         cy.get('img[src="/static/brain-analysis.png"]').should('be.visible');
     });
 
-    it('should authenticate for real and stay on the landing page', () => {
+    it('should authenticate for real and show the personal hub', () => {
         cy.login('real').visit('/');
-        cy.contains('Welcome to neurosynth compose');
+        cy.contains('button', 'Compose it yourself');
+        cy.contains('Welcome to neurosynth compose').should('not.exist');
         cy.location('pathname').should('eq', '/');
     });
 
-    it('should keep a signed-in user on the landing page and take them to their projects from compose', () => {
-        cy.login('mocked').visit('/');
-        cy.contains('Welcome to neurosynth compose');
+    it('should show a signed-in user the personal hub and start a new project from compose', () => {
+        cy.login('mocked').visit('/').wait('@projectsFixture');
+        cy.contains('Welcome to neurosynth compose').should('not.exist');
+        cy.contains('Neurosynth compose is supported by the following organizations:').should('not.exist');
+        cy.contains('Recent projects').should('not.exist');
+        cy.contains('Your meta-analyses').should('not.exist');
+        cy.contains('coordinates').should('not.exist');
+        cy.contains('button', 'Meta-analyses').should('be.disabled').and('contain', 'Coming soon');
+        cy.contains('button', 'Compose it yourself').should('contain', 'Start a new project').click();
+        cy.get('[role="dialog"]').within(() => {
+            cy.contains('Create Project');
+            cy.contains('button', /create new project/i).should('be.visible');
+            cy.contains('button', /cancel/i).click();
+        });
+        cy.get('[role="dialog"]').should('not.exist');
         cy.location('pathname').should('eq', '/');
-        cy.contains('button', 'Compose it yourself').click();
+    });
+
+    it('should show a signed-in user their recent projects and open one', () => {
+        cy.fixture('projects/project').then((project) => {
+            cy.intercept(
+                { method: 'GET', pathname: '/api/projects' },
+                {
+                    body: {
+                        metadata: { total_count: 2 },
+                        results: [
+                            project,
+                            {
+                                ...project,
+                                id: 'second-project',
+                                name: 'Second project',
+                                provenance: {
+                                    ...project.provenance,
+                                    metaAnalysisMetadata: { canEditMetaAnalyses: false },
+                                },
+                            },
+                        ],
+                    },
+                }
+            ).as('recentProjectsFixture');
+        });
+
+        cy.login('mocked').visit('/').wait('@recentProjectsFixture');
+        cy.contains('Recent projects');
+        cy.contains('button', 'Second project').should('contain', 'Updated').and('contain', 'Curation');
+        cy.contains('button', 'View all projects').click();
         cy.location('pathname').should('eq', '/projects');
+
+        cy.visit('/').wait('@recentProjectsFixture');
+        cy.contains('button', 'Second project').click();
+        cy.location('pathname').should('match', /^\/projects\/second-project/);
+    });
+
+    it("should list a signed-in user's meta-analyses on their project's card and open one", () => {
+        cy.fixture('projects/project').then((project) => {
+            cy.intercept(
+                { method: 'GET', pathname: '/api/projects' },
+                {
+                    body: {
+                        metadata: { total_count: 1 },
+                        results: [{ ...project, meta_analyses: ['meta-analysis-1', 'meta-analysis-2'] }],
+                    },
+                }
+            ).as('recentProjectsFixture');
+        });
+        cy.intercept(
+            { method: 'GET', pathname: '/api/meta-analyses' },
+            {
+                body: {
+                    metadata: { total_count: 2 },
+                    results: [
+                        { id: 'meta-analysis-1', name: 'First', updated_at: '2025-03-04T12:00:00+00:00' },
+                        { id: 'meta-analysis-2', name: 'Second', updated_at: '2025-03-05T12:00:00+00:00' },
+                    ],
+                },
+            }
+        ).as('projectMetaAnalysesFixture');
+
+        cy.login('mocked').visit('/').wait('@recentProjectsFixture').wait('@projectMetaAnalysesFixture');
+        cy.contains('button', 'Bulk import test').should('contain', 'Meta Analyses (2)');
+        cy.contains('Your meta-analyses').should('not.exist');
+        cy.get('ul[aria-label="Meta-analyses in Bulk import test"] a').should('have.length', 2);
+        cy.contains('a', 'First').click();
+        cy.location('pathname').should('match', /^\/projects\/[^/]+\/meta-analyses\/meta-analysis-1$/);
+    });
+
+    it('should stack the personal hub without sideways scrolling at 390px', () => {
+        cy.fixture('projects/project').then((project) => {
+            cy.intercept(
+                { method: 'GET', pathname: '/api/projects' },
+                {
+                    body: {
+                        metadata: { total_count: 4 },
+                        results: [1, 2, 3, 4].map((n) => ({ ...project, id: `p${n}` })),
+                    },
+                }
+            ).as('recentProjectsFixture');
+        });
+
+        cy.viewport(390, 844).login('mocked').visit('/').wait('@recentProjectsFixture');
+        cy.contains('Recent projects');
+        cy.contains('button', 'Compose it yourself').should('be.visible');
+        cy.document().then((doc) => {
+            expect(doc.documentElement.scrollWidth).to.be.at.most(390);
+        });
     });
 
     it('should change the viewport property', () => {

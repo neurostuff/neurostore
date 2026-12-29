@@ -1,4 +1,7 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
+from sqlalchemy import update
 
 from neurosynth_compose.models import MetaAnalysis, Project
 
@@ -51,6 +54,37 @@ def test_desc_and_sort_col(session, app, auth_client, user_data, endpoint, sort_
 
     ascend_ids.reverse()
     assert descend_ids == ascend_ids
+
+
+def test_updated_at_sort_orders_never_edited_projects_by_creation(
+    session, app, auth_client, user_data
+):
+    """A project never edited has no updated_at: it sorts by when it was made."""
+    listed = auth_client.get("/api/projects?page_size=100").json["results"]
+    never_edited_id, edited_id = listed[0]["id"], listed[1]["id"]
+    made = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    # Explicit values, so the column's onupdate can't stamp updated_at.
+    session.execute(
+        update(Project)
+        .where(Project.id == never_edited_id)
+        .values(created_at=made, updated_at=None)
+    )
+    session.execute(
+        update(Project)
+        .where(Project.id == edited_id)
+        .values(created_at=made, updated_at=made + timedelta(days=1))
+    )
+    session.commit()
+
+    for desc, first, last in [
+        ("true", edited_id, never_edited_id),
+        ("false", never_edited_id, edited_id),
+    ]:
+        results = auth_client.get(
+            f"/api/projects?sort=updated_at&desc={desc}&page_size=100"
+        ).json["results"]
+        ids = [project["id"] for project in results]
+        assert ids.index(first) < ids.index(last)
 
 
 @pytest.mark.parametrize(
