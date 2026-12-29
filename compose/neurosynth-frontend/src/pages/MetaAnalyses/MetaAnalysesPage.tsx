@@ -3,6 +3,7 @@ import StateHandlerComponent from 'components/StateHandlerComponent/StateHandler
 import NeurosynthTable from 'components/NeurosynthTable/NeurosynthTable';
 import NeurosynthTableStyles from 'components/NeurosynthTable/NeurosynthTable.styles';
 import { useGetMetaAnalysesPublic } from 'hooks';
+import { DEFAULT_OWNER_NAME } from 'helpers/utils';
 import { usePrerenderReady, usePageMetadata } from '../../../seo/hooks';
 import { useNavigate } from 'react-router-dom';
 
@@ -12,9 +13,9 @@ const MetaAnalysesPage = () => {
     const isPrerenderReady = !isLoading && (typeof data !== 'undefined' || isError);
 
     usePageMetadata({
-        title: 'Public Meta-Analyses | Neurosynth Compose',
+        title: 'Public Meta-Analyses | Neurosynth',
         description:
-            'Explore public neuroimaging meta-analyses and results derived from curated studysets in Neurosynth Compose.',
+            'Explore public neuroimaging meta-analyses and results derived from curated studysets in Neurosynth.',
         canonicalPath: '/meta-analyses',
     });
     usePrerenderReady(isPrerenderReady);
@@ -73,7 +74,7 @@ const MetaAnalysesPage = () => {
                                         <Box sx={{ color: 'warning.dark' }}>No description</Box>
                                     )}
                                 </TableCell>
-                                <TableCell>{metaAnalysis?.username || 'Neurosynth-Compose'}</TableCell>
+                                <TableCell>{metaAnalysis?.username || DEFAULT_OWNER_NAME}</TableCell>
                             </TableRow>
                         ))}
                     />

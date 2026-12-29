@@ -40,7 +40,7 @@ const hints = [
 const ImportSleuthHint = () => {
     return (
         <HelpDialog dialogTitle="Compatible sleuth files">
-            <Typography gutterBottom>Neurosynth Compose expects files in a specific format.</Typography>
+            <Typography gutterBottom>Neurosynth expects files in a specific format.</Typography>
             <Typography gutterBottom>
                 In order to make sure that the files you upload are compatible, please make sure to format your files
                 using the following standards:

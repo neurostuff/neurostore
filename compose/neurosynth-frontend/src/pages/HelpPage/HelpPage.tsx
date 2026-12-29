@@ -5,9 +5,8 @@ import { usePrerenderReady, usePageMetadata } from '../../../seo/hooks';
 const HelpPage = () => {
     usePrerenderReady(true);
     usePageMetadata({
-        title: 'Help & Support | Neurosynth Compose',
-        description:
-            'Get help with Neurosynth Compose, documentation, and community support for neuroimaging meta-analysis.',
+        title: 'Help & Support | Neurosynth',
+        description: 'Get help with Neurosynth, documentation, and community support for neuroimaging meta-analysis.',
         canonicalPath: '/help',
     });
 

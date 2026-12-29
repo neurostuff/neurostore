@@ -16,6 +16,9 @@ vi.mock('hooks/projects/useGetProjects', async (importOriginal) => ({
     default: vi.fn(),
 }));
 vi.mock('hooks/projects/useProjectActiveStep', () => ({ default: vi.fn() }));
+vi.mock('components/Buttons/CreateProjectButton', () => ({
+    default: () => <button type="button">NEW PROJECT</button>,
+}));
 
 const ACTIVE_STEPS: Record<string, number> = { p1: 1, p2: 3, p3: -1, p4: 0 };
 const META_ANALYSES: Record<string, { id: string; name: string | null }[]> = {
@@ -200,12 +203,30 @@ describe('RecentProjects', () => {
         expect(useNavigate()).toHaveBeenCalledWith('/projects');
     });
 
-    it('renders nothing when the user has no projects', () => {
+    it('offers a new project button in the header', () => {
+        render(<RecentProjects />);
+
+        const section = screen.getByRole('region', { name: /recent projects/i });
+        expect(within(section).getByRole('button', { name: 'NEW PROJECT' })).toBeInTheDocument();
+    });
+
+    it('stays visible with a new project button when the user has no projects', () => {
         returnProjects([]);
 
-        const { container } = render(<RecentProjects />);
+        render(<RecentProjects />);
 
-        expect(container).toBeEmptyDOMElement();
+        const section = screen.getByRole('region', { name: /recent projects/i });
+        expect(section).toHaveTextContent('No projects yet');
+        expect(within(section).getByRole('button', { name: 'NEW PROJECT' })).toBeInTheDocument();
+        expect(within(section).queryByRole('button', { name: /updated/i })).not.toBeInTheDocument();
+    });
+
+    it('hides the link to all projects when the user has no projects', () => {
+        returnProjects([]);
+
+        render(<RecentProjects />);
+
+        expect(screen.queryByRole('button', { name: /view all projects/i })).not.toBeInTheDocument();
     });
 
     it('holds the space with a skeleton row while projects load', () => {
@@ -215,6 +236,7 @@ describe('RecentProjects', () => {
 
         expect(screen.getByRole('region', { name: /recent projects/i })).toHaveAttribute('aria-busy', 'true');
         expect(screen.queryByRole('button', { name: /updated/i })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /view all projects/i })).toBeInTheDocument();
     });
 
     it('keeps the section and offers a retry when projects fail to load', async () => {
@@ -226,5 +248,6 @@ describe('RecentProjects', () => {
         expect(section).toHaveTextContent("Couldn't load your projects.");
         await userEvent.click(screen.getByRole('button', { name: /retry/i }));
         expect(refetch).toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: /view all projects/i })).toBeInTheDocument();
     });
 });

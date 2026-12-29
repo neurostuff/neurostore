@@ -34,6 +34,8 @@ const RecentItemsRow = ({
     errorMessage,
     onRetry,
     viewAll,
+    headerAction,
+    emptyMessage,
 }: {
     title: string;
     items: RecentItem[];
@@ -42,11 +44,14 @@ const RecentItemsRow = ({
     errorMessage: string;
     onRetry: () => void;
     viewAll?: { label: string; href: string };
+    headerAction?: ReactNode;
+    emptyMessage?: string;
 }) => {
     const navigate = useNavigate();
     const titleId = useId();
 
-    if (!isLoading && !isError && items.length === 0) return null;
+    const isEmpty = !isLoading && !isError && items.length === 0;
+    if (isEmpty && !emptyMessage) return null;
 
     return (
         <Box component="section" aria-labelledby={titleId} aria-busy={isLoading} sx={RecentItemsRowStyles.root}>
@@ -54,24 +59,29 @@ const RecentItemsRow = ({
                 <Typography id={titleId} component="h2" sx={RecentItemsRowStyles.title}>
                     {title}
                 </Typography>
-                {viewAll && (
-                    <Button
-                        size="small"
-                        endIcon={<ArrowForward />}
-                        onClick={() => navigate(viewAll.href)}
-                        sx={RecentItemsRowStyles.viewAll}
-                    >
-                        {viewAll.label}
-                    </Button>
-                )}
+                <Box sx={RecentItemsRowStyles.headerActions}>
+                    {viewAll && !isEmpty && (
+                        <Button
+                            size="small"
+                            endIcon={<ArrowForward />}
+                            onClick={() => navigate(viewAll.href)}
+                            sx={RecentItemsRowStyles.viewAll}
+                        >
+                            {viewAll.label}
+                        </Button>
+                    )}
+                    {headerAction}
+                </Box>
             </Box>
             {isError ? (
                 <Box sx={RecentItemsRowStyles.error}>
-                    <Typography sx={RecentItemsRowStyles.errorMessage}>{errorMessage}</Typography>
+                    <Typography sx={RecentItemsRowStyles.statusMessage}>{errorMessage}</Typography>
                     <Button size="small" variant="outlined" onClick={onRetry}>
                         Retry
                     </Button>
                 </Box>
+            ) : isEmpty ? (
+                <Typography sx={RecentItemsRowStyles.statusMessage}>{emptyMessage}</Typography>
             ) : (
                 <Box sx={RecentItemsRowStyles.cards}>
                     {isLoading

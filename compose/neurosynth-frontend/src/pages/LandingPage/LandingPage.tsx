@@ -15,7 +15,7 @@ const SEO_GRAPH_DATA = JSON.stringify({
         {
             '@type': 'WebSite',
             '@id': 'https://compose.neurosynth.org/#website',
-            name: 'Neurosynth Compose',
+            name: 'Neurosynth',
             url: 'https://compose.neurosynth.org/',
             publisher: { '@id': 'https://github.com/neurostuff#organization' },
             about: { '@id': 'https://compose.neurosynth.org/#software' },
@@ -23,7 +23,7 @@ const SEO_GRAPH_DATA = JSON.stringify({
         {
             '@type': 'SoftwareApplication',
             '@id': 'https://compose.neurosynth.org/#software',
-            name: 'Neurosynth Compose',
+            name: 'Neurosynth',
             description:
                 'A web-based platform for creating, curating, and running reproducible neuroimaging meta-analyses.',
             url: 'https://compose.neurosynth.org/',
@@ -53,7 +53,7 @@ const SEO_GRAPH_DATA = JSON.stringify({
 
 const LandingPage = () => {
     usePageMetadata({
-        title: 'Neurosynth Compose | Neuroimaging Meta-Analysis Platform',
+        title: 'Neurosynth | Neuroimaging Meta-Analysis Platform',
         description:
             'Create, curate, and run neuroimaging meta-analyses in the browser. Build studysets from published fMRI literature and execute reproducible pipelines in the cloud.',
         canonicalPath: '/',
