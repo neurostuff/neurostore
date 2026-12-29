@@ -69,7 +69,7 @@ upsert_env_value "${ROOT_DIR}/compose/.env" "CELERY_RESULT_BACKEND" "redis://com
 upsert_env_value "${ROOT_DIR}/compose/.env" "NEUROSTORE_API_URL" "http://store_nginx/api"
 
 pushd "${ROOT_DIR}/store" >/dev/null
-docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v --remove-orphans || true
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile '*' down -v --remove-orphans || true
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d store-pgsql17 store_redis
 wait_for_pg "${ROOT_DIR}/store" "store-pgsql17"
 popd >/dev/null
@@ -91,7 +91,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --scale sto
 popd >/dev/null
 
 pushd "${ROOT_DIR}/compose" >/dev/null
-docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v --remove-orphans || true
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile '*' down -v --remove-orphans || true
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d compose-pgsql17 compose_redis
 wait_for_pg "${ROOT_DIR}/compose" "compose-pgsql17"
 popd >/dev/null
@@ -104,7 +104,7 @@ popd >/dev/null
   --cache-dir "${TMPDIR:-/tmp}/neurostore-deploy-state/dev/compose-seed"
 
 pushd "${ROOT_DIR}/compose" >/dev/null
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d compose compose_redis compose_worker compose-pghero compose-grafana
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d compose compose_redis compose_worker
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d compose_nginx
 docker compose exec -T compose manage db upgrade --revision heads
 # Frontend assets remain host-built locally to mirror deploy behavior with env-specific builds.

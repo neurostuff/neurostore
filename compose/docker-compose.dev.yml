@@ -6,6 +6,8 @@ services:
       - 81:80
     volumes:
       - ./nginx/nginx.dev.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/monitoring-map.conf:/etc/nginx/monitoring-map.conf:ro
+      - ./nginx/monitoring-access.conf:/etc/nginx/monitoring-access.conf:ro
 
   compose:
     expose:
@@ -16,3 +18,11 @@ services:
   compose_worker:
     volumes:
       - ./neurosynth_compose:/usr/local/lib/python3.14/site-packages/neurosynth_compose
+
+  # Local only: the consoles on this machine's loopback (backend/README.md).
+  compose-pghero:
+    ports:
+      - "127.0.0.1:${PGHERO_PORT:-8086}:8080"
+  compose-grafana:
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3032}:3000"

@@ -109,7 +109,7 @@ objects, or exercise HTTP routes with an ASGI test client.
 Because each branch might change the schema independently, recreate the database before starting work on a different branch so that Alembic can replay only the migrations that exist on that branch.
 
 ```sh
-    docker compose stop neurostore store_outbox_worker store_metadata_outbox_worker store_nginx store-pghero store-grafana
+    docker compose stop neurostore store_outbox_worker store_metadata_outbox_worker store_nginx
     docker compose exec store-pgsql17 psql -U postgres -c "DROP DATABASE IF EXISTS store_dev_db;"
     docker compose exec store-pgsql17 psql -U postgres -c "CREATE DATABASE store_dev_db;"
     docker compose up -d
@@ -149,35 +149,37 @@ docker compose exec store-pgsql17 psql -U postgres -d store_dev_db \
   -c "INSERT INTO roles_users (user_id, role_id) VALUES ('user-id', 'admin');"
 ```
 
-## pgHero Service
+## Monitoring consoles (pgHero and Grafana)
 
-[pgHero](https://github.com/ankane/pghero) is a PostgreSQL monitoring tool that provides insights into database performance and queries through a web UI.
+[pgHero](https://github.com/ankane/pghero) and Grafana are in the `monitoring` profile:
+staging, dev and production deploys start them, a bare `docker compose up` does not.
+nginx serves them at `/pghero/` and `/grafana/` to the UT Austin network only, the prefixes
+UT's AS18 announces plus campus 10.x addresses, and answers 403 to everyone else. The rules
+are `nginx/monitoring-map.conf` and `nginx/monitoring-access.conf`, identical in both
+stacks. They connect as the roles `pghero` and `grafana`, which can read server statistics
+but no application table, so a Grafana panel that queries application tables needs its own
+`GRANT SELECT` on them. pgHero asks for `PGHERO_USERNAME`/`PGHERO_PASSWORD`; its Explain and
+kill are off.
 
-### Starting pgHero with Docker Compose
+1. Set `PGHERO_PASSWORD`, `PGHERO_DB_PASSWORD`, `GRAFANA_ADMIN_PASSWORD` and
+   `GRAFANA_DB_PASSWORD`, each to its own `openssl rand -hex 32`, in `store/.env` (production
+   and local) or in the track's `store/.env.dev` / `store/.env.staging` on the staging host.
+   While any is missing or reused, a deploy fails at its last step, after both sites pass
+   their smoke checks.
+2. Start them by hand (a deploy does this). `store-monitoring-roles` creates or updates the
+   two roles first:
 
-To start the pgHero service, ensure Docker Compose is set up and run:
+   ```sh
+   docker compose --profile monitoring up -d store-pghero store-grafana
+   ```
 
-```sh
-docker compose up -d store-pghero
-```
+3. On campus, open `https://neurostore.org/pghero/` or `https://neurostore.org/grafana/`. The UT VPN reaches
+   staging and dev, which are on UT's network, but not production: the VPN carries only UT's
+   own addresses and production resolves to Cloudflare. Off campus, send the browser through
+   a campus host, e.g. `ssh -N -D 1080 <campus host>` and a SOCKS proxy of `localhost:1080`.
+4. A local stack (`docker-compose.dev.yml`) also publishes them on this machine's loopback:
+   <http://localhost:8085/pghero/> and <http://localhost:3031/grafana/>.
 
-### Accessing the pgHero Web UI
-
-Once running, access the pgHero dashboard at: [http://localhost/pghero](http://localhost/pghero) (replace "localhost" with your server's address as needed).
-
-The `/pghero` route is proxied by nginx to the pgHero service, so you do not need to specify a port.
-
-pgHero follows the same environment-based database resolution as the rest of the
-store stack. It resolves the target database from `APP_ENV`.
-
-Typical local choices:
-
-- Inspect the local development app database: set `APP_ENV=development`
-- Inspect the staging/production-style database name locally: set `APP_ENV=staging` or `APP_ENV=production`
-
-### Derived Connection Settings
-
-`DATABASE_URL` is derived at container startup from `POSTGRES_USER`,
-`POSTGRES_PASSWORD`, `POSTGRES_HOST`, and the database resolved from `APP_ENV`.
-
-Refer to the `docker-compose.yml` for additional configuration options.
+`PGHERO_PORT` and `GRAFANA_PORT` change the ports. Grafana reads `GRAFANA_ADMIN_PASSWORD`
+only when its volume is new; to change it later, run
+`docker compose exec store-grafana grafana cli admin reset-admin-password <new>`.

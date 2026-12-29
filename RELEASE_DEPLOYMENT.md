@@ -243,7 +243,7 @@ docker compose run --rm --no-deps neurostore manage db upgrade --revision heads
 # a release builds (see "Studyset Release Contents" below).
 docker compose run --rm --no-deps neurostore manage backfill-analysis-roles
 docker compose run --rm --no-deps neurostore manage backfill-analysis-roles --apply
-docker compose up -d --no-build neurostore store_outbox_worker store_metadata_outbox_worker store-pghero store-grafana
+docker compose up -d --no-build neurostore store_outbox_worker store_metadata_outbox_worker
 docker compose exec -T store_redis redis-cli FLUSHDB
 # One time, with the backfill above: rebuild every cached shard.
 docker compose run --rm --no-deps store_release_worker \
@@ -262,9 +262,31 @@ cd ../compose
 docker compose stop compose_nginx compose compose_worker compose-pghero compose-grafana || true
 docker compose up -d compose-pgsql17 compose_redis
 docker compose run --rm --no-deps compose manage db upgrade --revision heads
-docker compose up -d --no-build compose_worker compose compose-pghero compose-grafana
+docker compose up -d --no-build compose_worker compose
 docker compose exec -T compose bash -lc "cd /compose/neurosynth-frontend && npm install && npm run build:prod"
 docker compose up -d --no-build compose_nginx
+```
+
+Last, start the monitoring consoles in both stacks. Each `.env` needs `PGHERO_PASSWORD`,
+`PGHERO_DB_PASSWORD`, `GRAFANA_ADMIN_PASSWORD` and `GRAFANA_DB_PASSWORD`, each its own
+`openssl rand -hex 32`; the roles step refuses to run without them:
+
+```bash
+cd ../store && docker compose --profile monitoring up -d --no-build --force-recreate store-monitoring-roles store-pghero store-grafana
+cd ../compose && docker compose --profile monitoring up -d --no-build --force-recreate compose-monitoring-roles compose-pghero compose-grafana
+```
+
+Check that the monitoring consoles answer only the UT Austin network: from a host off the
+UT network (the UT VPN does not count: it does not carry Cloudflare's addresses) each must
+print 403. From campus, the pgHero paths print 401 (its login) and the Grafana paths 200
+or 302 (`{store,compose}/backend/README.md`, "Monitoring consoles"):
+
+```bash
+for host in <production-store-host> <production-compose-host>; do
+  for path in pghero/ pghero/explain grafana/ grafana/login; do
+    curl -sS -o /dev/null -w "%{http_code} $host/$path\n" "https://$host/$path"
+  done
+done
 ```
 
 Service ordering notes:

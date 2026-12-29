@@ -1,0 +1,7 @@
+databases:
+  main:
+    url: <%= ENV["DATABASE_URL"] %>
+
+# Planning a query can run functions, so Explain is not read-only.
+explain: false
+disable_kill: true

@@ -16,3 +16,6 @@ services:
 
   store-pgsql17:
     image: ghcr.io/${GHCR_OWNER}/store-pgsql17:${IMAGE_TAG}
+
+  store-monitoring-roles:
+    image: ghcr.io/${GHCR_OWNER}/store-pgsql17:${IMAGE_TAG}
