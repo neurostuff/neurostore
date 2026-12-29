@@ -1,8 +1,9 @@
 import { Download, HelpOutline, Image, OpenInNew } from '@mui/icons-material';
-import { Box, Button, Checkbox, Icon, Link, Stack, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Checkbox, Icon, Link, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material';
 import { COLORMAP_TYPE, NiiVue, SHOW_RENDER, type NiiVueLocation } from '@niivue/niivue';
 import { ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
 import CrosshairControlsDialog from './CrosshairControlsDialog';
+import SurfaceCanvas, { SurfaceFiles, SurfaceShape } from './SurfaceCanvas';
 import ThresholdSlider from './ThresholdSlider';
 
 type BrainCoordinates = {
@@ -49,20 +50,31 @@ const axialStepByKey: Record<string, [number, number, number]> = {
 
 const OUTLINE_WIDTH = 1.5;
 
+const surfaceOptions: { value: SurfaceShape; label: string }[] = [
+    { value: 'pial', label: 'Surface: pial' },
+    { value: 'halfinflated', label: 'Surface: partly inflated' },
+    { value: 'inflated', label: 'Surface: inflated' },
+];
+
 const INTERACTIVE_TARGET_SELECTOR =
     'input, textarea, select, [contenteditable="true"], [role="slider"], [role="listbox"], [role="menu"], [role="combobox"], [role="dialog"], [role="tab"], [role="tablist"], .handsontable, .ht-root-wrapper';
 
 const NiiVueVisualizer = ({
     file,
     filename,
+    surfaceFiles,
     neurovaultCollectionLink: neurovaultCollectionLink,
 }: {
     file: string;
     filename: string;
+    surfaceFiles?: SurfaceFiles;
     neurovaultCollectionLink?: string;
 }) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const niivueRef = useRef<NiiVue | null>(null);
+    const surfaceNiivueRef = useRef<NiiVue | null>(null);
+    const [selectedView, setSelectedView] = useState<'volume' | SurfaceShape>('volume');
+    const view = surfaceFiles ? selectedView : 'volume';
     const underlayLoadRef = useRef<Promise<void> | null>(null);
     const [softThreshold, setSoftThreshold] = useState(true);
     const [showNegatives, setShowNegatives] = useState(false);
@@ -246,6 +258,7 @@ const NiiVueVisualizer = ({
     );
 
     useEffect(() => {
+        if (view !== 'volume') return;
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.altKey || event.ctrlKey || event.metaKey) return;
             const target = event.target;
@@ -262,11 +275,11 @@ const NiiVueVisualizer = ({
 
         window.addEventListener('keydown', handleKeyDown, true);
         return () => window.removeEventListener('keydown', handleKeyDown, true);
-    }, []);
+    }, [view]);
 
     const handleDownloadImage = () => {
-        if (!niivueRef.current) return;
-        niivueRef.current.saveBitmap(filename + '.png');
+        const niivue = view === 'volume' ? niivueRef.current : surfaceNiivueRef.current;
+        niivue?.saveBitmap(filename + '.png');
     };
 
     const updateThresholdNiivue = (update: { thresholdValue: number; thresholdMax: number; thresholdMin: number }) => {
@@ -301,6 +314,22 @@ const NiiVueVisualizer = ({
                         onDebouncedThresholdChange={handleUpdateThreshold}
                     />
                 </Box>
+                <TextField
+                    select
+                    size="small"
+                    label="View"
+                    value={view}
+                    onChange={(event) => setSelectedView(event.target.value as typeof selectedView)}
+                    helperText={surfaceFiles ? undefined : 'No surface files for this map'}
+                    sx={{ width: '210px' }}
+                >
+                    <MenuItem value="volume">Volume</MenuItem>
+                    {surfaceOptions.map(({ value, label }) => (
+                        <MenuItem key={value} value={value} disabled={!surfaceFiles}>
+                            {label}
+                        </MenuItem>
+                    ))}
+                </TextField>
                 <Box width="140px" display="flex" flexDirection="column">
                     <Box display="flex" justifyContent="space-between" alignItems="center">
                         <Typography variant="caption" gutterBottom={false}>
@@ -327,6 +356,7 @@ const NiiVueVisualizer = ({
                         </Typography>
                         <Checkbox
                             sx={{ padding: 0 }}
+                            disabled={view !== 'volume'}
                             value={showCrosshairs}
                             checked={showCrosshairs}
                             onChange={handleToggleShowCrosshairs}
@@ -353,7 +383,7 @@ const NiiVueVisualizer = ({
             <Box
                 data-testid="brain-coordinates"
                 sx={{
-                    display: 'flex',
+                    display: view === 'volume' ? 'flex' : 'none',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: 2,
@@ -402,7 +432,20 @@ const NiiVueVisualizer = ({
                 isOpen={isCrosshairControlsOpen}
                 onCloseDialog={() => setIsCrosshairControlsOpen(false)}
             />
-            <Box sx={{ height: '300px', backgroundColor: 'black' }}>
+            {view !== 'volume' && surfaceFiles && (
+                <Box sx={{ height: '400px', backgroundColor: 'black' }}>
+                    <SurfaceCanvas
+                        niivueRef={surfaceNiivueRef}
+                        files={surfaceFiles}
+                        shape={view}
+                        threshold={threshold.value}
+                        max={threshold.max}
+                        softThreshold={softThreshold}
+                        showNegatives={showNegatives}
+                    />
+                </Box>
+            )}
+            <Box sx={{ display: view === 'volume' ? 'block' : 'none', height: '300px', backgroundColor: 'black' }}>
                 <canvas ref={canvasRef} tabIndex={0} style={{ display: 'block', width: '100%', height: '100%' }} />
             </Box>
             <Box display="flex" alignItems="center" justifyContent="space-between">

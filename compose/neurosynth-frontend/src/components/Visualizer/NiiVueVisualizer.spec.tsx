@@ -67,6 +67,8 @@ vi.mock('@niivue/niivue', () => {
     };
 });
 
+vi.mock('./SurfaceCanvas', () => ({ default: () => <div data-testid="surface" /> }));
+
 const renderVisualizer = (file: string, filename = 'stat_map.nii.gz') =>
     render(
         <MockThemeProvider>
@@ -127,6 +129,28 @@ describe('NiiVueVisualizer', () => {
         expect(niivueInstances[0].volumes.map((volume) => volume.url)).toEqual([UNDERLAY_URL, 'map-b.nii.gz']);
         expect(niivueInstances[0].volumes[1].calMin).toBe(0);
         expect(niivueInstances[0].volumes[1].calMax).toBe(5);
+    });
+
+    it('falls back to the volume for a map without surfaces, and keeps the chosen surface', async () => {
+        const user = userEvent.setup();
+        const visualizer = (surfaceFiles?: { left: string; right: string }) => (
+            <MockThemeProvider>
+                <NiiVueVisualizer file="map-a.nii.gz" filename="stat_map.nii.gz" surfaceFiles={surfaceFiles} />
+            </MockThemeProvider>
+        );
+        const surfaceFiles = { left: 'a.L.func.gii', right: 'a.R.func.gii' };
+        const view = render(visualizer(surfaceFiles));
+
+        await user.click(screen.getByRole('combobox'));
+        await user.click(screen.getByRole('option', { name: 'Surface: pial' }));
+        expect(screen.getByTestId('surface')).toBeInTheDocument();
+
+        view.rerender(visualizer());
+        expect(screen.queryByTestId('surface')).not.toBeInTheDocument();
+        expect(screen.getByTestId('brain-coordinates')).toBeVisible();
+
+        view.rerender(visualizer(surfaceFiles));
+        expect(screen.getByTestId('surface')).toBeInTheDocument();
     });
 
     it('shows the template center before a location update and opens crosshair controls', async () => {

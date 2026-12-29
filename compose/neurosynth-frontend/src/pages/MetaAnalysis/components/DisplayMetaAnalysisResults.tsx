@@ -155,6 +155,15 @@ const DisplayMetaAnalysisResults = ({  metaAnalysis  }: {
                             <NiiVueVisualizer
                                 file={selectedNeurovaultImage.file}
                                 filename={selectedNeurovaultImage.name || ''}
+                                surfaceFiles={
+                                    selectedNeurovaultImage.surface_left_file &&
+                                    selectedNeurovaultImage.surface_right_file
+                                        ? {
+                                              left: selectedNeurovaultImage.surface_left_file,
+                                              right: selectedNeurovaultImage.surface_right_file,
+                                          }
+                                        : undefined
+                                }
                                 neurovaultCollectionLink={neurovaultCollectionLink}
                             />
                         </>
