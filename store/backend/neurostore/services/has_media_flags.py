@@ -86,15 +86,11 @@ def recompute_media_flags(base_study_ids):
     analysis_scope = _analysis_in_scope(base_study_ids)
     study_scope = Study.base_study_id.in_(base_study_ids)
 
-    # Analysis flags from direct child rows. Only a paper's own results give it
-    # coordinates: any other analysis keeps its points but not the flag.
-    analysis_points_exist = sa.and_(
-        sa.exists(
-            sa.select(sa.literal(1))
-            .select_from(Point)
-            .where(Point.analysis_id == Analysis.id)
-        ),
-        result_analysis_clause(),
+    # Analysis flags from direct child rows
+    analysis_points_exist = sa.exists(
+        sa.select(sa.literal(1))
+        .select_from(Point)
+        .where(Point.analysis_id == Analysis.id)
     )
     analysis_images_exist = sa.exists(
         sa.select(sa.literal(1))
@@ -163,13 +159,15 @@ def recompute_media_flags(base_study_ids):
     _expire_changed(Analysis, changed_analysis_ids)
 
     # Study coordinate flags derive from analyses; image flags derive from
-    # direct study-owned images so uncategorized images are included.
+    # direct study-owned images so uncategorized images are included. Only a
+    # paper's own results give it coordinates, not the points it cites.
     study_points_exist = sa.exists(
         sa.select(sa.literal(1))
         .select_from(Analysis)
         .where(
             Analysis.study_id == Study.id,
             Analysis.has_coordinates.is_(True),
+            result_analysis_clause(),
         )
     )
     study_images_exist = sa.exists(
