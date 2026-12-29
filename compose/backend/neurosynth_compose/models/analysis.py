@@ -18,9 +18,10 @@ from sqlalchemy import (
     Text,
     event,
 )
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.associationproxy import association_proxy
-from sqlalchemy.orm import backref, relationship
+from sqlalchemy.orm import backref, deferred, relationship
 from sqlalchemy.sql import func
 
 from neurosynth_compose.database import db
@@ -161,10 +162,11 @@ class NeurostoreStudyset(db.Model):
 class SnapshotStudyset(BaseMixin, db.Model):
     __tablename__ = "studysets"
 
-    snapshot = Column(JSONB)
+    # Snapshots run to hundreds of MB; load them only where they are served.
+    snapshot = deferred(Column(JSONB))
     md5 = Column(Text, unique=True, index=True)
     user_id = Column(Text, ForeignKey("users.external_id"))
-    neurostore_id = Column(Text, ForeignKey("studyset_references.id"))
+    neurostore_id = Column(Text, ForeignKey("studyset_references.id"), index=True)
     version = Column(Text)
     neurostore_studyset = relationship(
         "NeurostoreStudyset", back_populates="snapshot_studysets"
@@ -183,10 +185,10 @@ class NeurostoreAnnotation(db.Model):
 class SnapshotAnnotation(BaseMixin, db.Model):
     __tablename__ = "annotations"
 
-    snapshot = Column(JSONB)
+    snapshot = deferred(Column(JSONB))
     md5 = Column(Text, unique=True, index=True)
     user_id = Column(Text, ForeignKey("users.external_id"))
-    neurostore_id = Column(Text, ForeignKey("annotation_references.id"))
+    neurostore_id = Column(Text, ForeignKey("annotation_references.id"), index=True)
     snapshot_studyset_id = Column(Text, ForeignKey("studysets.id"))
 
     user = relationship("User", backref=backref("annotations"))
@@ -199,7 +201,10 @@ class SnapshotAnnotation(BaseMixin, db.Model):
 
 
 def _sync_snapshot_md5(mapper, connection, target):
-    if getattr(target, "snapshot", None) is None:
+    # Hash only a snapshot that was set: reading an unloaded one fetches it.
+    if not sa_inspect(target).attrs.snapshot.history.has_changes():
+        return
+    if target.snapshot is None:
         target.md5 = None
         return
     target.md5 = md5_of_snapshot(target.snapshot)
@@ -219,7 +224,7 @@ class MetaAnalysis(BaseMixin, db.Model):
     specification_id = Column(Text, ForeignKey("specifications.id"))
     neurostore_studyset_id = Column(Text, ForeignKey("studyset_references.id"))
     neurostore_annotation_id = Column(Text, ForeignKey("annotation_references.id"))
-    project_id = Column(Text, ForeignKey("projects.id"))
+    project_id = Column(Text, ForeignKey("projects.id"), index=True)
     user_id = Column(Text, ForeignKey("users.external_id"))
     public = Column(Boolean, default=True, index=True)
     provenance = Column(JSON)
@@ -266,7 +271,7 @@ class MetaAnalysis(BaseMixin, db.Model):
 
 class MetaAnalysisResult(BaseMixin, db.Model):
     __tablename__ = "meta_analysis_results"
-    meta_analysis_id = Column(Text, ForeignKey("meta_analyses.id"))
+    meta_analysis_id = Column(Text, ForeignKey("meta_analyses.id"), index=True)
     cli_version = Column(Text)  # neurosynth-compose cli version
     cli_args = Column(JSON)  # Dictionary of cli arguments
     method_description = Column(Text)  # description of the method applied
@@ -322,6 +327,7 @@ class NeurovaultFile(BaseMixin, db.Model):
         Integer,
         ForeignKey("neurovault_collections.collection_id"),
         nullable=False,
+        index=True,
     )
     image_id = Column(Integer, unique=True)
     filename = Column(Text)

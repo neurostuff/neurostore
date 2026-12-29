@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from sqlalchemy import select
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, undefer
 
 from neurosynth_compose.database import commit_session, db
 from neurosynth_compose.models import SnapshotAnnotation  # noqa: F401
@@ -23,6 +23,7 @@ class SnapshotAnnotationsView(ObjectView, ListView):
     @staticmethod
     def _relationship_options():
         return (
+            undefer(SnapshotAnnotation.snapshot),
             joinedload(SnapshotAnnotation.snapshot_studyset).load_only(
                 SnapshotStudyset.id,
                 SnapshotStudyset.md5,
