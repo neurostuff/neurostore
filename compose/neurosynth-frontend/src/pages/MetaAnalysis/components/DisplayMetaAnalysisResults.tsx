@@ -8,7 +8,7 @@ import { INeurovault } from 'hooks/metaAnalyses/useGetNeurovaultImages';
 import useGetSpecificationById from 'hooks/metaAnalyses/useGetSpecificationById';
 import { MetaAnalysisReturn, NeurovaultFile, SpecificationReturn } from 'neurosynth-compose-typescript-sdk';
 import { useEffect, useMemo, useState } from 'react';
-import { NimareOutputs, parseNimareFileName } from '../Nimare.helpers';
+import { sortNimareFiles } from '../Nimare.helpers';
 import DisplayParsedNiMareFile from './DisplayParsedNiMareFile';
 import DisplayMetaAnalysisActivations from './DisplayMetaAnalysisActivations';
 
@@ -30,66 +30,11 @@ const DisplayMetaAnalysisResults = ({  metaAnalysis  }: {
     } = useGetNeurovaultImages(neurovaultFileURLs);
     const [selectedNeurovaultImage, setSelectedNeurovaultImage] = useState<INeurovault>();
 
-    const sortedNeurovaultFiles = useMemo(() => {
-        if (!neurovaultFiles) return [];
-
-        // In the array, z is first. However, we want it to have more weight so we reverse the array and give it a higher index
-        // Note: This array must be cloned as reverse() will mutate the array
-        const orderMap = new Map([...NimareOutputs].reverse().map((output, index) => [output.key, index]));
-
-        // We want the order of the files to be very specific:
-        // if algorithm is MKDAChi2, then set 1st image to be z_desc-associationMass
-        //                                set 2nd image to be z_desc-uniformityMass
-        // otherwise, sort all file names by value type as hardcoded in the NimareOutputs array
-        //                                if multiple of the same value type, prioritize level-cluster, then level-voxel
-        // note that generally, this is just alphabetical order
-
-        const sorted = [...neurovaultFiles].sort((a, b) => {
-            const filenameA = parseNimareFileName(a.name);
-            const filenameB = parseNimareFileName(b.name);
-
-            const filenameWithMoreSegments = filenameA.length > filenameB.length ? filenameA : filenameB;
-            for (let i = 0; i < filenameWithMoreSegments.length; i++) {
-                const segmentA = filenameA[i];
-                const segmentB = filenameB[i];
-
-                if (!segmentA && !segmentB) return 0;
-                else if (!segmentA) return 1;
-                else if (!segmentB) return -1;
-
-                const orderA = orderMap.get(segmentA.key) ?? Infinity;
-                const orderB = orderMap.get(segmentB.key) ?? Infinity;
-
-                if (orderA === orderB) {
-                    if (segmentA.value === segmentB.value) continue;
-                    return segmentA.value.localeCompare(segmentB.value);
-                } else {
-                    return orderB - orderA;
-                }
-            }
-            return 0;
-        });
-
-        // if MKDAChi2, move both z_desc-associationMass and z_desc-uniformityMass to the top respectively
-        if ((specification as SpecificationReturn | undefined)?.estimator?.type === 'MKDAChi2') {
-            const uniformityMassIndex = sorted.findIndex((sortedElement) =>
-                sortedElement.name?.includes('z_desc-uniformityMass')
-            );
-            if (uniformityMassIndex >= 0) {
-                const [removedElement] = sorted.splice(uniformityMassIndex, 1);
-                sorted.unshift(removedElement);
-            }
-            const associationMassIndex = sorted.findIndex((sortedElement) =>
-                sortedElement.name?.includes('z_desc-associationMass')
-            );
-            if (associationMassIndex >= 0) {
-                const [removedElement] = sorted.splice(associationMassIndex, 1);
-                sorted.unshift(removedElement);
-            }
-        }
-
-        return sorted;
-    }, [neurovaultFiles, specification]);
+    const sortedNeurovaultFiles = useMemo(
+        () =>
+            sortNimareFiles(neurovaultFiles ?? [], (specification as SpecificationReturn | undefined)?.estimator?.type),
+        [neurovaultFiles, specification]
+    );
 
     useEffect(() => {
         if (!sortedNeurovaultFiles) return;
