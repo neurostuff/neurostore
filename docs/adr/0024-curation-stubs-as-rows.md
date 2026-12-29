@@ -1,6 +1,6 @@
 # 0024. A Compose project's curation is stored as rows, with citation fields shared per Neurostore id
 
-Status: accepted, backend built; frontend designed, not built
+Status: accepted, backend built; frontend writes decided in [0028](0028-frontend-saves-stubs-by-changeset.md)
 
 ## Context
 

@@ -206,50 +206,56 @@ stopgap**, and is needed until the frontend moves to the changeset endpoint. Wit
 32 MB on the wire (31.8 MB gzipped, measured above). This PR does not touch #1973, and the two do not conflict: #1973 decompresses the body
 before the view this PR changes.
 
-## Frontend design (not built)
+## Frontend design
 
-### Stores and hooks
+The frontend work ships in two PRs on top of this one: PR 1 (neurostuff/neurostore#2010) put every project
+save through one debounced, single-flight queue (`src/helpers/SaveQueue.ts`,
+`src/stores/projects/ProjectStore.saveQueue.ts`); PR 2, "Small curation writes", makes those saves small. The
+decisions are in [ADR 0028](../adr/0028-frontend-saves-stubs-by-changeset.md). The goal is only that no write
+carries a large body; reads do not change.
 
-- **`stores/projects/ProjectStore.ts`.** `provenance` keeps everything but stubs: load it with
-  `GET /projects/{id}?include_stubs=false`. Stubs move to a react-query cache, one infinite query per column
-  (`['projects', id, 'curation-stubs', columnId]`), paged with `page_size=200`.
-  - `useProjectCurationColumns` and `useProjectCurationColumn` return columns without stubs.
-  - New hooks: `useCurationColumnStubs(columnId)` (infinite), `useCurationSummary()`
-    (`/curation-summary`), and `useCurationStub(stubId)`.
-- **The helpers in `ProjectStore.helpers.ts`** (`handleDragEndHelper`, `promoteStubHelper`, `demoteStubHelper`,
-  `promoteAllUncategorizedHelper`, `addTagToStubHelper`, `removeTagFromStubHelper`, `setExclusionForStubHelper`,
-  `updateStubFieldHelper`, `addNewStubsHelper`) stop rewriting whole column arrays. Each emits a changeset op
-  and applies it optimistically to the cached pages:
-  - a drag, promote or demote is a `move` with the destination index;
-  - "promote all uncategorized" is one `move` per stub with `index: -1`;
-  - tag, exclusion and field edits are an `update` carrying only the changed keys (`tags` as the whole new list);
-  - imports are `add`s.
-- **`useGetCurationSummary`, `Prisma.helpers.ts` and `ProjectsPageCard`** read counts from
-  `/curation-summary` instead of counting stubs.
-- **`CurationDownloadSummary`, bibtex export and `useCuratorTableState`** need every stub. They page through
-  `/curation-stubs` (44 requests of 1,000 for the largest project), or use a server-side export, a follow-up.
+### What stays
+
+- The page loads the whole project with `GET /projects/{id}`, stubs included, into `ProjectStore`.
+- Everything that reads all stubs (the `stubStudies` readers, the curator table, exports, the import duplicate
+  check) and every count (column headers, PRISMA, project cards) keeps reading the store.
 
 ### Save model
 
-Batched diffs.
+- Each saving action in `ProjectStore.ts` applies its change to the store and enqueues the op it made: a stub
+  edit is `remove`, `add`, `update` (only the changed keys, `tags` as the whole list) or `move` (destination
+  column and index in the loaded column); anything else is `settings`. Import finalize enqueues the import as
+  `settings` and its stubs as `add`; deleting an import enqueues `remove` for its stubs and `settings`.
+- The queue sends one request at a time, in order. A batch is the longest run of ops whose kinds follow the
+  server's order (remove, add, update, move); a `settings` op goes alone, and settings in a row are one PUT.
+  An update merges into an earlier pending update of the same stub, unless a settings op or an add or remove
+  of that stub sits between them. A request holds at most 15,000 stubs.
+- Stub ops go to `POST /projects/{id}/curation-stubs` with the held `updated_at`, with no GET first.
+  `settings` goes to `PUT /projects/{id}?keep_stubs=true` with the stub-less document, after
+  `GET ?include_provenance=false` to compare `updated_at`. A 409 or a mismatch shows the out-of-sync message
+  and stops the queue.
+- Each response's `updated_at` replaces the held one, and the store's project (with stubs) is written into the
+  `['projects', id]` query cache. Nothing is refetched.
+- A request is retried 3 times; then it and the ops after it stay queued, the user sees the error, and the next
+  edit tries again.
 
-- An outbox of ops is coalesced per stub (an update merges its keys; consecutive moves keep the last) and
-  flushed 2.5 s after the last edit, as one changeset.
-- The changeset carries the `updated_at` the client holds. A 409 shows today's out-of-sync message.
-- One flush is in flight at a time, and each response's `updated_at` replaces the held one.
+### Writes that stay as they are
 
-This removes today's pre-save full GET. Settings changes go through `PUT ?keep_stubs=true` with the stub-less
-document, and their out-of-sync check uses `GET ?include_provenance=false`.
+| Write | Why it stays |
+|---|---|
+| `POST /projects` from `useCreateProject` | a new project's provenance is a few hundred bytes |
+| `clearProvenance` (test helper) | sends an empty provenance |
+| Clone (`POST /projects?source_id=`) | copied on the server; the frontend does not call it |
+| Meta-analysis creation (`specifications`, `snapshot-studysets`, `snapshot-annotations`, `meta-analyses`) | no provenance; a studyset snapshot can be several MB |
+| Neurostore writes (studyset and annotation PUTs, ingest) | no provenance; an annotation PUT can be several MB |
 
-### A 40k-stub board
+### Future work
 
-- Each column renders its first page and fetches the next as the virtualized list
-  (`CurationStubListItemVirtualizedContainer`) nears its end.
-- Column headers and PRISMA counts come from `/curation-summary`.
-- Dragging within loaded pages works as now. Dropping past the loaded range sends the index the user sees.
-- The table view's filtering and sorting move to the server as `/curation-stubs` query parameters (text,
-  exclusion, tag, sort), a follow-up.
-- Large imports send `add` in chunks of 2,000 stubs (about 5 MB each).
+- Load the board without stubs (`GET ?include_stubs=false`) and page each column from `/curation-stubs`,
+  with the table view's filtering and sorting on the server.
+- Read counts from `/curation-summary`.
+- A drag's index is exact because the whole column is loaded; paged columns need a rule for drops past the
+  loaded range.
 
 ### Ship order
 
@@ -258,8 +264,8 @@ document, and their out-of-sync check uses `GET ?include_provenance=false`.
    exclusively, so deploy it in a quiet window. The app and the migration ship together, because the old app
    reads `projects.provenance`.
 2. **#1973**, deployed with or before this PR, so the stuck project can save again.
-3. **The frontend PR:** stub-less load, paged columns, summary counts and changeset saves. It needs the
-   regenerated Compose TypeScript SDK for the new routes.
+3. **PR 1 (#2010)**, the save queue, then **PR 2**, small curation writes. PR 2 needs the regenerated Compose
+   TypeScript SDK for the new routes.
 4. After the frontend has shipped and no full-document saves arrive, decide whether `GET /projects/{id}` should
    leave stubs out by default.
 

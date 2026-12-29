@@ -17,6 +17,9 @@ describe('CurationAIInterface', () => {
             },
             {}
         ).as('updateProject');
+        cy.intercept('POST', `**/api/projects/*/curation-stubs`, { updated_at: '2026-01-01T00:00:00+00:00' }).as(
+            'saveStubs'
+        );
 
         cy.intercept('POST', `**/api/pipeline-study-results/?feature_display=TaskExtractor*`, {
             fixture: 'PipelineResults/TaskExtraction',
@@ -744,13 +747,12 @@ describe('CurationAIInterface', () => {
                         const toIds = (stubs: ICurationStubStudy[]) => stubs.map((stub) => stub.id);
                         const originalIds = toIds(projectFixture.provenance.curationMetadata.columns[0].stubStudies);
 
-                        cy.wait('@updateProject').then(({ request }) => {
-                            const [identification, screening, eligibility, included] =
-                                request.body.provenance.curationMetadata.columns;
-                            expect(identification.stubStudies).to.have.length(0);
-                            expect(toIds(screening.stubStudies)).to.have.members(originalIds);
-                            expect(eligibility.stubStudies).to.have.length(0);
-                            expect(included.stubStudies).to.have.length(0);
+                        const screeningId = projectFixture.provenance.curationMetadata.columns[1].id;
+
+                        cy.wait('@saveStubs').then(({ request }) => {
+                            const moves: { id: string; column_id: string }[] = request.body.move;
+                            expect(moves.map((move) => move.id)).to.have.members(originalIds);
+                            moves.forEach((move) => expect(move.column_id).to.equal(screeningId));
                         });
                     }
                 );

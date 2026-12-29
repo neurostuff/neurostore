@@ -10,10 +10,10 @@ import {
     hasDuplicates,
 } from 'pages/CurationImport/CurationImport.helpers';
 import {
+    useAddNewCurationStubs,
     useCreateNewCurationImport,
     useProjectCurationColumns,
     useProjectId,
-    useUpdateCurationColumns,
 } from 'stores/projects/ProjectStore';
 import { defaultExclusionTags } from 'stores/projects/ProjectStore.consts';
 import { SearchCriteria } from 'pages/Study/Study.types';
@@ -118,7 +118,7 @@ const ImportFinalize = ({
     fileName: string | undefined;
 }) => {
     const { enqueueSnackbar } = useSnackbar();
-    const updateCurationColumns = useUpdateCurationColumns();
+    const addNewStubs = useAddNewCurationStubs();
     const columns = useProjectCurationColumns();
     const createNewImport = useCreateNewCurationImport();
     const projectId = useProjectId();
@@ -168,13 +168,7 @@ const ImportFinalize = ({
             }
         });
 
-        const updatedColumns = [...columns];
-        updatedColumns[0] = {
-            ...updatedColumns[0],
-            stubStudies: [...deduplicatedStubs, ...updatedColumns[0].stubStudies],
-        };
-
-        updateCurationColumns(updatedColumns);
+        addNewStubs(deduplicatedStubs);
         enqueueSnackbar(`Added new import: ${importName}`, { variant: 'success' });
 
         // unfortunately we cannot use useCurationBoardGroups here because we are not in the context of the CurationBoardGroupsProvider...

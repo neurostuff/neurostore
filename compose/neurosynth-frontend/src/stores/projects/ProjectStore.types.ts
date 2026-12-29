@@ -1,14 +1,7 @@
 import { LogoutOptions } from '@auth0/auth0-react';
 import { DropResult, ResponderProvided } from '@hello-pangea/dnd';
 import { INeurosynthProjectReturn } from 'hooks/projects/Project.types';
-import {
-    ITag,
-    IPRISMAConfig,
-    IImport,
-    ISource,
-    ICurationColumn,
-    ICurationStubStudy,
-} from 'pages/Curation/Curation.types';
+import { ITag, IPRISMAConfig, IImport, ISource, ICurationStubStudy } from 'pages/Curation/Curation.types';
 import { IExtractionMetadata } from 'pages/Extraction/Extraction.types';
 import { SnackbarMessage, OptionsObject, SnackbarKey } from 'notistack';
 import { EExtractionStatus } from 'pages/Extraction/Extraction.types';
@@ -40,7 +33,6 @@ export type ProjectStoreActions = {
     updateCurationImportName: (curationImportId: string, name: string) => void;
     deleteCurationImport: (curationImportId: string) => void;
     addNewStubs: (stubs: ICurationStubStudy[]) => void;
-    updateCurationColumns: (columns: ICurationColumn[]) => void;
     clearProvenance: () => void;
     updateStubField: (
         columnIndex: number,
