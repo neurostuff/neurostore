@@ -1,6 +1,7 @@
 import { INeurosynthProjectReturn, INeurosynthProject } from 'hooks/projects/Project.types';
 import { ICurationStubStudy } from 'pages/Curation/Curation.types';
 import { defaultExclusionTags } from 'stores/projects/ProjectStore.consts';
+import { requestJson } from '../../../support/requestJson';
 
 describe('CurationAIInterface', () => {
     beforeEach(() => {
@@ -1129,14 +1130,13 @@ describe('CurationAIInterface', () => {
             cy.contains('h6', 'Renamed Brain Trauma Import').should('exist');
             cy.get('li').contains('Renamed Brain Trauma Import').should('exist');
 
-            cy.wait('@updateProject', { timeout: 12000 }).then((interception) => {
-                const body = interception.request.body as Record<string, unknown> | string;
-                const parsed = typeof body === 'string' ? (JSON.parse(body) as Record<string, unknown>) : body;
-                const provenance = parsed.provenance as INeurosynthProject['provenance'];
-                const imports = provenance.curationMetadata.imports;
-                const updated = imports.find((i) => i.id === '53240dca-baa4-4f5f-9fee-36f197de37a7');
-                expect(updated?.name).to.equal('Renamed Brain Trauma Import');
-            });
+            cy.wait('@updateProject', { timeout: 12000 })
+                .then((interception) => requestJson<INeurosynthProject>(interception.request.body))
+                .then((parsed) => {
+                    const imports = parsed.provenance.curationMetadata.imports;
+                    const updated = imports.find((i) => i.id === '53240dca-baa4-4f5f-9fee-36f197de37a7');
+                    expect(updated?.name).to.equal('Renamed Brain Trauma Import');
+                });
         });
     });
 
