@@ -1,6 +1,6 @@
 import { Download, HelpOutline, Image, OpenInNew } from '@mui/icons-material';
 import { Box, Button, Checkbox, Icon, Link, Stack, Tooltip, Typography } from '@mui/material';
-import { Niivue, SHOW_RENDER } from '@niivue/niivue';
+import { COLORMAP_TYPE, NiiVue, SHOW_RENDER, type NiiVueLocation } from '@niivue/niivue';
 import { ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
 import CrosshairControlsDialog from './CrosshairControlsDialog';
 import ThresholdSlider from './ThresholdSlider';
@@ -47,6 +47,8 @@ const axialStepByKey: Record<string, [number, number, number]> = {
     ArrowUp: [0, 0, 1],
 };
 
+const OUTLINE_WIDTH = 1.5;
+
 const INTERACTIVE_TARGET_SELECTOR =
     'input, textarea, select, [contenteditable="true"], [role="slider"], [role="listbox"], [role="menu"], [role="combobox"], [role="dialog"], [role="tab"], [role="tablist"], .handsontable, .ht-root-wrapper';
 
@@ -60,7 +62,7 @@ const NiiVueVisualizer = ({
     neurovaultCollectionLink?: string;
 }) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
-    const niivueRef = useRef<Niivue | null>(null);
+    const niivueRef = useRef<NiiVue | null>(null);
     const underlayLoadRef = useRef<Promise<void> | null>(null);
     const [softThreshold, setSoftThreshold] = useState(true);
     const [showNegatives, setShowNegatives] = useState(false);
@@ -79,18 +81,8 @@ const NiiVueVisualizer = ({
         value: 3,
     });
 
-    const handleChangeLocation = (location: unknown) => {
-        const typedLocation = location as {
-            axCorSage: number;
-            frac: Float32Array;
-            mm: Float32Array;
-            string: string;
-            values: { id: string; mm: Float32Array; name: string; value: number; vox: number[] }[];
-            vox: Float32Array;
-            xy: number[];
-        };
-
-        const fileValues = typedLocation?.values?.[1];
+    const handleChangeLocation = (location: NiiVueLocation) => {
+        const fileValues = location.values[1];
         const millimeters = fileValues?.mm;
         if (!millimeters || millimeters.length < 3) return;
         const [x, y, z] = millimeters;
@@ -108,14 +100,12 @@ const NiiVueVisualizer = ({
         if (!niivueRef.current) return;
         if (!niivueRef.current.volumes[1]) return;
 
-        if (softThresholdEnabled) {
-            niivueRef.current.overlayOutlineWidth = 2;
-            niivueRef.current.volumes[1].alphaThreshold = 5;
-        } else {
-            niivueRef.current.overlayOutlineWidth = 0;
-            niivueRef.current.volumes[1].alphaThreshold = 0;
-        }
-        niivueRef.current.updateGLVolume();
+        niivueRef.current.volumeOutlineWidth = softThresholdEnabled ? OUTLINE_WIDTH : 0;
+        niivueRef.current.setVolume(1, {
+            colormapType: softThresholdEnabled
+                ? COLORMAP_TYPE.ZERO_TO_MAX_TRANSLUCENT_BELOW_MIN
+                : COLORMAP_TYPE.MIN_TO_MAX,
+        });
     };
 
     const handleToggleSoftThreshold = (event: ChangeEvent<HTMLInputElement>, checked: boolean) => {
@@ -125,12 +115,7 @@ const NiiVueVisualizer = ({
 
     const updateCrosshairsInNiivue = (showCrosshairsEnabled: boolean) => {
         if (!niivueRef.current) return;
-        if (showCrosshairsEnabled) {
-            niivueRef.current.setCrosshairWidth(1);
-        } else {
-            niivueRef.current.setCrosshairWidth(0);
-        }
-        niivueRef.current.updateGLVolume();
+        niivueRef.current.crosshairWidth = showCrosshairsEnabled ? 1 : 0;
     };
 
     const handleToggleShowCrosshairs = (event: ChangeEvent<HTMLInputElement>, checked: boolean) => {
@@ -142,12 +127,7 @@ const NiiVueVisualizer = ({
         if (!niivueRef.current) return;
         if (!niivueRef.current.volumes[1]) return;
 
-        if (showNegativesEnabled) {
-            niivueRef.current.volumes[1].colormapNegative = 'winter';
-        } else {
-            niivueRef.current.volumes[1].colormapNegative = '';
-        }
-        niivueRef.current.updateGLVolume();
+        niivueRef.current.setVolume(1, { colormapNegative: showNegativesEnabled ? 'winter' : '' });
     };
 
     const handleToggleNegatives = (event: ChangeEvent<HTMLInputElement>, checked: boolean) => {
@@ -163,22 +143,25 @@ const NiiVueVisualizer = ({
 
             // this should only run once initially to load the niivue instance as well as a base image
             if (niivueRef.current === null) {
-                niivueRef.current = new Niivue({
-                    show3Dcrosshair: true,
+                niivueRef.current = new NiiVue({
+                    isDragDropEnabled: false, // a pasted or dropped scene would not match the selected map
+                    is3DCrosshairVisible: true,
+                    isOrientCubeVisible: false,
+                    isColorbarVisible: true,
+                    showRender: SHOW_RENDER.ALWAYS,
+                    sliceAlignment: 'image',
+                    volumeIsNearestInterpolation: true,
+                    volumeOutlineWidth: OUTLINE_WIDTH,
                 });
                 niivueRef.current.attachToCanvas(canvasRef.current);
-                niivueRef.current.overlayOutlineWidth = 2;
-                niivueRef.current.opts.multiplanarShowRender = SHOW_RENDER.ALWAYS;
-                niivueRef.current.opts.isColorbar = true;
-                niivueRef.current.setSliceMM(false);
-                niivueRef.current.onLocationChange = handleChangeLocation;
+                niivueRef.current.addEventListener('locationChange', (event) => handleChangeLocation(event.detail));
                 underlayLoadRef.current = niivueRef.current
-                    .addVolumeFromUrl({
+                    .addVolume({
                         // we can assume that maps will only be in MNI space
                         url: 'https://neurovault.org/static/images/GenericMNI.nii.gz',
                         colormap: 'gray',
                         opacity: 1,
-                        colorbarVisible: false,
+                        isColorbarVisible: false,
                     })
                     .then(() => undefined);
             }
@@ -189,24 +172,24 @@ const NiiVueVisualizer = ({
             const niivue = niivueRef.current;
             if (!niivue) return;
 
-            const overlay = await niivue.addVolumeFromUrl({
+            const preparedOverlay = await niivue.prepareVolume({
                 url: file,
                 colormap: 'warm',
-                cal_min: 0, // default
-                cal_max: 6, // default
-                cal_minNeg: -6, // default
-                cal_maxNeg: 0, // default
+                calMin: 0, // default
+                calMax: 6, // default
                 opacity: 1,
             });
 
-            // addVolumeFromUrl inserts the volume before it resolves, so a stale load has to be removed here
-            if (cancelled) {
-                niivue.removeVolume(overlay);
-                return;
-            }
+            if (cancelled) return;
 
-            const globalMax = overlay.global_max || 2.58;
-            const globalMin = overlay.global_min || 0;
+            // The crosshair is a fraction of the scene, and an overlay can resize the scene: keep its mm position
+            const crosshairMM = niivue.getCrosshairPos();
+            const overlay = await niivue.addVolume(preparedOverlay);
+            if (cancelled || !overlay) return;
+            niivue.setCrosshairPos(crosshairMM);
+
+            const globalMax = overlay.globalMax || 2.58;
+            const globalMin = overlay.globalMin || 0;
             const largestAbsoluteValue = Math.max(Math.abs(globalMin), globalMax);
 
             updateCrosshairsInNiivue(showCrosshairs); // update crosshair settings in case they have been updated in other maps
@@ -238,11 +221,7 @@ const NiiVueVisualizer = ({
                 value: Math.round(startingValue * 100) / 100,
             });
 
-            overlay.cal_min = startingValue;
-            overlay.cal_max = maxOrThreshold;
-
-            niivue.setInterpolation(true);
-            niivue.updateGLVolume();
+            niivue.setVolume(1, { calMin: startingValue, calMax: maxOrThreshold });
             niivue.createOnLocationChange();
         };
 
@@ -251,12 +230,20 @@ const NiiVueVisualizer = ({
         return () => {
             cancelled = true;
             const niivue = niivueRef.current;
-            const currentOverlay = niivue?.volumes[1];
-            if (niivue && currentOverlay) {
-                niivue.removeVolume(currentOverlay);
-            }
+            if (!niivue?.volumes[1]) return;
+            const crosshairMM = niivue.getCrosshairPos();
+            niivue.removeVolume(1);
+            niivue.setCrosshairPos(crosshairMM);
         };
     }, [file, filename]);
+
+    useEffect(
+        () => () => {
+            niivueRef.current?.destroy();
+            niivueRef.current = null;
+        },
+        []
+    );
 
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {
@@ -279,22 +266,15 @@ const NiiVueVisualizer = ({
 
     const handleDownloadImage = () => {
         if (!niivueRef.current) return;
-        niivueRef.current.saveScene(filename + '.png');
+        niivueRef.current.saveBitmap(filename + '.png');
     };
 
     const updateThresholdNiivue = (update: { thresholdValue: number; thresholdMax: number; thresholdMin: number }) => {
         if (!niivueRef.current) return;
         if (!niivueRef.current.volumes[1]) return;
 
-        // update threshold positive
-        niivueRef.current.volumes[1].cal_min = update.thresholdValue;
-        // update threshold negative
-        niivueRef.current.volumes[1].cal_minNeg = -1 * update.thresholdValue;
-
-        niivueRef.current.volumes[1].cal_max = update.thresholdMax;
-        niivueRef.current.volumes[1].cal_maxNeg = -1 * update.thresholdMax;
-
-        niivueRef.current.updateGLVolume();
+        // the negative range mirrors calMin and calMax
+        niivueRef.current.setVolume(1, { calMin: update.thresholdValue, calMax: update.thresholdMax });
     };
 
     const handleUpdateThreshold = useCallback(
@@ -422,8 +402,8 @@ const NiiVueVisualizer = ({
                 isOpen={isCrosshairControlsOpen}
                 onCloseDialog={() => setIsCrosshairControlsOpen(false)}
             />
-            <Box sx={{ height: '300px' }}>
-                <canvas ref={canvasRef} tabIndex={0} />
+            <Box sx={{ height: '300px', backgroundColor: 'black' }}>
+                <canvas ref={canvasRef} tabIndex={0} style={{ display: 'block', width: '100%', height: '100%' }} />
             </Box>
             <Box display="flex" alignItems="center" justifyContent="space-between">
                 <Box>
