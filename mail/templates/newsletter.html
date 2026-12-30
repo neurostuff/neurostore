@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="color-scheme" content="light">
+  <meta name="supported-color-schemes" content="light">
+  <title>{{ .Campaign.Subject }}</title>
+  <style>
+    body { margin: 0; padding: 0; background: #eef3f7; -webkit-text-size-adjust: 100%; }
+    table { border-collapse: collapse; }
+    img { border: 0; line-height: 100%; outline: none; text-decoration: none; }
+    .content { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.6; color: #1f2933; }
+    .content h1 { font-size: 26px; line-height: 1.25; color: #023e8a; margin: 0 0 16px; font-weight: 700; }
+    .content h2 { font-size: 20px; line-height: 1.3; color: #023e8a; margin: 32px 0 8px; font-weight: 700; }
+    .content h3 { font-size: 17px; line-height: 1.35; color: #1f2933; margin: 24px 0 4px; font-weight: 700; }
+    .content p { margin: 0 0 16px; }
+    .content a { color: #0077b6; text-decoration: underline; }
+    .content ul, .content ol { margin: 0 0 16px; padding-left: 24px; }
+    .content li { margin: 0 0 6px; }
+    .content img { max-width: 100%; height: auto; border-radius: 6px; }
+    .content hr { border: 0; border-top: 1px solid #dde5ec; margin: 28px 0; }
+    .content blockquote { margin: 0 0 16px; padding: 12px 16px; background: #f3f8fb; border-left: 4px solid #0096c7; color: #34495e; }
+    .content code { font-family: SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; background: #f1f4f7; padding: 1px 4px; border-radius: 3px; }
+    .content table { width: 100%; margin: 0 0 16px; font-size: 14px; }
+    .content th, .content td { border: 1px solid #dde5ec; padding: 6px 8px; text-align: left; }
+    .content th { background: #f3f8fb; }
+    .content a.button { display: inline-block; background: #ef8a24; color: #ffffff !important; text-decoration: none; font-weight: 700; padding: 12px 22px; border-radius: 6px; }
+    .footer a { color: #4a5a6a; text-decoration: underline; }
+    @media (max-width: 620px) {
+      .container { width: 100% !important; }
+      .card { padding: 28px 20px !important; border-radius: 0 !important; }
+      .content h1 { font-size: 23px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0; padding:0; background:#eef3f7;">
+  <div style="display:none; max-height:0; overflow:hidden; mso-hide:all; font-size:1px; line-height:1px; color:#eef3f7;">
+    {{ with .Campaign.Attribs.preheader }}{{ . }}{{ end }}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef3f7" style="background:#eef3f7;">
+    <tr>
+      <td align="center" style="padding: 24px 12px 8px;">
+        <table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px; max-width:600px;">
+
+          <tr>
+            <td style="padding: 0 4px 16px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td valign="middle" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+                    <a href="https://compose.neurosynth.org" style="text-decoration:none;">
+                      <img src="https://compose.neurosynth.org/static/synth.png" width="40" height="40" alt="" style="vertical-align:middle;">
+                      <span style="vertical-align:middle; font-size:20px; font-weight:700; color:#023e8a; padding-left:6px;">Neurosynth</span>
+                    </a>
+                  </td>
+                  <td valign="middle" align="right" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:12px;">
+                    <a href="{{ MessageURL }}" style="color:#4a5a6a; text-decoration:underline;">View in browser</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td class="card content" bgcolor="#ffffff" style="background:#ffffff; border-top:4px solid #0077b6; border-radius:8px; padding:36px 40px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:16px; line-height:1.6; color:#1f2933;">
+              {{ template "content" . }}
+            </td>
+          </tr>
+
+          <!-- Footer: why they got it, how to stop, and a postal address (CAN-SPAM). -->
+          <tr>
+            <td class="footer" align="center" style="padding: 24px 16px 32px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:12px; line-height:1.6; color:#6b7785;">
+              You're receiving this because you signed up for Neurosynth Compose or the Neurosynth newsletter.<br>
+              <a href="{{ UnsubscribeURL }}">Unsubscribe or change your email preferences</a>
+              &nbsp;·&nbsp; <a href="https://compose.neurosynth.org">compose.neurosynth.org</a><br>
+              Neurosynth · Department of Psychology, The University of Texas at Austin<br>
+              108 E Dean Keeton St, Austin, TX 78712
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+  {{ TrackView }}
+</body>
+</html>
