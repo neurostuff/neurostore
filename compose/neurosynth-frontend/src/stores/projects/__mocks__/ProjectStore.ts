@@ -13,6 +13,8 @@ const useProjectExtractionStudyStatusList = vi.fn();
 
 const useProjectMetaAnalysisCanEdit = vi.fn().mockReturnValue(true);
 
+const useProjectHasSkippedCuration = vi.fn().mockReturnValue(false);
+
 const useProjectExtractionAddOrUpdateStudyListStatus = vi.fn().mockReturnValue(vi.fn());
 
 const useProjectUser = vi.fn().mockReturnValue('user-id');
@@ -69,6 +71,7 @@ export {
     useProjectExtractionStudyStatus,
     useProjectExtractionStudyStatusList,
     useProjectMetaAnalysisCanEdit,
+    useProjectHasSkippedCuration,
     useProjectExtractionAddOrUpdateStudyListStatus,
     useProjectUser,
     useProjectName,

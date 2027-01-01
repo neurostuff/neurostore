@@ -9,7 +9,7 @@ import {
     useProjectMetaAnalysisCanEdit,
     useProjectUser,
 } from 'stores/projects/ProjectStore';
-import { MetaAnalysisReturn } from 'neurosynth-compose-typescript-sdk';
+import { getMetaAnalysisIds } from 'stores/projects/ProjectStore.helpers';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import ProjectViewMetaAnalysis from 'pages/Project/components/ProjectViewMetaAnalysis';
@@ -19,17 +19,7 @@ const ProjectViewMetaAnalyses = () => {
     const { projectId } = useParams<{ projectId: string }>();
     const projectUser = useProjectUser();
     const canEdit = useUserCanEdit(projectUser || undefined);
-    const projectMetaAnalyses = useProjectMetaAnalyses() || [];
-    let metaAnalysisIds: string[] = [];
-    if (projectMetaAnalyses.length > 0) {
-        if (typeof projectMetaAnalyses[0] === 'string') {
-            metaAnalysisIds = projectMetaAnalyses as string[];
-        } else {
-            metaAnalysisIds = (projectMetaAnalyses as MetaAnalysisReturn[])
-                .map((metaAnalysis) => metaAnalysis.id)
-                .filter((id): id is string => id !== undefined);
-        }
-    }
+    const metaAnalysisIds = getMetaAnalysisIds(useProjectMetaAnalyses());
     const { data = [], isLoading, isError } = useGetMetaAnalysesByIds(metaAnalysisIds);
     const canEditMetaAnalyses = useProjectMetaAnalysisCanEdit();
     const projectIdFromProject = useProjectId();

@@ -2,7 +2,7 @@ import { useAuth0 } from '@auth0/auth0-react';
 import * as Sentry from '@sentry/react';
 import { setUnloadHandler, unsetUnloadHandler } from 'helpers/BeforeUnload.helpers';
 import useGetProjectById from 'hooks/projects/useGetProjectById';
-import { EAnalysisType, INeurosynthProject, INeurosynthProjectReturn } from 'hooks/projects/Project.types';
+import { INeurosynthProject, INeurosynthProjectReturn } from 'hooks/projects/Project.types';
 import { ISource, ITag } from 'pages/Curation/Curation.types';
 import useUpdateProject from 'hooks/projects/useUpdateProject';
 import { useSnackbar } from 'notistack';
@@ -11,9 +11,13 @@ import {
     addOrUpdateStudyListStatusHelper,
     addTagToStubHelper,
     createNewExclusionHelper,
+    defaultProvenance,
     demoteStubHelper,
     getExclusionsHelper,
     handleDragEndHelper,
+    getMetaAnalysisIds,
+    hasMetaAnalyses,
+    hasSkippedCuration,
     initCurationHelper,
     promoteAllUncategorizedHelper,
     promoteStubHelper,
@@ -23,6 +27,7 @@ import {
     setGivenStudyStatusesAsCompleteHelper,
     updateExclusionTagHelper,
     updateStubFieldHelper,
+    withDefaultProvenance,
 } from 'stores/projects/ProjectStore.helpers';
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -43,36 +48,7 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
         created_at: undefined,
         updated_at: undefined,
         user: undefined,
-        provenance: {
-            type: EAnalysisType.CBMA,
-            curationMetadata: {
-                columns: [],
-                prismaConfig: {
-                    isPrisma: false,
-                    identification: {
-                        exclusionTags: [],
-                    },
-                    screening: {
-                        exclusionTags: [],
-                    },
-                    eligibility: {
-                        exclusionTags: [],
-                    },
-                },
-                infoTags: [],
-                exclusionTags: [],
-                identificationSources: [],
-                imports: [],
-            },
-            extractionMetadata: {
-                studysetId: undefined,
-                annotationId: undefined,
-                studyStatusList: [],
-            },
-            metaAnalysisMetadata: {
-                canEditMetaAnalyses: false,
-            },
-        },
+        provenance: defaultProvenance(),
 
         metadata: {
             enqueueSnackbar: undefined,
@@ -90,36 +66,7 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
 
         // just for testing purposes
         clearProvenance: async () => {
-            const emptyProvenance = {
-                type: EAnalysisType.CBMA,
-                curationMetadata: {
-                    columns: [],
-                    prismaConfig: {
-                        isPrisma: false,
-                        identification: {
-                            exclusionTags: [],
-                        },
-                        screening: {
-                            exclusionTags: [],
-                        },
-                        eligibility: {
-                            exclusionTags: [],
-                        },
-                    },
-                    infoTags: [],
-                    exclusionTags: [],
-                    identificationSources: [],
-                    imports: [],
-                },
-                extractionMetadata: {
-                    studysetId: undefined,
-                    annotationId: undefined,
-                    studyStatusList: [],
-                },
-                metaAnalysisMetadata: {
-                    canEditMetaAnalyses: false,
-                },
-            };
+            const emptyProvenance = defaultProvenance();
             const id = useProjectStore.getState().id;
 
             const res = await API.NeurosynthServices.ProjectsService.projectsIdPut(id || '', true, {
@@ -143,6 +90,30 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                 ...state,
                 meta_analyses: meta_analyses,
             }));
+        },
+        addMissingProjectLinks: (project) => {
+            const { studysetId, annotationId } = withDefaultProvenance(project).extractionMetadata;
+
+            set((state) => {
+                const existingIds = getMetaAnalysisIds(state.meta_analyses);
+                const missingIds = getMetaAnalysisIds(project.meta_analyses).filter((id) => !existingIds.includes(id));
+                const { extractionMetadata } = state.provenance;
+
+                return {
+                    ...state,
+                    meta_analyses: missingIds.length > 0 ? [...existingIds, ...missingIds] : state.meta_analyses,
+                    neurostore_studyset_id: state.neurostore_studyset_id ?? project.neurostore_studyset_id,
+                    neurostore_annotation_id: state.neurostore_annotation_id ?? project.neurostore_annotation_id,
+                    provenance: {
+                        ...state.provenance,
+                        extractionMetadata: {
+                            ...extractionMetadata,
+                            studysetId: extractionMetadata.studysetId ?? studysetId,
+                            annotationId: extractionMetadata.annotationId ?? annotationId,
+                        },
+                    },
+                };
+            });
         },
         updateProjectInDBDebounced: () => {
             const updateProject = get().metadata.updateProject;
@@ -299,6 +270,7 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
             set((state) => ({
                 ...state,
                 ...project,
+                provenance: withDefaultProvenance(project),
             }));
         },
         updateProjectMetadata: (metadataUpdate) => {
@@ -321,36 +293,7 @@ const useProjectStore = create<TProjectStore>()((set, get) => {
                 user: undefined,
                 updated_at: undefined,
                 created_at: undefined,
-                provenance: {
-                    type: EAnalysisType.CBMA,
-                    curationMetadata: {
-                        columns: [],
-                        prismaConfig: {
-                            isPrisma: false,
-                            identification: {
-                                exclusionTags: [],
-                            },
-                            screening: {
-                                exclusionTags: [],
-                            },
-                            eligibility: {
-                                exclusionTags: [],
-                            },
-                        },
-                        infoTags: [],
-                        exclusionTags: [],
-                        identificationSources: [],
-                        imports: [],
-                    },
-                    extractionMetadata: {
-                        studysetId: undefined,
-                        annotationId: undefined,
-                        studyStatusList: [],
-                    },
-                    metaAnalysisMetadata: {
-                        canEditMetaAnalyses: false,
-                    },
-                },
+                provenance: defaultProvenance(),
                 metadata: {
                     enqueueSnackbar: undefined,
                     logout: undefined,
@@ -788,6 +731,7 @@ export const useUpdateProjectIsLoading = () => useProjectStore((state) => state.
 export const useProjectIsError = () => useProjectStore((state) => state.metadata.isError);
 export const useProjectUser = () => useProjectStore((state) => state.user);
 export const useProjectUsername = () => useProjectStore((state) => state.username);
+export const useProjectHasSkippedCuration = () => useProjectStore(hasSkippedCuration);
 export const useProjectMetaAnalyses = () => useProjectStore((state) => state.meta_analyses);
 
 // curation retrieval hooks
@@ -880,6 +824,7 @@ export const useInitProjectStoreIfRequired = (projectIdOverride?: string) => {
     const clearProjectStore = useClearProjectStore();
     const initProjectStore = useInitProjectStore();
     const updateProjectMetadata = useUpdateProjectMetadata();
+    const addMissingProjectLinks = useProjectStore((state) => state.addMissingProjectLinks);
     const projectIdFromProject = useProjectId();
 
     const { enqueueSnackbar } = useSnackbar();
@@ -909,6 +854,7 @@ export const useInitProjectStoreIfRequired = (projectIdOverride?: string) => {
                 queryClient: queryClient,
             });
         } else {
+            if (data && projectId === projectIdFromProject) addMissingProjectLinks(data);
             updateProjectMetadata({
                 updateProject: mutate, // must pass in mutate func as it gets redefined when component unmounts
                 getProjectIsLoading: getProjectIsLoading,
@@ -918,6 +864,7 @@ export const useInitProjectStoreIfRequired = (projectIdOverride?: string) => {
             });
         }
     }, [
+        addMissingProjectLinks,
         clearProjectStore,
         enqueueSnackbar,
         initProjectStore,
@@ -960,4 +907,6 @@ export const useUpdateProjectMetaAnalyses = () => useProjectStore((state) => sta
 
 // metaAnalysisAlgorithm retrieval hooks
 export const useProjectMetaAnalysisCanEdit = () =>
-    useProjectStore((state) => state?.provenance?.metaAnalysisMetadata?.canEditMetaAnalyses);
+    useProjectStore(
+        (state) => state.provenance.metaAnalysisMetadata.canEditMetaAnalyses || hasMetaAnalyses(state.meta_analyses)
+    );

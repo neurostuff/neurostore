@@ -55,8 +55,9 @@ describe('StartMetaAnalysisButton', () => {
     });
 
     it('navigates to project page with scrollToMetaAnalysisProceed when there are no unsaved changes', () => {
+        (useProjectMetaAnalysisCanEdit as Mock).mockReturnValue(false);
         render(<StartMetaAnalysisButton />);
-        fireEvent.click(screen.getByRole('button', { name: /View Meta Analyses/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Start Meta Analysis/i }));
 
         expect(mockNavigate).toHaveBeenCalledWith('/projects/test-project-id/project', {
             state: {
@@ -68,6 +69,25 @@ describe('StartMetaAnalysisButton', () => {
     });
 
     it('shows a warning snackbar when extraction is not complete', () => {
+        (useProjectMetaAnalysisCanEdit as Mock).mockReturnValue(false);
+        (useGetExtractionSummary as Mock).mockReturnValue({
+            completed: 1,
+            total: 3,
+            savedForLater: 0,
+            unreviewed: 2,
+        });
+
+        render(<StartMetaAnalysisButton />);
+        fireEvent.click(screen.getByRole('button', { name: /Start Meta Analysis/i }));
+
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect((useSnackbar() as unknown as { enqueueSnackbar: Mock }).enqueueSnackbar).toHaveBeenCalledWith(
+            'Extraction is not complete. You still have 2 studies to complete before you can start a meta-analysis.',
+            { variant: 'warning' }
+        );
+    });
+
+    it('goes to the meta-analyses page when they can be viewed, even if extraction is not complete', () => {
         (useGetExtractionSummary as Mock).mockReturnValue({
             completed: 1,
             total: 3,
@@ -78,11 +98,7 @@ describe('StartMetaAnalysisButton', () => {
         render(<StartMetaAnalysisButton />);
         fireEvent.click(screen.getByRole('button', { name: /View Meta Analyses/i }));
 
-        expect(mockNavigate).not.toHaveBeenCalled();
-        expect((useSnackbar() as unknown as { enqueueSnackbar: Mock }).enqueueSnackbar).toHaveBeenCalledWith(
-            'Extraction is not complete. You still have 2 studies to complete before you can start a meta-analysis.',
-            { variant: 'warning' }
-        );
+        expect(mockNavigate).toHaveBeenCalledWith('/projects/test-project-id/meta-analyses');
     });
 
     it('opens confirmation dialog when there are unsaved changes, then navigates after confirm', () => {
@@ -100,12 +116,6 @@ describe('StartMetaAnalysisButton', () => {
 
         expect(unsetUnloadHandler).toHaveBeenCalledWith('study');
         expect(unsetUnloadHandler).toHaveBeenCalledWith('annotation');
-        expect(mockNavigate).toHaveBeenCalledWith('/projects/test-project-id/project', {
-            state: {
-                projectPage: {
-                    scrollToMetaAnalysisProceed: true,
-                },
-            },
-        });
+        expect(mockNavigate).toHaveBeenCalledWith('/projects/test-project-id/meta-analyses');
     });
 });

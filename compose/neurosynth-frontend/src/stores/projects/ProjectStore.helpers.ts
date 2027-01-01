@@ -11,7 +11,7 @@ import {
 } from 'stores/projects/ProjectStore.consts';
 import { ICurationColumn, ICurationMetadata, ICurationStubStudy } from 'pages/Curation/Curation.types';
 import { EAnalysisType } from 'hooks/projects/Project.types';
-import { ProjectReturnTypeEnum } from 'neurosynth-compose-typescript-sdk';
+import { MetaAnalysisReturn, ProjectReturnTypeEnum } from 'neurosynth-compose-typescript-sdk';
 
 export const handleDragEndHelper = (
     state: ICurationColumn[],
@@ -433,6 +433,76 @@ export const getNextUntitledProjectName = (analysisType: EAnalysisType, existing
     return max === 0 ? `Untitled ${analysisType}` : `Untitled ${analysisType} ${max + 1}`;
 };
 
+export const defaultProvenance = (analysisType: EAnalysisType = EAnalysisType.CBMA): IProvenance => ({
+    type: analysisType,
+    curationMetadata: {
+        columns: [],
+        prismaConfig: {
+            isPrisma: false,
+            identification: {
+                exclusionTags: [],
+            },
+            screening: {
+                exclusionTags: [],
+            },
+            eligibility: {
+                exclusionTags: [],
+            },
+        },
+        infoTags: [],
+        exclusionTags: [],
+        identificationSources: [],
+        imports: [],
+    },
+    extractionMetadata: {
+        studysetId: undefined,
+        annotationId: undefined,
+        studyStatusList: [],
+    },
+    metaAnalysisMetadata: {
+        canEditMetaAnalyses: false,
+    },
+});
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const fillMissing = <T>(defaults: T, value: unknown): T => {
+    if (value === undefined || value === null) return defaults;
+    if (!isPlainObject(defaults) || !isPlainObject(value)) return value as T;
+
+    const filled: Record<string, unknown> = { ...value };
+    Object.entries(defaults).forEach(([key, defaultValue]) => {
+        filled[key] = fillMissing(defaultValue, value[key]);
+    });
+    return filled as T;
+};
+
+export const withDefaultProvenance = (project: INeurosynthProjectReturn): IProvenance => {
+    const defaults = defaultProvenance(
+        project.type === ProjectReturnTypeEnum.Ibma ? EAnalysisType.IBMA : EAnalysisType.CBMA
+    );
+    defaults.extractionMetadata.studysetId = project.neurostore_studyset_id ?? undefined;
+    defaults.extractionMetadata.annotationId = project.neurostore_annotation_id ?? undefined;
+
+    return fillMissing(defaults, project.provenance);
+};
+
+type TProjectMetaAnalyses = INeurosynthProjectReturn['meta_analyses'] | null;
+
+export const getMetaAnalysisIds = (metaAnalyses: TProjectMetaAnalyses): string[] =>
+    ((metaAnalyses ?? []) as Array<string | MetaAnalysisReturn>)
+        .map((metaAnalysis) => (typeof metaAnalysis === 'string' ? metaAnalysis : metaAnalysis.id))
+        .filter((id): id is string => id !== undefined);
+
+export const hasMetaAnalyses = (metaAnalyses: TProjectMetaAnalyses): boolean => (metaAnalyses?.length ?? 0) > 0;
+
+export const hasSkippedCuration = (project: Pick<INeurosynthProjectReturn, 'meta_analyses' | 'provenance'>): boolean =>
+    hasMetaAnalyses(project.meta_analyses) && !project.provenance?.curationMetadata?.columns?.length;
+
+export const getSkippedCurationMessage = (hasStudyset: boolean): string =>
+    `This project was automatically generated, so ${hasStudyset ? 'curation is' : 'curation and extraction are'} not available.`;
+
 export const generateNewProjectData = (
     analysisType: EAnalysisType,
     name?: string,
@@ -442,36 +512,7 @@ export const generateNewProjectData = (
         name: name || '',
         type: analysisType === EAnalysisType.IBMA ? ProjectReturnTypeEnum.Ibma : ProjectReturnTypeEnum.Cbma,
         description: description || '',
-        provenance: {
-            type: analysisType,
-            curationMetadata: {
-                columns: [],
-                prismaConfig: {
-                    isPrisma: false,
-                    identification: {
-                        exclusionTags: [],
-                    },
-                    screening: {
-                        exclusionTags: [],
-                    },
-                    eligibility: {
-                        exclusionTags: [],
-                    },
-                },
-                infoTags: [],
-                exclusionTags: [],
-                identificationSources: [],
-                imports: [],
-            },
-            extractionMetadata: {
-                studysetId: undefined,
-                annotationId: undefined,
-                studyStatusList: [],
-            },
-            metaAnalysisMetadata: {
-                canEditMetaAnalyses: false,
-            },
-        },
+        provenance: defaultProvenance(analysisType),
     };
 };
 

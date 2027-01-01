@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useNavigate } from 'react-router-dom';
 import { useSnackbar } from 'notistack';
-import { useProjectId } from 'stores/projects/ProjectStore';
+import { useProjectHasSkippedCuration, useProjectId } from 'stores/projects/ProjectStore';
 import { useStudyCBMAContext } from 'pages/StudyCBMA/context/StudyCBMAContext';
 import { useStudyAnalysisPoints } from 'stores/study/StudyStore';
 import { IStorePoint } from 'stores/study/StudyStore.helpers';
@@ -30,6 +30,7 @@ describe('EditStudyAnalysisPoints', () => {
         vi.clearAllMocks();
         (useNavigate as Mock).mockReturnValue(mockNavigate);
         (useProjectId as Mock).mockReturnValue('project-id');
+        (useProjectHasSkippedCuration as Mock).mockReturnValue(false);
         (useSnackbar as Mock).mockReturnValue({ enqueueSnackbar: vi.fn() });
         (useStudyAnalysisPoints as Mock).mockReturnValue([]);
         (useStudyCBMAContext as Mock).mockReturnValue({
@@ -53,6 +54,12 @@ describe('EditStudyAnalysisPoints', () => {
         (useStudyAnalysisPoints as Mock).mockReturnValue([]);
         renderPoints();
         expect(screen.getByText(RELEGATE_LINK_TEXT)).toBeInTheDocument();
+    });
+
+    it('hides the relegate link when the project has no curation to send the study back to', async () => {
+        (useProjectHasSkippedCuration as Mock).mockReturnValue(true);
+        renderPoints();
+        expect(screen.queryByText(RELEGATE_LINK_TEXT)).not.toBeInTheDocument();
     });
 
     it('shows the relegate link when only empty placeholder rows exist (store initPointIfEmpty shape)', async () => {
