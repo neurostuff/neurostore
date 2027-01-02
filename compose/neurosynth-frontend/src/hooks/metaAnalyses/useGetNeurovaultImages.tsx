@@ -72,6 +72,8 @@ function useGetNeurovaultImages(neurovaultImages: string[]) {
 
             return res.map((x) => ({
                 ...x.data,
+                surface_left_file: x.data.surface_left_file?.replace(/^http:/, 'https:') ?? null,
+                surface_right_file: x.data.surface_right_file?.replace(/^http:/, 'https:') ?? null,
                 file: (x.data.file || '').replace(/http/, 'https'), // without this, link will redirect but result in an error
             }));
         },

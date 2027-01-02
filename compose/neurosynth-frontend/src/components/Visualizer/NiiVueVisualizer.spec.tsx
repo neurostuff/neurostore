@@ -8,10 +8,10 @@ const UNDERLAY_URL = 'https://neurovault.org/static/images/GenericMNI.nii.gz';
 
 type LoadedVolume = {
     url: string;
-    global_max: number;
-    global_min: number;
-    cal_min: number;
-    cal_max: number;
+    globalMax: number;
+    globalMin: number;
+    calMin: number;
+    calMax: number;
 };
 
 type LoadRequest = {
@@ -25,46 +25,49 @@ const { loadRequests, niivueInstances } = vi.hoisted(() => ({
 }));
 
 vi.mock('@niivue/niivue', () => {
-    class Niivue {
+    class NiiVue {
         volumes: LoadedVolume[] = [];
-        opts: Record<string, unknown> = {};
-        overlayOutlineWidth = 0;
-        onLocationChange: ((location: unknown) => void) | null = null;
         attachToCanvas = vi.fn();
-        setSliceMM = vi.fn();
-        setCrosshairWidth = vi.fn();
-        setInterpolation = vi.fn();
-        updateGLVolume = vi.fn();
+        addEventListener = vi.fn();
         createOnLocationChange = vi.fn();
-        saveScene = vi.fn();
         moveCrosshairInVox = vi.fn();
+        getCrosshairPos = vi.fn();
+        setCrosshairPos = vi.fn();
+        destroy = vi.fn();
 
         constructor() {
             niivueInstances.push(this);
         }
 
-        removeVolume(volume: LoadedVolume) {
-            this.volumes = this.volumes.filter((loadedVolume) => loadedVolume !== volume);
+        removeVolume(index: number) {
+            this.volumes.splice(index, 1);
         }
 
-        addVolumeFromUrl(options: { url: string }) {
+        setVolume(index: number, options: Partial<LoadedVolume>) {
+            Object.assign(this.volumes[index], options);
+        }
+
+        prepareVolume(options: { url: string }) {
             return new Promise<LoadedVolume>((resolve) => {
-                loadRequests.push({
-                    url: options.url,
-                    resolve: (volume) => {
-                        this.volumes.push(volume);
-                        resolve(volume);
-                    },
-                });
+                loadRequests.push({ url: options.url, resolve });
             });
+        }
+
+        async addVolume(volume: LoadedVolume) {
+            const loaded = 'globalMax' in volume ? volume : await this.prepareVolume(volume);
+            this.volumes.push(loaded);
+            return loaded;
         }
     }
 
     return {
-        Niivue,
-        SHOW_RENDER: { ALWAYS: 'always' },
+        NiiVue,
+        SHOW_RENDER: { ALWAYS: 1 },
+        COLORMAP_TYPE: { MIN_TO_MAX: 0, ZERO_TO_MAX_TRANSLUCENT_BELOW_MIN: 2 },
     };
 });
+
+vi.mock('./SurfaceCanvas', () => ({ default: () => <div data-testid="surface" /> }));
 
 const renderVisualizer = (file: string, filename = 'stat_map.nii.gz') =>
     render(
@@ -79,10 +82,10 @@ const finishLoad = async (url: string, globalMin = 0, globalMax = 4) => {
     loadRequests.splice(requestIndex, 1);
     const volume: LoadedVolume = {
         url,
-        global_max: globalMax,
-        global_min: globalMin,
-        cal_min: 0,
-        cal_max: 6,
+        globalMax: globalMax,
+        globalMin: globalMin,
+        calMin: 0,
+        calMax: 6,
     };
     await act(async () => {
         request.resolve(volume);
@@ -124,8 +127,30 @@ describe('NiiVueVisualizer', () => {
         await finishLoad('map-b.nii.gz', -1, 5);
 
         expect(niivueInstances[0].volumes.map((volume) => volume.url)).toEqual([UNDERLAY_URL, 'map-b.nii.gz']);
-        expect(niivueInstances[0].volumes[1].cal_min).toBe(0);
-        expect(niivueInstances[0].volumes[1].cal_max).toBe(5);
+        expect(niivueInstances[0].volumes[1].calMin).toBe(0);
+        expect(niivueInstances[0].volumes[1].calMax).toBe(5);
+    });
+
+    it('falls back to the volume for a map without surfaces, and keeps the chosen surface', async () => {
+        const user = userEvent.setup();
+        const visualizer = (surfaceFiles?: { left: string; right: string }) => (
+            <MockThemeProvider>
+                <NiiVueVisualizer file="map-a.nii.gz" filename="stat_map.nii.gz" surfaceFiles={surfaceFiles} />
+            </MockThemeProvider>
+        );
+        const surfaceFiles = { left: 'a.L.func.gii', right: 'a.R.func.gii' };
+        const view = render(visualizer(surfaceFiles));
+
+        await user.click(screen.getByRole('combobox'));
+        await user.click(screen.getByRole('option', { name: 'Surface: pial' }));
+        expect(screen.getByTestId('surface')).toBeInTheDocument();
+
+        view.rerender(visualizer());
+        expect(screen.queryByTestId('surface')).not.toBeInTheDocument();
+        expect(screen.getByTestId('brain-coordinates')).toBeVisible();
+
+        view.rerender(visualizer(surfaceFiles));
+        expect(screen.getByTestId('surface')).toBeInTheDocument();
     });
 
     it('shows the template center before a location update and opens crosshair controls', async () => {
