@@ -16,6 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
 
 from neurostore.admin import init_admin
+from neurostore.agent_activity import AgentActivityMiddleware
 from neurostore.exceptions.base import NeuroStoreException
 from neurostore.exceptions.handlers import (
     general_exception_handler,
@@ -265,7 +266,9 @@ def create_asgi_app(settings: Mapping[str, object] | None = None):
     app.mount("/", connexion_app)
     app = _SettingsMiddleware(
         _DatabaseSessionMiddleware(
-            CORSMiddleware(ReviewBodyLimitMiddleware(app), **cors_kwargs)
+            AgentActivityMiddleware(
+                CORSMiddleware(ReviewBodyLimitMiddleware(app), **cors_kwargs)
+            )
         ),
         settings,
         _logger,
